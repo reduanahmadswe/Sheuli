@@ -1,6 +1,6 @@
 import { useAssistantName } from '../lib/identity.js';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Logo from '../components/Logo.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import useAuth from '../hooks/useAuth.js';
@@ -10,7 +10,8 @@ const INPUT =
 
 export default function Login() {
   const assistant = useAssistantName();
-  const [mode, setMode] = useState('login'); // 'login' | 'signup'
+  const [searchParams] = useSearchParams();
+  const [mode, setMode] = useState(searchParams.get('mode') === 'signup' ? 'signup' : 'login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -49,7 +50,9 @@ export default function Login() {
       <ThemeToggle className="absolute right-4 top-4" />
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <Logo size={64} animated />
+          <Link to="/" aria-label="Back to home">
+            <Logo size={64} animated />
+          </Link>
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight text-brand">{assistant}</h1>
             <p className="mt-1 text-sm text-muted">Your WhatsApp AI helper — replies for you, 24/7.</p>
@@ -123,6 +126,12 @@ export default function Login() {
             </p>
           )}
         </form>
+
+        <p className="mt-6 text-center text-sm">
+          <Link to="/" className="font-semibold text-muted hover:text-ink">
+            ← Back to home
+          </Link>
+        </p>
       </div>
     </div>
   );

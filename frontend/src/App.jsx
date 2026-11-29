@@ -11,11 +11,12 @@ import Settings from './pages/Settings.jsx';
 import Logs from './pages/Logs.jsx';
 import Profile from './pages/Profile.jsx';
 import Admin from './pages/Admin.jsx';
+import Landing from './pages/Landing.jsx';
 
 function LoadingScreen() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-page text-muted">
-      <p className="animate-pulse">Blooming…</p>
+      <p className="animate-pulse">Loading…</p>
     </div>
   );
 }
@@ -29,6 +30,18 @@ function ProtectedRoute({ children }) {
   return <Layout>{children}</Layout>;
 }
 
+// Visitors see the landing page; logged-in users get their dashboard.
+function HomeRoute() {
+  const { authenticated, checking } = useAuth();
+  if (checking || authenticated === null) return <LoadingScreen />;
+  if (!authenticated) return <Landing />;
+  return (
+    <Layout>
+      <Overview />
+    </Layout>
+  );
+}
+
 export default function App() {
   const assistant = useAssistantName();
   useEffect(() => {
@@ -38,14 +51,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
-      <Route
-        path="/"
-        element={
-          <ProtectedRoute>
-            <Overview />
-          </ProtectedRoute>
-        }
-      />
+      <Route path="/register" element={<Navigate to="/login?mode=signup" replace />} />
+      <Route path="/" element={<HomeRoute />} />
       <Route
         path="/messages"
         element={
