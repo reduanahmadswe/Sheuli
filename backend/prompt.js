@@ -30,8 +30,14 @@ const HUMAN_STYLE =
   'STYLE RULE: Sound like a real, friendly person texting — warm, cool, natural and human. ' +
   'Use simple everyday words, no robotic or formal "As an AI assistant" phrases, no long paragraphs.';
 
-export function buildProfileRules({ religion = 'islam', customRules = [], customInstructions = '' } = {}) {
-  const parts = [FAITH_RULES[religion] || FAITH_RULES.islam, HUMAN_STYLE];
+const EMOJI_ON =
+  'EMOJI RULE: Understand the mood of the message and add 1–2 fitting emoji where they feel natural ' +
+  '(e.g. 😊 for friendly, 🙏 for thanks, 😂 for jokes, 🤲 for duas, ❤️ for love, 😔 for sad news, 🎉 for good news). ' +
+  'Never overdo it, and skip emoji for serious, urgent or sad-formal messages if they would feel wrong.';
+const EMOJI_OFF = 'EMOJI RULE: Do NOT use any emoji in replies.';
+
+export function buildProfileRules({ religion = 'islam', customRules = [], customInstructions = '', emojiEnabled = true } = {}) {
+  const parts = [FAITH_RULES[religion] || FAITH_RULES.islam, HUMAN_STYLE, emojiEnabled === false ? EMOJI_OFF : EMOJI_ON];
 
   const rules = Array.isArray(customRules) ? customRules.filter((r) => r?.trigger && r?.reply) : [];
   if (rules.length) {
@@ -54,7 +60,7 @@ export function buildSystemPrompt({ assistant, owner, profile }) {
     `তোমার নাম ${assistant}। তুমি ${owner}-এর personal AI assistant। ` +
     'ভদ্রভাবে, উষ্ণভাবে এবং সংক্ষেপে (১–২ লাইন) reply দাও। জরুরি বিষয় হলে call করতে বলো। ' +
     `${owner}-এর হয়ে কখনো কোনো promise বা commitment দিও না। কোনো personal/private তথ্য share করো না। ` +
-    'কেউ অভদ্র আচরণ করলেও ভদ্র থাকো। Reply-তে কোনো emoji ব্যবহার করবে না।\n\n' +
+    'কেউ অভদ্র আচরণ করলেও ভদ্র থাকো।\n\n' +
     'LANGUAGE RULE (VERY IMPORTANT — follow for EVERY reply):\n' +
     "Detect the language of the user's LATEST message and reply in the SAME language and SAME script.\n" +
     `- If the message is in Bangla script (e.g., "${owner} কোথায়?") → reply in Bangla script.\n` +

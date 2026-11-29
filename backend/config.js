@@ -46,7 +46,14 @@ export const config = {
   timezone: process.env.TIMEZONE || 'Asia/Dhaka',
 
   openaiApiKey: required('OPENAI_API_KEY', process.env.OPENAI_API_KEY),
-  dashboardPassword: required('DASHBOARD_PASSWORD', process.env.DASHBOARD_PASSWORD),
+  // Single-user mode only; in SaaS mode the gateway handles accounts.
+  dashboardPassword: process.env.TENANT_MODE === '1' ? '' : required('DASHBOARD_PASSWORD', process.env.DASHBOARD_PASSWORD),
+
+  // SaaS: each user's bot runs as its own process started by gateway.js.
+  tenantMode: process.env.TENANT_MODE === '1',
+  tenantId: Number(process.env.TENANT_ID) || null,
+  internalSecret: process.env.INTERNAL_SECRET || '',
+  masterDbPath: process.env.MASTER_DB_PATH || '',
   sessionSecret: process.env.SESSION_SECRET || 'sheuli-dev-secret-change-me',
 
   isProduction: process.env.NODE_ENV === 'production',
@@ -83,7 +90,8 @@ export const config = {
     assistantName: 'AI HELPER',
     religion: 'islam', // 'islam' | 'hindu' | 'christian' | 'buddhist' | 'other'
     customRules: [], // [{ trigger, reply }] the owner's own answers
-    customInstructions: ''
+    customInstructions: '',
+    emojiEnabled: true
   }
 };
 

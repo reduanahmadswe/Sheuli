@@ -22,7 +22,8 @@ const EDITABLE_KEYS = [
   'ttsVoice',
   'religion',
   'customRules',
-  'customInstructions'
+  'customInstructions',
+  'emojiEnabled'
 ];
 
 const RELIGIONS = new Set(['islam', 'hindu', 'christian', 'buddhist', 'other']);

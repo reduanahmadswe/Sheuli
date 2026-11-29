@@ -5,10 +5,11 @@ import qrcode from 'qrcode';
 import pkg from 'whatsapp-web.js';
 import config from './config.js';
 import logger from './logger.js';
-import { generateReply } from './ai.js';
+import { generateReply, describeImage } from './ai.js';
 import { classifyChatId, describeContent } from './chatFilter.js';
 import { isAssistantActive } from './schedule.js';
-import { isCostLimitReached, recordApiCost } from './costGuard.js';
+import { isCostLimitReached, recordApiCost, recordExtraCost } from './costGuard.js';
+import { hasCredit } from './credits.js';
 import { runDailySummary } from './summary.js';
 import { transcribeAudioMedia, generateVoiceReplyAudio } from './services/voiceHandler.js';
 import {
@@ -283,7 +284,10 @@ async function handleSelfCommand(message, body) {
   // protection as /on and /off, since this is only ever reached from there.
   if (command === '/summary') {
     try {
-      await runDailySummary('manual');
+      const result = await runDailySummary('manual');
+      if (result?.reason === 'no-credit') {
+        await message.reply('Credit শেষ, তাই summary বানানো যাচ্ছে না। Admin-এর কাছ থেকে credit নিন।');
+      }
     } catch (err) {
       logger.error({ err: err?.message || err }, 'Manual /summary command failed');
       try {
@@ -522,12 +526,20 @@ async function handleIncomingMessage(message) {
   let voiceTranscript = null;
 
   // ── FEATURE: Voice Note Reader & Whisper Transcription ─────────────────
+  // Media reading (voice, images) costs money, so only do it when a reply can
+  // actually go out: assistant active, contact not blacklisted, credit left.
+  const canSpend = () =>
+    !priorContact?.blacklisted && isAssistantActive(getAllSettings()) && hasCredit() && !isCostLimitReached();
+
   if (message.hasMedia && (message.type === 'audio' || message.type === 'ptt')) {
     try {
       isVoice = true;
-      const media = await downloadMediaWithRetry(message, 3, 1200);
+      const media = canSpend() ? await downloadMediaWithRetry(message, 3, 1200) : null;
       if (media && media.data) {
         voiceTranscript = await transcribeAudioMedia(media);
+        // whisper-1: $0.006 per minute.
+        const minutes = Math.max(1, Number(message.duration) || 30) / 60;
+        recordExtraCost(minutes * 0.006, 'voice').catch(() => {});
       }
       if (voiceTranscript) {
         incomingBody = `[Voice Note Transcribed]: "${voiceTranscript}"`;
@@ -537,6 +549,23 @@ async function handleIncomingMessage(message) {
     } catch (voiceErr) {
       logger.warn({ err: voiceErr?.message || voiceErr, chatId }, 'Voice note transcription failed');
       incomingBody = '[Voice Note Received]';
+    }
+  }
+
+  // ── FEATURE: Image reading (low-detail vision, ~$0.0005 per image) ─────
+  if (message.hasMedia && message.type === 'image' && canSpend()) {
+    try {
+      const media = await downloadMediaWithRetry(message, 3, 1200);
+      if (media?.data && /^image\//.test(media.mimetype || '')) {
+        const caption = (message.body || '').trim();
+        const seen = await describeImage(media, caption);
+        if (seen) {
+          recordApiCost(seen.promptTokens, seen.completionTokens, 'image').catch(() => {});
+          incomingBody = `[Image: ${seen.description}]${caption ? ` ${caption}` : ''}`;
+        }
+      }
+    } catch (imageErr) {
+      logger.warn({ err: imageErr?.message || imageErr, chatId }, 'Image reading failed');
     }
   }
 
@@ -666,6 +695,11 @@ async function replyToContact({
     }
   }
 
+  if (!hasCredit()) {
+    recordSkip('skipped-no-credit');
+    return;
+  }
+
   if (isCostLimitReached()) {
     recordSkip('skipped-cost-limit');
     return;
@@ -717,6 +751,8 @@ async function replyToContact({
         const voiceName = settings.ttsVoice || 'nova';
         const audioReply = await generateVoiceReplyAudio(reply, voiceName);
         if (audioReply) {
+          // tts-1-hd: $30 per 1M characters.
+          recordExtraCost((reply.length * 30) / 1_000_000, 'tts').catch(() => {});
           const media = new MessageMedia(audioReply.mimetype, audioReply.base64, 'reply.mp3');
           await message.reply(media);
           sentSuccess = true;

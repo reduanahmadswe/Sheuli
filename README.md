@@ -102,6 +102,23 @@ npm run frontend:dev     # terminal 2: Vite dev server on :5173 (proxies /api an
 
 Then browse **http://localhost:5173** while developing.
 
+
+## 🏢 SaaS mode (multi-user)
+
+`npm start` runs the **gateway** (`backend/gateway.js`), which turns AI HELPER into a multi-user service:
+
+- **Sign up / log in** with email + password. Every new account gets **free credit** (`FREE_CREDIT_USD`, default $1).
+- **Each user has their own bot**: a separate `backend/index.js` process with its own WhatsApp session, contacts,
+  settings and logs under `STORAGE_DIR/tenants/<userId>/`. The gateway forwards each user's dashboard traffic to it.
+- **Credits**: every AI call (replies, image reading, voice notes, voice replies, daily summary) is charged at real
+  OpenAI cost. At $0 the bot stops replying until credit is added.
+- **Super admin** (`SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` in the server `.env`, seeded on start) gets an
+  **Admin** page: all users, balances, add/remove credit, disable accounts, restart bots.
+- `MAX_BOTS` caps how many bots run at once (each uses one Chromium, ~300–400 MB RAM).
+- Data from an older single-user install is moved to the super admin's account on first start.
+
+`npm run start:single` still runs the original single-user app with `DASHBOARD_PASSWORD`.
+
 ## Getting an OpenAI API key
 
 1. Go to <https://platform.openai.com/api-keys> and sign in (or create an account).

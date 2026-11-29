@@ -63,7 +63,12 @@ function buildMessages({ owner, systemPrompt, history, incomingBody, isFirstRepl
     content: `The user's latest message appears to be in: ${languageHint}. Reply in ${languageHint}.`
   });
 
-  if (incomingBody.startsWith('[Voice Note Transcribed]:')) {
+  if (incomingBody.startsWith('[Image:')) {
+    messages.push({
+      role: 'system',
+      content: 'The user sent an image. Its short description is given in [Image: ...]. Reply naturally to what the image shows (and the caption, if any). Do not say you cannot see images.'
+    });
+  } else if (incomingBody.startsWith('[Voice Note Transcribed]:')) {
     messages.push({
       role: 'system',
       content: 'The user sent a voice message. The transcribed text of their voice message is provided. Answer their voice message content directly and naturally.'
@@ -100,7 +105,8 @@ export async function generateReply({
       profile: {
         religion: settings.religion,
         customRules: settings.customRules,
-        customInstructions: settings.customInstructions
+        customInstructions: settings.customInstructions,
+        emojiEnabled: settings.emojiEnabled
       }
     }),
     history,
@@ -145,4 +151,39 @@ export async function generateReply({
   }
 }
 
-export default { generateReply };
+// Reads an incoming WhatsApp image cheaply: low-detail vision (fixed small
+// token cost no matter the image size) and a very short description, which
+// then goes into the normal text reply flow and chat history.
+export async function describeImage(media, caption = '') {
+  const completion = await openai.chat.completions.create({
+    model: 'gpt-4o-mini',
+    max_tokens: 80,
+    temperature: 0.2,
+    messages: [
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            text:
+              'Describe this WhatsApp image in ONE short sentence (max 25 words) so a chat assistant can reply to it. ' +
+              'Include any important visible text (names, prices, dates, numbers). No intro, just the description.' +
+              (caption ? ` The sender's caption: "${caption.slice(0, 200)}"` : '')
+          },
+          { type: 'image_url', image_url: { url: `data:${media.mimetype};base64,${media.data}`, detail: 'low' } }
+        ]
+      }
+    ]
+  });
+
+  const description = completion.choices?.[0]?.message?.content?.trim();
+  if (!description) return null;
+  const usage = completion.usage || {};
+  return {
+    description: description.replace(/\s+/g, ' ').slice(0, 300),
+    promptTokens: usage.prompt_tokens || 0,
+    completionTokens: usage.completion_tokens || 0
+  };
+}
+
+export default { generateReply, describeImage };

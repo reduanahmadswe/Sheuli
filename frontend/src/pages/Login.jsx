@@ -5,13 +5,20 @@ import Logo from '../components/Logo.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import useAuth from '../hooks/useAuth.js';
 
+const INPUT =
+  'w-full rounded-xl border border-line bg-soft px-4 py-2.5 text-ink outline-none ring-accent/50 transition focus:ring-2';
+
 export default function Login() {
   const assistant = useAssistantName();
+  const [mode, setMode] = useState('login'); // 'login' | 'signup'
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { authenticated, login } = useAuth();
+  const { authenticated, signupEnabled, login, signup } = useAuth();
   const navigate = useNavigate();
+  const isSignup = mode === 'signup';
 
   useEffect(() => {
     if (authenticated) navigate('/', { replace: true });
@@ -22,13 +29,19 @@ export default function Login() {
     setError('');
     setLoading(true);
     try {
-      await login(password);
+      if (isSignup) await signup(name, email, password);
+      else await login(email, password);
       navigate('/');
     } catch (err) {
       setError(err.response?.data?.error || 'Something went wrong. Try again.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const switchMode = () => {
+    setMode(isSignup ? 'login' : 'signup');
+    setError('');
   };
 
   return (
@@ -39,41 +52,77 @@ export default function Login() {
           <Logo size={64} animated />
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight text-brand">{assistant}</h1>
-            <p className="mt-1 text-sm text-muted">She blooms while you sleep.</p>
+            <p className="mt-1 text-sm text-muted">Your WhatsApp AI helper — replies for you, 24/7.</p>
           </div>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="rounded-2xl border border-line bg-card p-6 shadow-glow-sm shadow-card"
-        >
-          <label htmlFor="password" className="mb-2 block text-sm font-medium text-muted">
-            Dashboard password
-          </label>
-          <input
-            id="password"
-            type="password"
-            autoFocus
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-xl border border-line bg-soft px-4 py-2.5 text-ink outline-none ring-accent/50 transition focus:ring-2"
-            placeholder="••••••••"
-          />
+        <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-line bg-card p-6 shadow-glow-sm shadow-card">
+          <h2 className="text-lg font-bold text-ink">{isSignup ? 'Create your account' : 'Log in'}</h2>
+          {isSignup && (
+            <p className="-mt-2 rounded-xl bg-accent/10 px-3 py-2 text-xs font-semibold text-accent-strong">
+              Free $1 credit to start — no card needed.
+            </p>
+          )}
 
-          {error && <p className="mt-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
+          {isSignup && (
+            <div>
+              <label htmlFor="name" className="mb-1.5 block text-sm font-medium text-muted">
+                Name
+              </label>
+              <input id="name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} className={INPUT} placeholder="Your name" />
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-muted">
+              Email
+            </label>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              autoFocus
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={INPUT}
+              placeholder="you@example.com"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-muted">
+              Password
+            </label>
+            <input
+              id="password"
+              type="password"
+              autoComplete={isSignup ? 'new-password' : 'current-password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={INPUT}
+              placeholder={isSignup ? 'At least 6 characters' : '••••••••'}
+            />
+          </div>
+
+          {error && <p className="text-sm text-red-700 dark:text-red-300">{error}</p>}
 
           <button
             type="submit"
-            disabled={loading || !password}
-            className="mt-5 w-full rounded-xl bg-accent px-4 py-2.5 font-semibold text-white shadow-glow transition-all hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={loading || !email || !password}
+            className="w-full rounded-xl bg-accent px-4 py-2.5 font-semibold text-white shadow-glow transition-all hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? `Waking ${assistant}…` : 'Enter'}
+            {loading ? 'Please wait…' : isSignup ? 'Create account' : 'Log in'}
           </button>
-        </form>
 
-        <p className="mt-6 text-center text-xs text-muted/70">
-          {assistant} — your personal WhatsApp AI assistant
-        </p>
+          {(signupEnabled || isSignup) && (
+            <p className="text-center text-sm text-muted">
+              {isSignup ? 'Already have an account?' : 'New here?'}{' '}
+              <button type="button" onClick={switchMode} className="font-semibold text-accent-strong hover:underline">
+                {isSignup ? 'Log in' : 'Create an account'}
+              </button>
+            </p>
+          )}
+        </form>
       </div>
     </div>
   );

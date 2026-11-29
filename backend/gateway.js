@@ -1,0 +1,498 @@
+// SaaS gateway: the only public entry point.
+//
+// - User accounts (sign up / log in), credit balances and the super-admin
+//   panel live in the master DB (master.js).
+// - Every user gets their own bot: a separate `index.js` process with its own
+//   STORAGE_DIR (own WhatsApp session, contacts, settings, logs). That keeps
+//   users fully isolated without changing the single-user bot code.
+// - The gateway serves the dashboard and forwards each logged-in user's
+//   /api and /socket.io traffic to their own bot, adding a secret header the
+//   bot checks (see middleware/auth.js#hasInternalAuth).
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import cookie from 'cookie';
+import httpProxy from 'http-proxy';
+import pino from 'pino';
+
+import {
+  openMasterDb,
+  closeMasterDb,
+  getUserById,
+  getUserByEmail,
+  createUser,
+  setUserRole,
+  setUserPassword,
+  verifyPassword,
+  touchLogin,
+  listUsers,
+  setUserDisabled,
+  addCredit,
+  getCreditLog,
+  getUsage,
+  publicUser
+} from './master.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..');
+dotenv.config({ path: path.join(rootDir, '.env') });
+
+const log = pino({ base: { app: 'gateway' } });
+
+const env = process.env;
+const PORT = Number(env.PORT) || 3000;
+const STORAGE_DIR = path.resolve(rootDir, env.STORAGE_DIR || './');
+const MASTER_DB_PATH = path.join(STORAGE_DIR, 'master', 'master.db');
+const TENANTS_DIR = path.join(STORAGE_DIR, 'tenants');
+const SESSION_SECRET = env.SESSION_SECRET || 'ai-helper-dev-secret-change-me';
+const FREE_CREDIT = Number(env.FREE_CREDIT_USD ?? 1);
+const MAX_BOTS = Number(env.MAX_BOTS) || 12;
+const BOT_BASE_PORT = Number(env.BOT_BASE_PORT) || 4100;
+const ALLOW_SIGNUP = env.ALLOW_SIGNUP !== 'false';
+// New random secret on every gateway start; bots get it when spawned.
+const INTERNAL_SECRET = crypto.randomBytes(32).toString('hex');
+const COOKIE = 'aih_uid';
+const ASSISTANT_NAME = 'AI HELPER';
+
+openMasterDb(MASTER_DB_PATH);
+
+// ── Super admin seed + one-time move of the old single-user data ───────
+
+function seedSuperAdmin() {
+  const email = (env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
+  const password = env.SUPER_ADMIN_PASSWORD || '';
+  if (!email || !password) {
+    log.warn('SUPER_ADMIN_EMAIL / SUPER_ADMIN_PASSWORD not set — no super admin seeded');
+    return null;
+  }
+  let user = getUserByEmail(email);
+  if (!user) {
+    user = createUser({ email, name: 'Super Admin', password, role: 'superadmin', credit: FREE_CREDIT });
+    log.info({ email }, 'Seeded super admin');
+  } else if (user.role !== 'superadmin') {
+    setUserRole(user.id, 'superadmin');
+    log.info({ email }, 'Promoted existing user to super admin');
+  }
+  return getUserById(user.id);
+}
+
+// Before SaaS mode the single bot kept its data directly in STORAGE_DIR.
+// Hand that data (incl. the linked WhatsApp session) to the super admin so
+// nothing is lost and no QR re-scan is needed.
+function migrateLegacyData(owner) {
+  if (!owner) return;
+  const legacyDb = path.join(STORAGE_DIR, 'data', 'sheuli.db');
+  const target = path.join(TENANTS_DIR, String(owner.id));
+  if (!fs.existsSync(legacyDb) || fs.existsSync(target)) return;
+  fs.mkdirSync(target, { recursive: true });
+  for (const name of ['data', '.wwebjs_auth', '.wwebjs_cache', 'backups', 'logs']) {
+    const from = path.join(STORAGE_DIR, name);
+    if (fs.existsSync(from)) fs.renameSync(from, path.join(target, name));
+  }
+  log.info({ userId: owner.id }, 'Moved existing single-user data to the super admin account');
+}
+
+migrateLegacyData(seedSuperAdmin());
+
+// ── Per-user bot processes ───────────────────────────────────────────────
+
+const bots = new Map(); // userId -> { proc, port, ready, stopping, restarts, error }
+
+const botPort = (userId) => BOT_BASE_PORT + Number(userId);
+const botDir = (userId) => path.join(TENANTS_DIR, String(userId));
+
+function botStatus(userId) {
+  const bot = bots.get(Number(userId));
+  if (!bot) return { running: false, ready: false };
+  return { running: Boolean(bot.proc), ready: bot.ready, error: bot.error || null };
+}
+
+function runningCount() {
+  return [...bots.values()].filter((b) => b.proc).length;
+}
+
+function childEnv(userId) {
+  const {
+    SUPER_ADMIN_EMAIL,
+    SUPER_ADMIN_PASSWORD,
+    DASHBOARD_PASSWORD,
+    ...rest
+  } = process.env;
+  return {
+    ...rest,
+    TENANT_MODE: '1',
+    TENANT_ID: String(userId),
+    PORT: String(botPort(userId)),
+    STORAGE_DIR: botDir(userId),
+    MASTER_DB_PATH,
+    INTERNAL_SECRET
+  };
+}
+
+async function waitUntilReady(userId, bot) {
+  for (let i = 0; i < 60 && bot.proc && !bot.stopping; i += 1) {
+    const ok = await new Promise((resolve) => {
+      const req = http.get({ host: '127.0.0.1', port: bot.port, path: '/health', timeout: 1500 }, (res) => {
+        res.resume();
+        resolve(res.statusCode === 200);
+      });
+      req.on('error', () => resolve(false));
+      req.on('timeout', () => req.destroy());
+    });
+    if (ok) {
+      bot.ready = true;
+      bot.restarts = 0;
+      log.info({ userId }, 'Bot ready');
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+function startBot(userId) {
+  userId = Number(userId);
+  const existing = bots.get(userId);
+  if (existing?.proc) return existing;
+  if (runningCount() >= MAX_BOTS) {
+    const bot = { proc: null, port: botPort(userId), ready: false, stopping: false, restarts: 0, error: 'Server is full right now. Please contact the admin.' };
+    bots.set(userId, bot);
+    log.warn({ userId, max: MAX_BOTS }, 'Bot not started: MAX_BOTS reached');
+    return bot;
+  }
+
+  fs.mkdirSync(botDir(userId), { recursive: true });
+  const bot = existing || { restarts: 0 };
+  Object.assign(bot, { port: botPort(userId), ready: false, stopping: false, error: null });
+  bot.proc = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    env: childEnv(userId),
+    stdio: ['ignore', 'inherit', 'inherit']
+  });
+  bots.set(userId, bot);
+  log.info({ userId, port: bot.port, pid: bot.proc.pid }, 'Bot started');
+
+  bot.proc.on('exit', (code, signal) => {
+    bot.proc = null;
+    bot.ready = false;
+    if (bot.stopping) return;
+    bot.restarts += 1;
+    const delay = Math.min(60_000, 2000 * 2 ** Math.min(bot.restarts, 5));
+    log.warn({ userId, code, signal, delay }, 'Bot exited — restarting');
+    setTimeout(() => {
+      const user = getUserById(userId);
+      if (user && !user.disabled && !bot.stopping) startBot(userId);
+    }, delay).unref();
+  });
+
+  waitUntilReady(userId, bot);
+  return bot;
+}
+
+function stopBot(userId) {
+  const bot = bots.get(Number(userId));
+  if (!bot) return Promise.resolve();
+  bot.stopping = true;
+  bot.ready = false;
+  if (!bot.proc) {
+    bots.delete(Number(userId));
+    return Promise.resolve();
+  }
+  const proc = bot.proc;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => proc.kill('SIGKILL'), 8000);
+    proc.once('exit', () => {
+      clearTimeout(timer);
+      bots.delete(Number(userId));
+      resolve();
+    });
+    proc.kill('SIGTERM');
+  });
+}
+
+// Bring back every user that has used the service before.
+for (const user of listUsers()) {
+  if (!user.disabled && fs.existsSync(botDir(user.id))) startBot(user.id);
+}
+
+// ── HTTP app ─────────────────────────────────────────────────────────────
+
+const app = express();
+const server = http.createServer(app);
+app.set('trust proxy', 1);
+app.use(cookieParser(SESSION_SECRET));
+const json = express.json({ limit: '100kb' });
+
+function cookieOptions(req) {
+  return {
+    signed: true,
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: req.secure,
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+    path: '/'
+  };
+}
+
+function sessionUserFromCookieValue(value) {
+  const id = Number(value);
+  if (!id) return null;
+  const user = getUserById(id);
+  return user && !user.disabled ? user : null;
+}
+
+function currentUser(req) {
+  return sessionUserFromCookieValue(req.signedCookies?.[COOKIE]);
+}
+
+function requireUser(req, res, next) {
+  const user = currentUser(req);
+  if (!user) return res.status(401).json({ error: 'Not authenticated' });
+  req.user = user;
+  next();
+}
+
+function requireSuperAdmin(req, res, next) {
+  requireUser(req, res, () => {
+    if (req.user.role !== 'superadmin') return res.status(403).json({ error: 'Super admin only' });
+    next();
+  });
+}
+
+// Small in-memory throttles against password guessing and signup spam.
+function makeLimiter(max, windowMs) {
+  const hits = new Map();
+  return (key) => {
+    const now = Date.now();
+    const entry = hits.get(key);
+    if (!entry || now - entry.start > windowMs) {
+      hits.set(key, { start: now, count: 1 });
+      return false;
+    }
+    entry.count += 1;
+    return entry.count > max;
+  };
+}
+const loginLimited = makeLimiter(10, 60_000);
+const signupLimited = makeLimiter(5, 60 * 60_000);
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function mePayload(user) {
+  if (!user) return { authenticated: false, assistantName: ASSISTANT_NAME, signupEnabled: ALLOW_SIGNUP };
+  return {
+    authenticated: true,
+    assistantName: ASSISTANT_NAME,
+    signupEnabled: ALLOW_SIGNUP,
+    user: publicUser(user),
+    bot: botStatus(user.id)
+  };
+}
+
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', bots: runningCount(), uptime: process.uptime() });
+});
+
+// ── Auth ──
+const auth = express.Router();
+auth.use(json);
+
+auth.get('/me', (req, res) => res.json(mePayload(currentUser(req))));
+
+auth.post('/signup', (req, res) => {
+  if (!ALLOW_SIGNUP) return res.status(403).json({ error: 'Sign up is closed right now.' });
+  if (signupLimited(req.ip)) return res.status(429).json({ error: 'Too many sign ups. Try again later.' });
+
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const name = String(req.body?.name || '').trim();
+  const password = String(req.body?.password || '');
+  if (!EMAIL_RE.test(email) || email.length > 120) return res.status(400).json({ error: 'Please enter a valid email.' });
+  if (password.length < 6 || password.length > 200) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  }
+  if (getUserByEmail(email)) return res.status(409).json({ error: 'An account with this email already exists.' });
+
+  const user = createUser({ email, name, password, credit: FREE_CREDIT });
+  touchLogin(user.id);
+  res.cookie(COOKIE, String(user.id), cookieOptions(req));
+  startBot(user.id);
+  log.info({ userId: user.id }, 'New sign up');
+  res.json(mePayload(getUserById(user.id)));
+});
+
+auth.post('/login', (req, res) => {
+  if (loginLimited(req.ip)) return res.status(429).json({ error: 'Too many attempts. Try again in a minute.' });
+  const user = getUserByEmail(String(req.body?.email || '').trim().toLowerCase());
+  if (!user || !verifyPassword(String(req.body?.password || ''), user.password_hash)) {
+    return res.status(401).json({ error: 'Wrong email or password.' });
+  }
+  if (user.disabled) return res.status(403).json({ error: 'This account is disabled. Please contact the admin.' });
+  touchLogin(user.id);
+  res.cookie(COOKIE, String(user.id), cookieOptions(req));
+  startBot(user.id);
+  res.json(mePayload(getUserById(user.id)));
+});
+
+auth.post('/logout', (req, res) => {
+  res.clearCookie(COOKIE, cookieOptions(req));
+  res.json({ ok: true });
+});
+
+app.use('/api/auth', auth);
+
+// ── Own account ──
+const account = express.Router();
+account.use(json, requireUser);
+
+account.get('/', (req, res) => {
+  res.json({
+    user: publicUser(req.user),
+    bot: botStatus(req.user.id),
+    creditLog: getCreditLog(req.user.id, 20),
+    usage: getUsage(req.user.id, 30)
+  });
+});
+
+account.post('/password', (req, res) => {
+  const current = String(req.body?.current || '');
+  const next = String(req.body?.next || '');
+  if (!verifyPassword(current, req.user.password_hash)) return res.status(400).json({ error: 'Current password is wrong.' });
+  if (next.length < 6 || next.length > 200) return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+  setUserPassword(req.user.id, next);
+  res.json({ ok: true });
+});
+
+account.post('/restart-bot', async (req, res) => {
+  await stopBot(req.user.id);
+  startBot(req.user.id);
+  res.json({ ok: true, bot: botStatus(req.user.id) });
+});
+
+app.use('/api/account', account);
+
+// ── Super admin ──
+const admin = express.Router();
+admin.use(json, requireSuperAdmin);
+
+admin.get('/users', (req, res) => {
+  const users = listUsers().map((u) => ({ ...publicUser(u), bot: botStatus(u.id) }));
+  const totals = users.reduce(
+    (t, u) => ({ credit: t.credit + u.credit, used: t.used + u.used }),
+    { credit: 0, used: 0 }
+  );
+  res.json({ users, totals: { users: users.length, bots: runningCount(), maxBots: MAX_BOTS, ...totals } });
+});
+
+admin.get('/users/:id', (req, res) => {
+  const user = getUserById(Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  res.json({
+    user: publicUser(user),
+    bot: botStatus(user.id),
+    creditLog: getCreditLog(user.id, 50),
+    usage: getUsage(user.id, 30)
+  });
+});
+
+admin.post('/users/:id/credit', (req, res) => {
+  const user = getUserById(Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  const amount = Number(req.body?.amount);
+  if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 1000) {
+    return res.status(400).json({ error: 'Amount must be a non-zero number up to 1000.' });
+  }
+  const note = String(req.body?.note || (amount > 0 ? 'Top-up by admin' : 'Removed by admin'));
+  const updated = addCredit(user.id, amount, note, req.user.id);
+  log.info({ userId: user.id, amount, by: req.user.id }, 'Credit changed');
+  res.json({ user: publicUser(updated) });
+});
+
+admin.post('/users/:id/disable', async (req, res) => {
+  const user = getUserById(Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  if (user.id === req.user.id) return res.status(400).json({ error: 'You cannot disable your own account.' });
+  const disabled = Boolean(req.body?.disabled);
+  setUserDisabled(user.id, disabled);
+  if (disabled) await stopBot(user.id);
+  else if (fs.existsSync(botDir(user.id))) startBot(user.id);
+  res.json({ user: publicUser(getUserById(user.id)), bot: botStatus(user.id) });
+});
+
+admin.post('/users/:id/restart-bot', async (req, res) => {
+  const user = getUserById(Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  await stopBot(user.id);
+  if (!user.disabled) startBot(user.id);
+  res.json({ bot: botStatus(user.id) });
+});
+
+app.use('/api/admin', admin);
+
+// ── Forward everything else to the user's own bot ──
+const proxy = httpProxy.createProxyServer({ xfwd: true });
+proxy.on('error', (err, req, res) => {
+  log.warn({ err: err.message, url: req.url }, 'Proxy error');
+  if (res && typeof res.writeHead === 'function' && !res.headersSent) {
+    res.writeHead(503, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Your assistant is starting. Please try again in a few seconds.' }));
+  } else if (res?.destroy) {
+    res.destroy();
+  }
+});
+
+function forward(req, res) {
+  const user = currentUser(req);
+  if (!user) return res.status(401).json({ error: 'Not authenticated' });
+  const bot = startBot(user.id);
+  if (!bot.proc) return res.status(503).json({ error: bot.error || 'Your assistant is not running.' });
+  if (!bot.ready) return res.status(503).json({ error: 'Your assistant is starting. Please try again in a few seconds.' });
+  req.url = req.originalUrl;
+  proxy.web(req, res, { target: `http://127.0.0.1:${bot.port}`, headers: { 'x-internal-auth': INTERNAL_SECRET } });
+}
+
+app.use('/api', forward);
+app.use('/socket.io', forward);
+
+server.on('upgrade', (req, socket, head) => {
+  if (!req.url.startsWith('/socket.io')) return socket.destroy();
+  try {
+    const raw = cookie.parse(req.headers.cookie || '')[COOKIE];
+    const id = raw ? cookieParser.signedCookie(raw, SESSION_SECRET) : null;
+    const user = sessionUserFromCookieValue(id);
+    const bot = user ? bots.get(user.id) : null;
+    if (!bot?.proc || !bot.ready) return socket.destroy();
+    proxy.ws(req, socket, head, { target: `http://127.0.0.1:${bot.port}`, headers: { 'x-internal-auth': INTERNAL_SECRET } });
+  } catch {
+    socket.destroy();
+  }
+});
+
+// ── Dashboard ──
+const dashboardDist = path.join(rootDir, 'frontend', 'dist');
+if (fs.existsSync(dashboardDist)) {
+  app.use(express.static(dashboardDist));
+  app.get('*', (req, res) => res.sendFile(path.join(dashboardDist, 'index.html')));
+}
+
+app.use((err, req, res, next) => {
+  log.error({ err: err.message }, 'Unhandled gateway error');
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  log.info({ port: PORT, maxBots: MAX_BOTS, freeCredit: FREE_CREDIT }, 'AI HELPER gateway listening');
+});
+
+async function shutdown(signal) {
+  log.info({ signal }, 'Shutting down gateway and all bots');
+  await Promise.all([...bots.keys()].map((id) => stopBot(id)));
+  closeMasterDb();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

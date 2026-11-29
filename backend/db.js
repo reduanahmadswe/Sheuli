@@ -209,7 +209,8 @@ export function getAllSettings() {
     lastSummaryAt: getSetting('lastSummaryAt', null),
     religion: getSetting('religion', d.religion),
     customRules: getSetting('customRules', d.customRules),
-    customInstructions: getSetting('customInstructions', d.customInstructions)
+    customInstructions: getSetting('customInstructions', d.customInstructions),
+    emojiEnabled: getSetting('emojiEnabled', d.emojiEnabled)
   };
 }
 

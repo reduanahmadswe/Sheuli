@@ -1,3 +1,6 @@
+import crypto from 'node:crypto';
+import config from '../config.js';
+
 const COOKIE_NAME = 'sheuli_session';
 
 // Behind Railway's (or any) reverse proxy, the container itself only ever
@@ -36,7 +39,18 @@ export function clearSessionCookie(res, req) {
   res.clearCookie(COOKIE_NAME, cookieOptions(req));
 }
 
+// SaaS mode: this bot process only listens on 127.0.0.1 and is reached
+// through the gateway, which has already logged the user in and adds a
+// shared secret header to every request it forwards.
+export function hasInternalAuth(headers = {}) {
+  const given = String(headers['x-internal-auth'] || '');
+  const expected = config.internalSecret;
+  if (!expected || given.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+}
+
 export function isAuthenticated(req) {
+  if (config.tenantMode) return hasInternalAuth(req.headers);
   return req.signedCookies?.[COOKIE_NAME] === 'authenticated';
 }
 

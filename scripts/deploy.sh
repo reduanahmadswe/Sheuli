@@ -27,13 +27,14 @@ fi
 sudo docker tag "$IMAGE:new" "$IMAGE:latest"
 
 run_container() {
+  sudo docker stop -t 20 "$APP" >/dev/null 2>&1 || true
   sudo docker rm -f "$APP" >/dev/null 2>&1 || true
   sudo mkdir -p "$DATA_DIR"
-  sudo docker run -d --name "$APP" --restart unless-stopped \
+  sudo docker run -d --name "$APP" --restart unless-stopped --stop-timeout 20 \
     --env-file .env -e STORAGE_DIR=/data \
     -v "$DATA_DIR":/data \
     -p 127.0.0.1:$PORT:$PORT \
-    --shm-size=1g \
+    --shm-size=2g \
     "$1" >/dev/null
 }
 

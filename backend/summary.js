@@ -9,6 +9,7 @@ import config from './config.js';
 import logger from './logger.js';
 import { openai } from './ai.js';
 import { recordApiCost } from './costGuard.js';
+import { hasCredit } from './credits.js';
 import { sendSelfMessage } from './whatsapp.js';
 import { getZonedDateKey, toSqliteUtc } from './schedule.js';
 import { getSetting, setSetting, getMessagesForSummary, insertSummary, getAllSettings } from './db.js';
@@ -108,7 +109,7 @@ function chunkContactBlocks(contactBlocks, limit = CHUNK_CHAR_LIMIT) {
 
 async function trackUsage(usage) {
   try {
-    await recordApiCost(usage?.prompt_tokens || 0, usage?.completion_tokens || 0);
+    await recordApiCost(usage?.prompt_tokens || 0, usage?.completion_tokens || 0, 'summary');
   } catch (err) {
     logger.warn({ err: err?.message || err }, 'Failed to record daily-summary API cost');
   }
@@ -227,6 +228,10 @@ export async function buildDailySummaryText({ sinceIso, untilIso, now }) {
 // the pointer, so a scheduled retry on the next check will cover the same
 // period rather than silently skipping a day.
 export async function runDailySummary(trigger = 'scheduled') {
+  if (!hasCredit()) {
+    logger.info({ trigger }, 'Daily summary skipped: no credit left');
+    return { sent: false, skipped: true, reason: 'no-credit' };
+  }
   const now = new Date();
   const lastSummaryAt = getSetting('lastSummaryAt', null);
   const sinceDate = lastSummaryAt ? new Date(lastSummaryAt) : new Date(now.getTime() - 24 * 60 * 60 * 1000);

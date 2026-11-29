@@ -10,6 +10,7 @@ import config from './config.js';
 import logger from './logger.js';
 import { getSetting, getDailyCost, addDailyCost, markCostAlertSent } from './db.js';
 import { getZonedDateKey } from './schedule.js';
+import { chargeCredit } from './credits.js';
 
 export function computeCost(promptTokens, completionTokens) {
   const { inputPerMillion, outputPerMillion } = config.pricing.gpt4oMini;
@@ -33,9 +34,10 @@ export function isCostLimitReached() {
 // generation, etc.) with the real usage numbers from the API response. Marks
 // limit_alert_sent the moment the running total first crosses the
 // limit for the day (limit_alert_sent guards against repeat flags).
-export async function recordApiCost(promptTokens, completionTokens) {
+export async function recordApiCost(promptTokens, completionTokens, kind = 'chat') {
   const dateKey = getZonedDateKey(new Date(), config.timezone);
   const cost = computeCost(promptTokens, completionTokens);
+  chargeCredit(cost, kind);
   const row = addDailyCost(dateKey, promptTokens || 0, completionTokens || 0, cost);
 
   const limit = getCostLimit();
@@ -46,4 +48,13 @@ export async function recordApiCost(promptTokens, completionTokens) {
   return row;
 }
 
-export default { computeCost, getCostLimit, getTodayCost, isCostLimitReached, recordApiCost };
+// Whisper / TTS are billed per minute / per character, not per token.
+// Charged against the user's credit and counted in today's spend.
+export async function recordExtraCost(cost, kind) {
+  if (!(cost > 0)) return null;
+  chargeCredit(cost, kind);
+  const dateKey = getZonedDateKey(new Date(), config.timezone);
+  return addDailyCost(dateKey, 0, 0, cost);
+}
+
+export default { recordExtraCost, computeCost, getCostLimit, getTodayCost, isCostLimitReached, recordApiCost };

@@ -9,7 +9,7 @@ import { Server } from 'socket.io';
 
 import config from './config.js';
 import logger from './logger.js';
-import { requireAuth, COOKIE_NAME } from './middleware/auth.js';
+import { requireAuth, COOKIE_NAME, hasInternalAuth } from './middleware/auth.js';
 import { initWhatsApp, getConnectionStatus, getLastQr, destroyClient, getClientInfo, getConnectionDetails } from './whatsapp.js';
 import { getAllSettings, closeDb } from './db.js';
 import { getScheduleStatus } from './schedule.js';
@@ -99,6 +99,9 @@ app.use((err, req, res, next) => {
 
 io.use((socket, next) => {
   try {
+    if (config.tenantMode) {
+      return hasInternalAuth(socket.request.headers) ? next() : next(new Error('unauthorized'));
+    }
     const rawCookieHeader = socket.request.headers.cookie;
     if (!rawCookieHeader) return next(new Error('unauthorized'));
     const parsed = cookie.parse(rawCookieHeader);
@@ -139,8 +142,11 @@ server.on('error', (err) => {
 // Bind 0.0.0.0, not just localhost — required inside containers (Railway,
 // Docker generally) where the platform's proxy connects from outside the
 // container's loopback interface.
-server.listen(config.port, '0.0.0.0', () => {
-  logger.info(`AI HELPER dashboard + API listening on 0.0.0.0:${config.port}`);
+// In SaaS mode each user's bot is private to the container: only the
+// gateway on the same machine may reach it.
+const listenHost = config.tenantMode ? '127.0.0.1' : '0.0.0.0';
+server.listen(config.port, listenHost, () => {
+  logger.info(`AI HELPER ${config.tenantMode ? `bot for user ${config.tenantId}` : 'dashboard + API'} listening on ${listenHost}:${config.port}`);
   setSocketIo(io);
   startBackgroundJobs();
   initWhatsApp(io).catch((err) => {

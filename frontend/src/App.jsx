@@ -10,6 +10,7 @@ import Contacts from './pages/Contacts.jsx';
 import Settings from './pages/Settings.jsx';
 import Logs from './pages/Logs.jsx';
 import Profile from './pages/Profile.jsx';
+import Admin from './pages/Admin.jsx';
 
 function LoadingScreen() {
   return (
@@ -58,6 +59,14 @@ export default function App() {
         element={
           <ProtectedRoute>
             <Contacts />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute>
+            <Admin />
           </ProtectedRoute>
         }
       />

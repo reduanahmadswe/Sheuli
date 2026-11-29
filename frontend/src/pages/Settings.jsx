@@ -425,6 +425,19 @@ export default function Settings() {
             )}
           </Card>
 
+          <Card title="Reply style">
+            <Row
+              label="Emoji in replies"
+              hint="Understands the mood of each message and adds 1–2 fitting emoji (😊 🙏 😂 🤲). Turn off for plain text."
+            >
+              <Toggle
+                checked={settings.emojiEnabled !== false}
+                onChange={() => save({ emojiEnabled: settings.emojiEnabled === false })}
+                label="Emoji in replies"
+              />
+            </Row>
+          </Card>
+
           <Card title="Limits" hint="These protect you from spam and surprise bills.">
             <Row label="Replies per person" hint="Most replies to one contact in an hour.">
               <select

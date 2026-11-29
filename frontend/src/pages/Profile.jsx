@@ -2,6 +2,7 @@ import { LuCheck, LuPlus, LuTrash2, LuSparkles, LuTriangleAlert } from 'react-ic
 import { useEffect, useRef, useState } from 'react';
 import api from '../lib/api.js';
 import { useAssistantName } from '../lib/identity.js';
+import { useAccount, formatUsd } from '../lib/account.js';
 
 // Profile: who the owner is and how replies should sound. Everything here is
 // added to the AI's instructions for every reply.
@@ -34,6 +35,92 @@ function Card({ title, hint, children }) {
 }
 
 const sameRules = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const KIND_LABEL = { chat: 'Replies', image: 'Image reading', voice: 'Voice notes', tts: 'Voice replies', summary: 'Daily summary' };
+
+// Credit balance, recent usage and password change for the logged-in account.
+function AccountCard({ flash }) {
+  const { user } = useAccount();
+  const [info, setInfo] = useState(null);
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+
+  useEffect(() => {
+    api.get('/account').then(({ data }) => setInfo(data)).catch(() => {});
+  }, [user?.balance]);
+
+  const changePassword = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post('/account/password', { current, next });
+      setCurrent('');
+      setNext('');
+      flash('Password changed');
+    } catch (err) {
+      flash(err.response?.data?.error || 'Could not change password', true);
+    }
+  };
+
+  if (!user) return null;
+  const totals = {};
+  for (const row of info?.usage || []) {
+    totals[row.kind] = (totals[row.kind] || 0) + row.cost;
+  }
+
+  return (
+    <Card title="My account & credit" hint={user.email}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl bg-soft p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Credit left</p>
+          <p className={`mt-1 text-2xl font-extrabold ${user.balance <= 0 ? 'text-red-600 dark:text-red-300' : 'text-brand'}`}>
+            {formatUsd(user.balance)}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-soft p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Used</p>
+          <p className="mt-1 text-2xl font-extrabold text-ink">{formatUsd(user.used)}</p>
+        </div>
+        <div className="rounded-2xl bg-soft p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Total credit</p>
+          <p className="mt-1 text-2xl font-extrabold text-ink">{formatUsd(user.credit)}</p>
+        </div>
+      </div>
+
+      {Object.keys(totals).length > 0 && (
+        <div className="mt-4">
+          <p className="text-sm font-semibold text-ink">Last 30 days</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {Object.entries(totals).map(([kind, cost]) => (
+              <span key={kind} className="rounded-full border border-line px-3 py-1 text-xs text-muted">
+                {KIND_LABEL[kind] || kind}: <strong className="text-ink">{formatUsd(cost)}</strong>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <p className="mt-4 text-sm text-muted">Need more credit? Contact the admin to top up your account.</p>
+
+      <form onSubmit={changePassword} className="mt-5 grid gap-2 border-t border-line pt-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <label className="block">
+          <span className="mb-1 block text-xs font-semibold text-muted">Current password</span>
+          <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={FIELD} />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-semibold text-muted">New password</span>
+          <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={FIELD} />
+        </label>
+        <button
+          type="submit"
+          disabled={!current || next.length < 6}
+          className="rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white hover:bg-accent-hover disabled:opacity-50"
+        >
+          Change password
+        </button>
+      </form>
+    </Card>
+  );
+}
 
 export default function Profile() {
   const assistant = useAssistantName();
@@ -111,6 +198,8 @@ export default function Profile() {
           {notice.text}
         </div>
       )}
+
+      <AccountCard flash={flash} />
 
       <Card
         title="Religion & greeting"
