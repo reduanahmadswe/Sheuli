@@ -1,7 +1,7 @@
 {
-  "name": "sheuli",
+  "name": "ai-helper",
   "version": "1.0.0",
-  "description": "Sheuli — WhatsApp AI Auto-Reply Assistant. She blooms while you sleep.",
+  "description": "AI HELPER — WhatsApp AI Auto-Reply Assistant.",
   "type": "module",
   "private": true,
   "main": "index.js",
@@ -15,7 +15,7 @@
     "whatsapp",
     "ai",
     "bot",
-    "sheuli",
+    "ai-helper",
     "openai",
     "assistant"
   ],

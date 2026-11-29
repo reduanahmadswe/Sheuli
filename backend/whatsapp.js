@@ -7,7 +7,7 @@ import config from './config.js';
 import logger from './logger.js';
 import { generateReply } from './ai.js';
 import { classifyChatId, describeContent } from './chatFilter.js';
-import { isSheuliActive } from './schedule.js';
+import { isAssistantActive } from './schedule.js';
 import { isCostLimitReached, recordApiCost } from './costGuard.js';
 import { runDailySummary } from './summary.js';
 import { transcribeAudioMedia, generateVoiceReplyAudio } from './services/voiceHandler.js';
@@ -271,7 +271,7 @@ async function handleModeCommand(message, body) {
     ? ` until ${new Date(settings.modeUntil).toLocaleTimeString('en-US', { timeZone: settings.timezone, hour: 'numeric', minute: '2-digit' })}`
     : '';
   // A mode alone sends nothing while auto-reply is off, so say so.
-  const off = isSheuliActive(settings) ? '' : `\n${settings.assistantName} is OFF — send /on to start replying.`;
+  const off = isAssistantActive(settings) ? '' : `\n${settings.assistantName} is OFF — send /on to start replying.`;
   await message.reply(`Mode: ${MODES[request.id].name}${until}${off}`);
 }
 
@@ -317,7 +317,7 @@ async function handleSelfCommand(message, body) {
   const settings = getAllSettings();
 
   // FEATURE 2: while schedule mode is in control, /on and /off don't toggle
-  // anything — the schedule is the single source of truth for when Sheuli replies.
+  // anything — the schedule is the single source of truth for when AI HELPER replies.
   if (settings.mode === 'schedule') {
     await message.reply(
       `${settings.assistantName} is in schedule mode (${settings.scheduleStart}–${settings.scheduleEnd}). ` +
@@ -440,7 +440,7 @@ async function handleIncomingMessage(message) {
 
   // ── SAFETY: Ignore old/historical offline messages ───────────────────────
   // WhatsApp Web syncs unread/offline messages when connecting. We only reply to
-  // fresh messages arriving live while Sheuli is running.
+  // fresh messages arriving live while AI HELPER is running.
   const nowSec = Math.floor(Date.now() / 1000);
   const msgSec = message.timestamp || 0;
   if (msgSec > 0) {
@@ -652,7 +652,7 @@ async function replyToContact({
 
 
   // ── FEATURE 2: schedule enforcement ─────────────────────────────────────
-  if (!isSheuliActive(settings)) {
+  if (!isAssistantActive(settings)) {
     recordSkip(settings.mode === 'schedule' ? 'skipped-outside-schedule' : 'skipped');
     return;
   }
@@ -1126,11 +1126,11 @@ function startAuthenticatedWatchdog() {
     authRetryCount++;
     logger.warn(
       { attempt: authRetryCount },
-      'Sheuli authenticated but `ready` did not fire within timeout — resetting and re-initializing...'
+      'AI HELPER authenticated but `ready` did not fire within timeout — resetting and re-initializing...'
     );
 
     if (authRetryCount === 3) {
-      logger.warn('Sheuli authenticated but never became ready after 3 attempts — may need attention');
+      logger.warn('AI HELPER authenticated but never became ready after 3 attempts — may need attention');
     }
 
     try {

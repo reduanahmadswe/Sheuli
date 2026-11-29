@@ -2,12 +2,12 @@ import { Router } from 'express';
 import config from '../config.js';
 import { getConnectionStatus, getSelfChatId, getClientInfo, isSwitchingAccount, getConnectionDetails } from '../whatsapp.js';
 import { getAllSettings, getMessageCount, getLastMessageTimestamps, getDailyCost } from '../db.js';
-import { isSheuliActive, getZonedDateKey } from '../schedule.js';
+import { isAssistantActive, getZonedDateKey } from '../schedule.js';
 
 const router = Router();
 
 function autoReplyReason(settings) {
-  const active = isSheuliActive(settings);
+  const active = isAssistantActive(settings);
   if (settings.mode === 'schedule') {
     return active
       ? `on — within the scheduled window (${settings.scheduleStart}–${settings.scheduleEnd} ${config.timezone})`
@@ -36,7 +36,7 @@ router.get('/', (req, res) => {
       pairingRejectedHint: details.pairingRejectedHint
     },
     autoReply: {
-      active: isSheuliActive(settings),
+      active: isAssistantActive(settings),
       reason: autoReplyReason(settings)
     },
     database: {

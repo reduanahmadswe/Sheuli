@@ -121,7 +121,7 @@ io.on('connection', (socket) => {
 });
 
 // Purely a display convenience for the dashboard (countdown / "next wake" text) —
-// actual enforcement always re-evaluates isSheuliActive() live on each incoming
+// actual enforcement always re-evaluates isAssistantActive() live on each incoming
 // message in whatsapp.js, so this timer can never cause a missed cutoff.
 setInterval(() => {
   io.emit('schedule:status', getScheduleStatus(getAllSettings()));
@@ -129,7 +129,7 @@ setInterval(() => {
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
-    logger.error(`Port ${config.port} is already in use by another instance of Sheuli (or another process). Please close the running instance before starting a new one.`);
+    logger.error(`Port ${config.port} is already in use by another instance of AI HELPER (or another process). Please close the running instance before starting a new one.`);
     process.exit(1);
   } else {
     logger.error({ err: err.message, code: err.code }, 'Server listen error');
@@ -140,7 +140,7 @@ server.on('error', (err) => {
 // Docker generally) where the platform's proxy connects from outside the
 // container's loopback interface.
 server.listen(config.port, '0.0.0.0', () => {
-  logger.info(`Sheuli dashboard + API listening on 0.0.0.0:${config.port}`);
+  logger.info(`AI HELPER dashboard + API listening on 0.0.0.0:${config.port}`);
   setSocketIo(io);
   startBackgroundJobs();
   initWhatsApp(io).catch((err) => {
@@ -165,7 +165,7 @@ process.on('uncaughtException', (err) => {
 async function gracefulShutdown(signal) {
   // Railway sends SIGTERM on every redeploy/restart — close the WhatsApp
   // client and the DB cleanly so nothing is left mid-write.
-  logger.info(`Received ${signal} — shutting down Sheuli gracefully...`);
+  logger.info(`Received ${signal} — shutting down AI HELPER gracefully...`);
   await destroyClient();
   try {
     closeDb();

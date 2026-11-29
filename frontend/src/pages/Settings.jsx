@@ -332,7 +332,7 @@ export default function Settings() {
         <>
           <Card title="Names">
             <Row label="Assistant name" hint="What your assistant calls itself.">
-              <NameField value={settings.assistantName} placeholder="Sheuli" onSave={(v) => save({ assistantName: v })} />
+              <NameField value={settings.assistantName} placeholder="AI HELPER" onSave={(v) => save({ assistantName: v })} />
             </Row>
             <Row label="Your name" hint="Empty means your WhatsApp account name.">
               <NameField value={settings.ownerName} placeholder={settings.effectiveOwnerName} onSave={(v) => save({ ownerName: v })} />

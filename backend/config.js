@@ -9,7 +9,7 @@ dotenv.config({ path: path.join(rootDir, '.env') });
 function required(name, value) {
   if (!value) {
     // eslint-disable-next-line no-console
-    console.warn(`[Sheuli] Warning: environment variable ${name} is not set.`);
+    console.warn(`[AI HELPER] Warning: environment variable ${name} is not set.`);
   }
   return value;
 }
@@ -80,7 +80,7 @@ export const config = {
     dailySummaryEnabled: true,
     dailySummaryTime: '08:00',
     dailySummarySkipIfEmpty: false,
-    assistantName: 'Sheuli'
+    assistantName: 'AI HELPER'
   }
 };
 

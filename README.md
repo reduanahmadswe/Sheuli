@@ -1,21 +1,21 @@
-# 🌸 Sheuli — She blooms while you sleep
+# 🤖 AI HELPER — your WhatsApp AI auto-reply assistant
 
-Sheuli (শিউলি) is a personal WhatsApp AI auto-reply assistant. When you're busy or asleep, she
+AI HELPER is a personal WhatsApp AI auto-reply assistant. When you're busy or asleep, she
 replies to your incoming WhatsApp messages using OpenAI's `gpt-4o-mini`, politely, briefly, and
 on your behalf — with per-contact memory, a blacklist/whitelist, rate limiting, and a beautiful
 dark dashboard to control it all.
 
-> ⚠️ **Honesty note on risk**: Sheuli is built on [`whatsapp-web.js`](https://github.com/pedroslopez/whatsapp-web.js),
+> ⚠️ **Honesty note on risk**: AI HELPER is built on [`whatsapp-web.js`](https://github.com/pedroslopez/whatsapp-web.js),
 > an **unofficial** library that automates the WhatsApp Web client. It is not sanctioned by WhatsApp/Meta,
 > and using any automation on WhatsApp carries a small but real risk of your number being temporarily or
-> permanently banned. **Test with a secondary/non-critical WhatsApp number first**, and only move Sheuli to
+> permanently banned. **Test with a secondary/non-critical WhatsApp number first**, and only move AI HELPER to
 > your main number once you're comfortable with how she behaves.
 
 ---
 
 ## Contents
 
-- [What Sheuli does](#what-sheuli-does)
+- [What AI HELPER does](#what-sheuli-does)
 - [Tech stack](#tech-stack)
 - [Local setup](#local-setup)
 - [Getting an OpenAI API key](#getting-an-openai-api-key)
@@ -23,13 +23,13 @@ dark dashboard to control it all.
 - [Automatic database backups](#automatic-database-backups)
 - [🌅 Daily Summary](#-daily-summary)
 - [First run & QR scan](#first-run--qr-scan)
-- [Using Sheuli](#using-sheuli)
+- [Using AI HELPER](#using-sheuli)
 - [Project structure](#project-structure)
 - [Troubleshooting](#troubleshooting)
 
 ---
 
-## What Sheuli does
+## What AI HELPER does
 
 - Watches your personal WhatsApp chats (never groups, never status/broadcasts).
 - When enabled, replies automatically using GPT with a warm, brief, editable personality.
@@ -84,7 +84,7 @@ BACKUP_TIME=03:00
 # 3. Build the dashboard (production bundle served by Express)
 npm run build
 
-# 4. Start Sheuli
+# 4. Start AI HELPER
 npm start
 ```
 
@@ -114,23 +114,23 @@ Then browse **http://localhost:5173** while developing.
 
 ## Daily API cost guard
 
-To protect you from a surprise bill (e.g. someone message-flooding Sheuli), she tracks the real per-call OpenAI
+To protect you from a surprise bill (e.g. someone message-flooding AI HELPER), she tracks the real per-call OpenAI
 cost (from actual token usage, gpt-4o-mini pricing) and keeps a running total for the day, reset at local midnight
 (`TIMEZONE`). Once the daily limit is reached (default **$0.50**, configurable on the Settings page):
 
-- Sheuli stops making OpenAI calls for the rest of the day — incoming messages are logged as `skipped-cost-limit`.
+- AI HELPER stops making OpenAI calls for the rest of the day — incoming messages are logged as `skipped-cost-limit`.
 - The dashboard Overview page shows a warning banner until the limit resets at midnight.
 
 ## Automatic database backups
 
-Once a day (default **03:00**, `TIMEZONE`, configurable via `BACKUP_TIME` in `.env`), Sheuli makes a safe hot
+Once a day (default **03:00**, `TIMEZONE`, configurable via `BACKUP_TIME` in `.env`), AI HELPER makes a safe hot
 backup of her SQLite database into `backups/sheuli-YYYY-MM-DD.db` using `better-sqlite3`'s online backup API (not
 a raw file copy, which could grab a half-written page). Only the last **7** backups are kept — older ones are
 deleted automatically.
 
 ## 🌅 Daily Summary
 
-Every morning (default **08:00**, `TIMEZONE`, configurable on the Settings page), Sheuli sends a Bangla recap of
+Every morning (default **08:00**, `TIMEZONE`, configurable on the Settings page), AI HELPER sends a Bangla recap of
 everything that happened in your personal chats since the last summary — to your own **"Message Yourself"**
 WhatsApp chat and to the dashboard. It groups messages by urgency (🔴 needs action, 🟡 worth replying to, ⚪
 casual), mentions contact names, and stays compact enough to read in one glance. If nothing happened, she sends a
@@ -141,9 +141,9 @@ summary was sent. Past summaries live on the **Logs → Summaries** tab in the d
 
 ## First run & QR scan
 
-The first time Sheuli starts, she has no saved WhatsApp session yet, so she'll generate a QR code:
+The first time AI HELPER starts, she has no saved WhatsApp session yet, so she'll generate a QR code:
 
-1. Start Sheuli (`npm start`) and open the dashboard at `http://localhost:3000`.
+1. Start AI HELPER (`npm start`) and open the dashboard at `http://localhost:3000`.
 2. Log in with your dashboard password. On the **Overview** page you'll see "Waiting for QR scan"
    with a live QR code image (it also prints to the terminal as ASCII art).
 3. On your phone: **WhatsApp → Settings → Linked Devices → Link a Device**, then scan the code.
@@ -151,17 +151,17 @@ The first time Sheuli starts, she has no saved WhatsApp session yet, so she'll g
    `data/wwebjs_auth/` via `LocalAuth` — you won't need to scan again unless you unlink the device
    or delete that folder.
 
-## Using Sheuli
+## Using AI HELPER
 
-- **Dashboard toggle**: Overview page → the big switch. "Sheuli is awake 🌸" = auto-replying,
-  "Sheuli is resting 🌙" = not replying.
-- **WhatsApp commands**: open "Message Yourself" in WhatsApp and send `/on` or `/off`. Sheuli
-  replies in that same chat to confirm: *"🌸 Sheuli is now ON"* / *"🌙 Sheuli is now OFF"*.
+- **Dashboard toggle**: Overview page → the big switch. "AI HELPER is awake 🌸" = auto-replying,
+  "AI HELPER is resting 🌙" = not replying.
+- **WhatsApp commands**: open "Message Yourself" in WhatsApp and send `/on` or `/off`. AI HELPER
+  replies in that same chat to confirm: *"🌸 AI HELPER is now ON"* / *"🌙 AI HELPER is now OFF"*.
 - **Modes from WhatsApp**: in "Message Yourself", send `/` for the numbered mode list, then `/5` or
   `/lunch` to switch. Add a time to end it automatically: `/lunch 30m`, `/5 2h`.
 - **Schedule mode** (Settings page): enable an automatic nightly window (e.g. 00:00–08:00) in
-  your timezone — Sheuli turns herself on during that window even if the master switch is off.
-- **Contacts page**: blacklist people Sheuli should never answer, or (with whitelist mode on in
+  your timezone — AI HELPER turns herself on during that window even if the master switch is off.
+- **Contacts page**: blacklist people AI HELPER should never answer, or (with whitelist mode on in
   Settings) whitelist the only people she's allowed to answer.
 - **Live Messages**: a real-time WhatsApp-style feed of everything coming in and going out.
 - **Logs**: a searchable/filterable table of every message event and why it was replied to or
@@ -191,7 +191,7 @@ sheuli/
 │   ├── package.json       # backend dependencies
 │   ├── scripts/           # postinstall + whatsapp-web.js patch
 │   └── tests/
-├── frontend/              # React + Vite + Tailwind app (Sheuli UI)
+├── frontend/              # React + Vite + Tailwind app (AI HELPER UI)
 │
 │   ── Everything below lives under STORAGE_DIR (defaults to project root
 │      locally; or the STORAGE_DIR env var) ──
@@ -220,16 +220,16 @@ Railway builds from the `Dockerfile` (Node 20 + Chromium). Keep the GitHub repo 
 - **QR code never appears / Puppeteer crashes**: almost always a missing Chromium
   dependency — check the server log for the
   specific missing browser or library.
-- **Phone shows linked, but dashboard is stuck on "Waiting for QR scan" or `ready` times out**: by default Sheuli
+- **Phone shows linked, but dashboard is stuck on "Waiting for QR scan" or `ready` times out**: by default AI HELPER
   does not pin a WhatsApp Web version — whatsapp-web.js serves the live/current page, which is what stays
   compatible as WhatsApp updates its web frontend. If `ready` does not fire within 90 seconds after
-  `authenticated`, Sheuli's watchdog automatically cleans stale lockfiles and re-initializes the client up to 3
+  `authenticated`, AI HELPER's watchdog automatically cleans stale lockfiles and re-initializes the client up to 3
   times. If you experience repeated link hangs, open WhatsApp on your
   phone (`Settings → Linked Devices`), log out of old or duplicate "Google Chrome" sessions, and scan the fresh
   QR code on the dashboard.
 - **Pairing succeeds, then WhatsApp instantly logs the session back out (`reason: LOGOUT` within ~2 minutes of
   scanning)**: this is WhatsApp rejecting the web-client version right after accepting the pairing — a
-  library/version incompatibility, not an account or device-limit issue. Sheuli detects this pattern, logs a
+  library/version incompatibility, not an account or device-limit issue. AI HELPER detects this pattern, logs a
   specific warning, and shows a matching hint on the dashboard's QR card. Try updating `whatsapp-web.js` to its
   latest published version, or as a stopgap set `WA_WEB_VERSION` in `.env` to a known-good version from
   [wa-version](https://github.com/wppconnect-team/wa-version/tree/main/html). This also counts toward the normal
@@ -238,10 +238,10 @@ Railway builds from the `Dockerfile` (Node 20 + Chromium). Keep the GitHub repo 
   from your phone (Settings → Linked Devices). Delete the `.wwebjs_auth/` folder (under `STORAGE_DIR` — the
   project root by default) and re-scan.
 - **OpenAI errors in the logs**: check your API key and billing status at
-  platform.openai.com — Sheuli will fall back to a polite generic message rather than staying
+  platform.openai.com — AI HELPER will fall back to a polite generic message rather than staying
   silent, but won't retry automatically.
 - **Dashboard shows 401 / keeps logging you out**: make sure `SESSION_SECRET` in `.env` is set
   and stable across restarts (changing it invalidates existing sessions).
 - **Daily summary never arrives**: check the server log around the scheduled time — if WhatsApp wasn't
-  connected at that moment, Sheuli retries on the next minute's check rather than skipping the day. Make sure
+  connected at that moment, AI HELPER retries on the next minute's check rather than skipping the day. Make sure
   "Enable daily summary" is on in Settings.

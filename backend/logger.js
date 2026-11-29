@@ -6,7 +6,7 @@ fs.mkdirSync(config.logsDir, { recursive: true });
 
 // In production, log to BOTH stdout and a file:
 // - stdout is what Railway/Docker/any container platform actually captures
-//   for its log viewer — logging only to a file would make Sheuli's logs
+//   for its log viewer — logging only to a file would make AI HELPER's logs
 //   invisible there.
 // - the file (under STORAGE_DIR/logs, see config.js) preserves the existing
 //   VPS/PM2 behavior (`pm2 logs sheuli`, log rotation, etc.) unchanged.

@@ -47,7 +47,7 @@ function formatZonedTime(sqliteUtcStr, timezone) {
 }
 
 // Groups the flat (contact, message) rows by contact and pairs each incoming
-// message with whether the very next message from that contact was Sheuli's
+// message with whether the very next message from that contact was AI HELPER's
 // reply — a simple, reliable "was this replied to" heuristic given how
 // messages are logged (in, then out, in order).
 function buildTranscript(rows, timezone) {

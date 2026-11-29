@@ -1,7 +1,7 @@
 // Pure schedule-evaluation logic, kept dependency-free (no db.js / whatsapp.js
 // imports) so it can be unit tested directly (see backend/tests/schedule.test.mjs).
 //
-// The core rule: isSheuliActive(settings, now) is a pure function re-evaluated
+// The core rule: isAssistantActive(settings, now) is a pure function re-evaluated
 // on every incoming message — there is no timer that "flips a flag" and could
 // drift or be missed across a restart. A timer may exist elsewhere purely to
 // push a fresh status to the dashboard; it must never be the source of truth.
@@ -120,7 +120,7 @@ export function isWithinScheduleWindow({ scheduleStart, scheduleEnd, scheduleDay
   return false;
 }
 
-export function isSheuliActive(settings, now = new Date()) {
+export function isAssistantActive(settings, now = new Date()) {
   if (settings.mode === 'schedule') {
     return isWithinScheduleWindow(settings, now);
   }
@@ -130,14 +130,14 @@ export function isSheuliActive(settings, now = new Date()) {
 /**
  * Bounded simulation (minute resolution, up to 7 days ahead) to find when the
  * active/inactive state will next flip. Only used for dashboard display, never
- * for enforcement — enforcement always re-evaluates isSheuliActive() live.
+ * for enforcement — enforcement always re-evaluates isAssistantActive() live.
  */
 export function computeNextChange(settings, now = new Date()) {
-  const currentActive = isSheuliActive(settings, now);
+  const currentActive = isAssistantActive(settings, now);
   const MAX_MINUTES = 7 * 24 * 60;
   for (let i = 1; i <= MAX_MINUTES; i += 1) {
     const check = new Date(now.getTime() + i * 60000);
-    if (isSheuliActive(settings, check) !== currentActive) {
+    if (isAssistantActive(settings, check) !== currentActive) {
       return check;
     }
   }
@@ -145,7 +145,7 @@ export function computeNextChange(settings, now = new Date()) {
 }
 
 export function getScheduleStatus(settings, now = new Date()) {
-  const active = isSheuliActive(settings, now);
+  const active = isAssistantActive(settings, now);
   const status = { mode: settings.mode, active };
 
   if (settings.mode === 'schedule') {
@@ -171,7 +171,7 @@ export default {
   getZonedDayBoundsUtc,
   toSqliteUtc,
   isWithinScheduleWindow,
-  isSheuliActive,
+  isAssistantActive,
   computeNextChange,
   getScheduleStatus
 };
