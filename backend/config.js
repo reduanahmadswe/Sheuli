@@ -80,7 +80,10 @@ export const config = {
     dailySummaryEnabled: true,
     dailySummaryTime: '08:00',
     dailySummarySkipIfEmpty: false,
-    assistantName: 'AI HELPER'
+    assistantName: 'AI HELPER',
+    religion: 'islam', // 'islam' | 'hindu' | 'christian' | 'buddhist' | 'other'
+    customRules: [], // [{ trigger, reply }] the owner's own answers
+    customInstructions: ''
   }
 };
 

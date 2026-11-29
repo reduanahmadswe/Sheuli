@@ -9,6 +9,7 @@ import LiveMessages from './pages/LiveMessages.jsx';
 import Contacts from './pages/Contacts.jsx';
 import Settings from './pages/Settings.jsx';
 import Logs from './pages/Logs.jsx';
+import Profile from './pages/Profile.jsx';
 
 function LoadingScreen() {
   return (
@@ -57,6 +58,14 @@ export default function App() {
         element={
           <ProtectedRoute>
             <Contacts />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <Profile />
           </ProtectedRoute>
         }
       />

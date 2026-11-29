@@ -1,4 +1,4 @@
-import { LuHouse, LuMessageCircle, LuUsers, LuSettings, LuScrollText } from 'react-icons/lu';
+import { LuHouse, LuMessageCircle, LuUsers, LuSettings, LuScrollText, LuUserRound } from 'react-icons/lu';
 import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import Logo from './Logo.jsx';
@@ -11,6 +11,7 @@ const NAV_ITEMS = [
   { to: '/', label: 'Overview', short: 'Home', icon: LuHouse, end: true },
   { to: '/messages', label: 'Live Messages', short: 'Chats', icon: LuMessageCircle },
   { to: '/contacts', label: 'Contacts', short: 'Contacts', icon: LuUsers },
+  { to: '/profile', label: 'Profile', short: 'Profile', icon: LuUserRound },
   { to: '/settings', label: 'Settings', short: 'Settings', icon: LuSettings },
   { to: '/logs', label: 'Logs', short: 'Logs', icon: LuScrollText }
 ];
@@ -73,7 +74,7 @@ export default function Layout({ children }) {
                 <p className="text-lg font-extrabold leading-none tracking-tight text-brand">{assistant}</p>
                 <SocketStatusDot />
               </div>
-              <p className="mt-1 hidden text-[11px] leading-none text-muted sm:block">She blooms while you sleep.</p>
+              <p className="mt-1 hidden text-[11px] leading-none text-muted sm:block">Your WhatsApp AI helper.</p>
             </div>
           </div>
 
@@ -111,7 +112,7 @@ export default function Layout({ children }) {
         <div className="mx-auto max-w-6xl">{children}</div>
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
         {NAV_ITEMS.map((item) => (
           <NavLink
             key={item.to}

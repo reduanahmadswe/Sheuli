@@ -54,7 +54,7 @@ function buildMessages({ owner, systemPrompt, history, incomingBody, isFirstRepl
   messages.push({
     role: 'system',
     content: isFirstReply
-      ? 'This is the first reply in this conversation. Introduce yourself briefly before answering.'
+      ? 'This is the first reply in this conversation. Begin with the greeting from the GREETING RULE, then introduce yourself briefly and answer.'
       : 'You have already introduced yourself earlier in this conversation. Do NOT repeat the introduction — answer directly.'
   });
 
@@ -95,7 +95,14 @@ export async function generateReply({
 
   const messages = buildMessages({
     owner: names.owner,
-    systemPrompt: buildSystemPrompt(names),
+    systemPrompt: buildSystemPrompt({
+      ...names,
+      profile: {
+        religion: settings.religion,
+        customRules: settings.customRules,
+        customInstructions: settings.customInstructions
+      }
+    }),
     history,
     incomingBody,
     isFirstReply,

@@ -206,7 +206,10 @@ export function getAllSettings() {
     dailySummaryEnabled: getSetting('dailySummaryEnabled', d.dailySummaryEnabled),
     dailySummaryTime: getSetting('dailySummaryTime', d.dailySummaryTime),
     dailySummarySkipIfEmpty: getSetting('dailySummarySkipIfEmpty', d.dailySummarySkipIfEmpty),
-    lastSummaryAt: getSetting('lastSummaryAt', null)
+    lastSummaryAt: getSetting('lastSummaryAt', null),
+    religion: getSetting('religion', d.religion),
+    customRules: getSetting('customRules', d.customRules),
+    customInstructions: getSetting('customInstructions', d.customInstructions)
   };
 }
 

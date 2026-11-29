@@ -19,8 +19,26 @@ const EDITABLE_KEYS = [
   'dailySummarySkipIfEmpty',
   'activeMode',
   'voiceReplyMode',
-  'ttsVoice'
+  'ttsVoice',
+  'religion',
+  'customRules',
+  'customInstructions'
 ];
+
+const RELIGIONS = new Set(['islam', 'hindu', 'christian', 'buddhist', 'other']);
+const MAX_RULES = 30;
+
+// Profile rules end up in the AI prompt: keep them short and plain text.
+function cleanRules(rules) {
+  if (!Array.isArray(rules)) return null;
+  return rules
+    .map((r) => ({
+      trigger: String(r?.trigger ?? '').replace(/\s+/g, ' ').trim().slice(0, 200),
+      reply: String(r?.reply ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)
+    }))
+    .filter((r) => r.trigger && r.reply)
+    .slice(0, MAX_RULES);
+}
 
 const NUMERIC_KEYS = new Set(['costLimitDaily', 'rateLimitPerHour']);
 const NAME_KEYS = new Set(['assistantName', 'ownerName']);
@@ -47,6 +65,18 @@ router.put('/', (req, res) => {
   }
   if (updates.dailySummaryTime !== undefined && !/^\d{2}:\d{2}$/.test(updates.dailySummaryTime)) {
     return res.status(400).json({ error: 'dailySummaryTime must be in HH:MM format' });
+  }
+
+  if (updates.religion !== undefined && !RELIGIONS.has(updates.religion)) {
+    return res.status(400).json({ error: 'religion must be one of: islam, hindu, christian, buddhist, other' });
+  }
+  if (updates.customRules !== undefined) {
+    const rules = cleanRules(updates.customRules);
+    if (!rules) return res.status(400).json({ error: 'customRules must be a list of { trigger, reply }' });
+    updates.customRules = rules;
+  }
+  if (updates.customInstructions !== undefined) {
+    updates.customInstructions = String(updates.customInstructions ?? '').trim().slice(0, 1500);
   }
 
   const minutes = Number(updates.modeMinutes ?? 0);
