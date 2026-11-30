@@ -17,6 +17,7 @@ import {
 import { Link } from 'react-router-dom';
 import Logo from '../components/Logo.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
+import CommandGuide from '../components/CommandGuide.jsx';
 
 const FEATURES = [
   {
@@ -88,6 +89,9 @@ function Header() {
           </a>
           <a href="#how" className="rounded-full px-4 py-2 text-sm font-semibold text-muted hover:bg-soft hover:text-ink">
             How it works
+          </a>
+          <a href="#guide" className="rounded-full px-4 py-2 text-sm font-semibold text-muted hover:bg-soft hover:text-ink">
+            Guide
           </a>
           <a href="#pricing" className="rounded-full px-4 py-2 text-sm font-semibold text-muted hover:bg-soft hover:text-ink">
             Pricing
@@ -221,6 +225,8 @@ export default function Landing() {
             </div>
           </div>
         </section>
+
+        <CommandGuide />
 
         {/* Pricing */}
         <section id="pricing" className="scroll-mt-20 px-4 py-16 sm:px-6">
