@@ -29,6 +29,8 @@ import {
   createSendTracker,
   createThrottle
 } from './conversation.js';
+import { quietReaction, splitReply } from './personal.js';
+import { learnFromChat } from './memory.js';
 import { parseNaturalLanguageEvent, saveCalendarEvent, getScheduleSummaryForDate } from './services/googleCalendar.js';
 import {
   upsertContact,
@@ -206,6 +208,18 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// "ok", "thanks" or "bye" after an answer needs no more words.
+function closingReaction(body, history, settings) {
+  if (!settings.quietEndings) return null;
+  const quiet = quietReaction(body);
+  if (!quiet) return null;
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+  const answeredLately = history.some(
+    (m) => m.direction === 'out' && Date.parse(`${String(m.created_at).replace(' ', 'T')}Z`) > dayAgo
+  );
+  return quiet.needsEarlierReply && !answeredLately ? null : quiet;
+}
+
 const ownerIsChatting = (chatId, settings = getAllSettings()) =>
   isOwnerActive(getContact(chatId)?.owner_replied_at, settings.ownerPauseMinutes);
 
@@ -232,12 +246,15 @@ async function startTyping(chatId, state = 'typing') {
   await send(state);
   const refresh = setInterval(() => send(state), 10000);
 
-  return async () => {
+  const stop = async () => {
     clearInterval(refresh);
     await send('stop');
     // Go offline again so the owner's phone keeps getting notifications.
     await setPresence('sendPresenceUnavailable');
   };
+  // Sending a message clears the indicator; show it again for the next one.
+  stop.resume = () => send(state);
+  return stop;
 }
 
 async function downloadMediaWithRetry(message, retries = 3, delayMs = 1200) {
@@ -800,6 +817,20 @@ async function replyToContact({
     return;
   }
 
+  const closing = closingReaction(incomingBody, history, settings);
+  if (closing) {
+    if (settings.emojiEnabled !== false) {
+      await sleep(1000 + Math.random() * 2000);
+      try {
+        await message.react(closing.emoji);
+      } catch (err) {
+        logger.warn({ err: err?.message || err, chatId }, 'Could not react to the message');
+      }
+    }
+    recordSkip('reacted');
+    return;
+  }
+
   const rateLimit = settings.rateLimitPerHour ?? config.defaults.rateLimitPerHour;
   if (rateLimit > 0) {
     const replyCount = countRepliesInLastHour(chatId);
@@ -850,7 +881,8 @@ async function replyToContact({
       logger.warn({ err: err?.message || err }, 'Failed to record API cost');
     });
 
-    await sleep(typingDelayMs(reply, Date.now() - startedAt));
+    const parts = shouldSendVoiceReply ? [reply] : splitReply(reply);
+    await sleep(typingDelayMs(parts[0], Date.now() - startedAt));
 
     // The owner may have answered while this was being written.
     if (ownerIsChatting(chatId)) {
@@ -877,28 +909,43 @@ async function replyToContact({
       }
     }
 
+    let sentText = reply;
     if (!sentSuccess) {
       // A plain message, as a person would send it; quoting is the last resort.
-      for (const jid of new Set([chatId, ...candidateJids])) {
-        try {
-          await assistantSends.track({ body: reply }, () => client.sendMessage(jid, reply, { linkPreview: false }));
-          sentSuccess = true;
-          break;
-        } catch (sendErr) {
-          lastErr = sendErr;
-          logger.warn({ err: sendErr?.message || sendErr, jid }, `client.sendMessage failed for ${jid}`);
+      const sendText = async (text) => {
+        for (const jid of new Set([chatId, ...candidateJids])) {
+          try {
+            await assistantSends.track({ body: text }, () => client.sendMessage(jid, text, { linkPreview: false }));
+            return true;
+          } catch (sendErr) {
+            lastErr = sendErr;
+            logger.warn({ err: sendErr?.message || sendErr, jid }, `client.sendMessage failed for ${jid}`);
+          }
         }
-      }
-    }
+        try {
+          await assistantSends.track({ body: text }, () => message.reply(text));
+          return true;
+        } catch (replyErr) {
+          lastErr = replyErr;
+          logger.warn({ err: replyErr?.message || replyErr, chatId }, 'message.reply() failed');
+          return false;
+        }
+      };
 
-    if (!sentSuccess) {
-      try {
-        await assistantSends.track({ body: reply }, () => message.reply(reply));
-        sentSuccess = true;
-      } catch (replyErr) {
-        lastErr = replyErr;
-        logger.warn({ err: replyErr?.message || replyErr, chatId }, 'message.reply() failed');
+      // A voice reply that fell back to text is still split like any other.
+      const texts = shouldSendVoiceReply ? [reply] : parts;
+      const delivered = [];
+      for (const [index, text] of texts.entries()) {
+        if (index > 0) {
+          await stopTyping.resume();
+          await sleep(typingDelayMs(text));
+          if (ownerIsChatting(chatId)) break;
+        }
+        if (!(await sendText(text))) break;
+        delivered.push(text);
       }
+      sentSuccess = delivered.length > 0;
+      if (delivered.length < texts.length) sentText = delivered.join(' ');
     }
 
     if (!sentSuccess) {
@@ -913,7 +960,7 @@ async function replyToContact({
       contactId: chatId,
       contactName,
       direction: 'out',
-      body: reply,
+      body: sentText,
       status: 'replied',
       promptTokens,
       completionTokens
@@ -922,11 +969,13 @@ async function replyToContact({
       contactId: chatId,
       contactName,
       direction: 'out',
-      body: reply,
+      body: sentText,
       status: 'replied',
       createdAt: new Date().toISOString()
     });
     ioRef?.emit('stats:updated');
+    // Runs on its own: the chat does not wait for it.
+    learnFromChat(chatId).catch((err) => logger.warn({ err: err?.message || err }, 'Contact memory failed'));
   } catch (err) {
     logger.error({ err: err?.message || err, contactId: chatId }, 'Failed to generate/send reply');
     recordSkip('error');

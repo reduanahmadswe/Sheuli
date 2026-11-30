@@ -437,6 +437,26 @@ export default function Settings() {
                 label="Emoji in replies"
               />
             </Row>
+            <Row
+              label="Don’t answer “ok” and “bye”"
+              hint="A message that only closes the chat gets a reaction (👍 ❤️) instead of a reply."
+            >
+              <Toggle
+                checked={settings.quietEndings !== false}
+                onChange={() => save({ quietEndings: settings.quietEndings === false })}
+                label="React instead of replying to closing messages"
+              />
+            </Row>
+            <Row
+              label="Remember things about contacts"
+              hint="Notes useful facts from chats, which you can read and delete under Contacts. Uses a little extra credit."
+            >
+              <Toggle
+                checked={Boolean(settings.memoryEnabled)}
+                onChange={() => save({ memoryEnabled: !settings.memoryEnabled })}
+                label="Remember things about contacts"
+              />
+            </Row>
           </Card>
 
           <Card title="Limits" hint="These protect you from spam and surprise bills.">

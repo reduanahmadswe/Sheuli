@@ -25,6 +25,8 @@ const prompts = [];
 const speech = [];
 let generationDelayMs = 0;
 let replyNumber = 0;
+let nextReply = null;
+const noteRequests = [];
 
 const fakeOpenAi = http.createServer((req, res) => {
   let raw = '';
@@ -36,12 +38,21 @@ const fakeOpenAi = http.createServer((req, res) => {
       res.end(Buffer.from('opus-bytes'));
       return;
     }
+    const respond = (content) => {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ message: { content } }], usage: {} }));
+    };
+    // Contact-memory notes ask for JSON; everything else is a chat reply.
+    if (body.response_format) {
+      noteRequests.push(body.messages);
+      respond(JSON.stringify({ facts: ['Has an exam on Sunday'] }));
+      return;
+    }
     prompts.push(body.messages);
     replyNumber += 1;
-    realSetTimeout(() => {
-      res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ choices: [{ message: { content: `reply ${replyNumber}` } }], usage: {} }));
-    }, generationDelayMs);
+    const content = nextReply || `reply ${replyNumber}`;
+    nextReply = null;
+    realSetTimeout(() => respond(content), generationDelayMs);
   });
 });
 await new Promise((resolve) => fakeOpenAi.listen(0, '127.0.0.1', resolve));
@@ -61,7 +72,26 @@ Object.assign(process.env, {
 register('./helpers/fake-loader.mjs', import.meta.url);
 const fake = await import('./helpers/fake-whatsapp-web.mjs');
 const { initWhatsApp, destroyClient } = await import('../whatsapp.js');
-const { setSetting, getContact, getLogs, closeDb } = await import('../db.js');
+const { setSetting, getContact, getLogs, listFacts, closeDb } = await import('../db.js');
+const { default: express } = await import('express');
+const { default: contactsRouter } = await import('../routes/contacts.js');
+const { default: settingsRouter } = await import('../routes/settings.js');
+
+const app = express();
+app.use(express.json());
+app.use('/api/contacts', contactsRouter);
+app.use('/api/settings', settingsRouter);
+const api = http.createServer(app);
+await new Promise((resolve) => api.listen(0, '127.0.0.1', resolve));
+
+async function call(method, url, body) {
+  const res = await fetch(`http://127.0.0.1:${api.address().port}/api${url}`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body && JSON.stringify(body)
+  });
+  return { status: res.status, body: await res.json() };
+}
 
 const events = [];
 await initWhatsApp({ emit: (name, data) => events.push({ name, data }) });
@@ -74,6 +104,14 @@ const settle = () => pause(1600);
 const sentTo = (id) => fake.sent.filter((s) => s.to === id);
 const statuses = (contactId) => getLogs({ contactId }).map((row) => row.status);
 const lastPrompt = () => prompts.at(-1);
+const promptText = () => lastPrompt().map((m) => m.content).join('\n');
+const reactionsTo = (id) => fake.reactions.filter((r) => r.from === id).map((r) => r.emoji);
+
+// One message from a contact, and time for whatever answers it.
+async function exchange(id, body, type) {
+  whatsapp.receive(id, body, type);
+  await settle();
+}
 
 const cases = {
   'the burst wait is 6 to 10 seconds': () => {
@@ -222,6 +260,105 @@ const cases = {
     assert.equal(prompts.length, before);
   },
 
+  '"ok" after an answer gets a reaction, not a reply': async () => {
+    setSetting('autoReplyEnabled', true);
+    await exchange('close@c.us', 'kal ashbi?');
+    const before = prompts.length;
+    await exchange('close@c.us', 'ok');
+    assert.equal(prompts.length, before);
+    assert.equal(sentTo('close@c.us').length, 1);
+    assert.deepEqual(reactionsTo('close@c.us'), ['👍']);
+    assert.ok(statuses('close@c.us').includes('reacted'));
+  },
+
+  'a first message of "ok" is still answered': async () => {
+    await exchange('fresh@c.us', 'ok');
+    assert.equal(sentTo('fresh@c.us').length, 1);
+    assert.deepEqual(reactionsTo('fresh@c.us'), []);
+  },
+
+  'a sticker gets a reaction': async () => {
+    await exchange('sticker@c.us', '', 'sticker');
+    assert.equal(sentTo('sticker@c.us').length, 0);
+    assert.deepEqual(reactionsTo('sticker@c.us'), ['👍']);
+  },
+
+  'turned off, "thanks" gets a reply again': async () => {
+    assert.equal((await call('PUT', '/settings', { quietEndings: false })).status, 200);
+    await exchange('close@c.us', 'thanks');
+    assert.equal(sentTo('close@c.us').length, 2);
+    await call('PUT', '/settings', { quietEndings: true });
+  },
+
+  'a long reply arrives as two messages and one log entry': async () => {
+    const first = 'Walaikum assalam bhai, Rahim ekhon class e ache ar phone ta silent kore rekheche.';
+    const second = 'Class shesh hole apnake nije call dibe, joruri hole amake ekhane likhe rakhte paren.';
+    nextReply = `${first} ${second}`;
+    whatsapp.receive('long@c.us', 'Rahim kothay?');
+    await pause(2600);
+    assert.deepEqual(sentTo('long@c.us').map((s) => s.content), [first, second]);
+    assert.equal(statuses('long@c.us').filter((s) => s === 'replied').length, 1);
+    assert.ok(!statuses('long@c.us').includes('owner'));
+  },
+
+  'who the contact is and how the owner writes reach the prompt': async () => {
+    await exchange('boss@c.us', 'are you there?');
+    const saved = await call('PATCH', '/contacts/boss@c.us', { relationship: 'work', note: 'Say sir.' });
+    assert.equal(saved.status, 200);
+    await call('PUT', '/settings', { styleSamples: ['  ha bhai,   janacchi ', ''] });
+    await exchange('boss@c.us', 'send the file');
+    assert.match(promptText(), /from work/);
+    assert.match(promptText(), /Say sir\./);
+    assert.match(promptText(), /- ha bhai, janacchi/);
+    assert.match(promptText(), /It is now \w+day/);
+
+    await exchange('someone-else@c.us', 'hello there');
+    assert.doesNotMatch(promptText(), /Say sir|from work/, 'one contact’s details leaked to another');
+  },
+
+  'bad contact and style input is refused': async () => {
+    assert.equal((await call('PATCH', '/contacts/boss@c.us', { relationship: 'enemy' })).status, 400);
+    assert.equal((await call('PATCH', '/contacts/boss@c.us', { note: 5 })).status, 400);
+    assert.equal((await call('PUT', '/settings', { styleSamples: 'one' })).status, 400);
+    assert.equal((await call('PUT', '/settings', { memoryEnabled: 'yes' })).status, 400);
+  },
+
+  'a video is acknowledged without guessing': async () => {
+    await exchange('video@c.us', '', 'video');
+    assert.match(promptText(), /cannot open/);
+  },
+
+  'nothing is remembered while memory is off': async () => {
+    for (const text of ['one thing', 'two thing', 'three thing', 'four thing']) {
+      whatsapp.receive('memory@c.us', text);
+      await pause(40);
+    }
+    await settle();
+    assert.equal(noteRequests.length, 0);
+  },
+
+  'with memory on, notes are made and used only for that contact': async () => {
+    await call('PUT', '/settings', { memoryEnabled: true });
+    await exchange('memory@c.us', 'amar Sunday exam');
+    assert.equal(noteRequests.length, 1);
+    assert.deepEqual(listFacts('memory@c.us').map((f) => f.fact), ['Has an exam on Sunday']);
+
+    await exchange('memory@c.us', 'ki obostha');
+    assert.match(promptText(), /Has an exam on Sunday/);
+    assert.equal(noteRequests.length, 1, 'noted again without enough new messages');
+    await exchange('stranger@c.us', 'hi, who is this');
+    assert.doesNotMatch(promptText(), /exam on Sunday/);
+  },
+
+  'the owner can see and delete a note': async () => {
+    const profile = await call('GET', '/contacts/memory@c.us/profile');
+    const [fact] = profile.body.facts;
+    assert.equal(fact.fact, 'Has an exam on Sunday');
+    assert.equal((await call('DELETE', `/contacts/boss@c.us/memory/${fact.id}`)).status, 404);
+    assert.equal((await call('DELETE', `/contacts/memory@c.us/memory/${fact.id}`)).status, 200);
+    assert.deepEqual(listFacts('memory@c.us'), []);
+  },
+
   'messages to groups are ignored': async () => {
     whatsapp.ownerTypes('family@g.us', 'dinner at 8');
     await pause(200);
@@ -244,6 +381,7 @@ const total = Object.keys(cases).length;
 console.log(`\n${total - failed}/${total} conversation test cases passed.`);
 
 await destroyClient();
+api.close();
 fakeOpenAi.close();
 closeDb();
 fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });

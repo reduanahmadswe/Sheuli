@@ -1,5 +1,14 @@
 import { Router } from 'express';
-import { listContacts, setContactFlag, getContact, clearContactMemory } from '../db.js';
+import {
+  listContacts,
+  setContactFlag,
+  getContact,
+  clearContactMemory,
+  setContactProfile,
+  listFacts,
+  deleteFact
+} from '../db.js';
+import { RELATIONSHIPS } from '../personal.js';
 import { syncContactsFromWhatsApp } from '../whatsapp.js';
 
 const router = Router();
@@ -19,10 +28,16 @@ router.post('/sync', async (req, res) => {
 
 router.patch('/:id', (req, res) => {
   const { id } = req.params;
-  const { blacklisted, whitelisted } = req.body || {};
+  const { blacklisted, whitelisted, relationship, note } = req.body || {};
 
   if (!getContact(id)) {
     return res.status(404).json({ error: 'Contact not found' });
+  }
+  if (relationship !== undefined && !RELATIONSHIPS.includes(relationship)) {
+    return res.status(400).json({ error: `relationship must be one of: ${RELATIONSHIPS.filter(Boolean).join(', ')} or empty` });
+  }
+  if (note !== undefined && typeof note !== 'string') {
+    return res.status(400).json({ error: 'note must be text' });
   }
 
   let contact;
@@ -33,7 +48,25 @@ router.patch('/:id', (req, res) => {
     contact = setContactFlag(id, 'whitelisted', whitelisted);
   }
 
+  if (relationship !== undefined || note !== undefined) {
+    contact = setContactProfile(id, { relationship, note: note?.replace(/\s+/g, ' ').trim().slice(0, 300) });
+  }
+
   return res.json(contact || getContact(id));
+});
+
+// Everything the assistant knows about one contact.
+router.get('/:id/profile', (req, res) => {
+  const contact = getContact(req.params.id);
+  if (!contact) return res.status(404).json({ error: 'Contact not found' });
+  return res.json({ contact, facts: listFacts(contact.id) });
+});
+
+router.delete('/:id/memory/:factId', (req, res) => {
+  if (!deleteFact(req.params.id, Number(req.params.factId))) {
+    return res.status(404).json({ error: 'Note not found' });
+  }
+  return res.json({ ok: true });
 });
 
 router.post('/:id/clear-memory', (req, res) => {

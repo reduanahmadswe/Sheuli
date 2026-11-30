@@ -66,6 +66,14 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  CREATE TABLE IF NOT EXISTS contact_memory (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    contact_id TEXT NOT NULL,
+    fact TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_contact_memory ON contact_memory(contact_id);
   CREATE INDEX IF NOT EXISTS idx_messages_contact ON messages(contact_id);
   CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
 `);
@@ -83,6 +91,9 @@ ensureColumn('contacts', 'intro_sent', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('contacts', 'memory_cleared_at', 'TEXT');
 ensureColumn('contacts', 'last_read_at', 'TEXT');
 ensureColumn('contacts', 'owner_replied_at', 'TEXT');
+ensureColumn('contacts', 'relationship', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('contacts', 'note', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('contacts', 'memory_seen_id', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('messages', 'is_voice', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('messages', 'voice_transcript', 'TEXT');
 
@@ -215,7 +226,10 @@ export function getAllSettings() {
     religion: getSetting('religion', d.religion),
     customRules: getSetting('customRules', d.customRules),
     customInstructions: getSetting('customInstructions', d.customInstructions),
-    emojiEnabled: getSetting('emojiEnabled', d.emojiEnabled)
+    emojiEnabled: getSetting('emojiEnabled', d.emojiEnabled),
+    styleSamples: getSetting('styleSamples', d.styleSamples),
+    quietEndings: getSetting('quietEndings', d.quietEndings),
+    memoryEnabled: getSetting('memoryEnabled', d.memoryEnabled)
   };
 }
 
@@ -322,8 +336,55 @@ export function setIntroSent(id, value) {
 }
 
 export function clearContactMemory(id) {
-  db.prepare("UPDATE contacts SET memory_cleared_at = datetime('now'), intro_sent = 0 WHERE id = ?").run(id);
+  db.prepare('DELETE FROM contact_memory WHERE contact_id = ?').run(id);
+  db.prepare(
+    `UPDATE contacts SET memory_cleared_at = datetime('now'), intro_sent = 0,
+     memory_seen_id = COALESCE((SELECT MAX(id) FROM messages WHERE contact_id = @id), 0) WHERE id = @id`
+  ).run({ id });
   return getContactStmt.get(id);
+}
+
+export function setContactProfile(id, { relationship, note }) {
+  if (relationship !== undefined) db.prepare('UPDATE contacts SET relationship = ? WHERE id = ?').run(relationship, id);
+  if (note !== undefined) db.prepare('UPDATE contacts SET note = ? WHERE id = ?').run(note, id);
+  return getContactStmt.get(id);
+}
+
+export function listFacts(contactId) {
+  return db.prepare('SELECT id, fact, created_at FROM contact_memory WHERE contact_id = ? ORDER BY id').all(contactId);
+}
+
+// Keeps the newest `keep` notes.
+export function addFacts(contactId, facts, keep = 10) {
+  const insert = db.prepare('INSERT INTO contact_memory (contact_id, fact) VALUES (?, ?)');
+  db.transaction(() => {
+    for (const fact of facts) insert.run(contactId, fact);
+    db.prepare(
+      `DELETE FROM contact_memory WHERE contact_id = @contactId AND id NOT IN
+       (SELECT id FROM contact_memory WHERE contact_id = @contactId ORDER BY id DESC LIMIT @keep)`
+    ).run({ contactId, keep });
+  })();
+}
+
+export function deleteFact(contactId, factId) {
+  return db.prepare('DELETE FROM contact_memory WHERE id = ? AND contact_id = ?').run(factId, contactId).changes > 0;
+}
+
+// Conversation not yet looked at for notes, oldest first.
+export function getMessagesToRemember(contactId, limit = 30) {
+  const seen = getContactStmt.get(contactId)?.memory_seen_id || 0;
+  return db
+    .prepare(
+      `SELECT id, direction, body FROM messages
+       WHERE contact_id = ? AND id > ? AND body != '' AND status IN ('received', 'replied', 'owner')
+       ORDER BY id DESC LIMIT ?`
+    )
+    .all(contactId, seen, limit)
+    .reverse();
+}
+
+export function setMemorySeen(contactId, messageId) {
+  db.prepare('UPDATE contacts SET memory_seen_id = ? WHERE id = ?').run(messageId, contactId);
 }
 
 export function markOwnerReplied(id) {
@@ -338,6 +399,7 @@ export function clearAllChatHistory() {
   db.prepare('DELETE FROM messages').run();
   db.prepare('DELETE FROM contacts').run();
   db.prepare('DELETE FROM processed_messages').run();
+  db.prepare('DELETE FROM contact_memory').run();
   logger.info('Wiped all chat history and conversation memory (messages, contacts, processed_messages tables cleared)');
 }
 

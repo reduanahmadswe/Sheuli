@@ -3,6 +3,7 @@
 import { EventEmitter } from 'node:events';
 
 export const sent = [];
+export const reactions = [];
 export let client = null;
 let counter = 0;
 
@@ -43,18 +44,19 @@ class Client extends EventEmitter {
   }
 
   // What a contact sends to the owner.
-  receive(from, body) {
+  receive(from, body, type = 'chat') {
     this.emit('message', {
       id: { _serialized: nextId() },
       from,
       fromMe: false,
-      type: 'chat',
+      type,
       body,
       hasMedia: false,
       timestamp: nowSec(),
       getChat: async () => ({}),
       getContact: async () => ({ pushname: 'Rafi' }),
-      reply: (content) => this.sendMessage(from, content, { quotedMessageId: 'quoted' })
+      reply: (content) => this.sendMessage(from, content, { quotedMessageId: 'quoted' }),
+      react: async (emoji) => reactions.push({ from, emoji })
     });
   }
 

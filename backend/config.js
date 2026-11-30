@@ -87,7 +87,10 @@ export const config = {
     religion: 'islam', // 'islam' | 'hindu' | 'christian' | 'buddhist' | 'other'
     customRules: [], // [{ trigger, reply }] the owner's own answers
     customInstructions: '',
-    emojiEnabled: true
+    emojiEnabled: true,
+    styleSamples: [], // the owner's own messages, to copy their way of writing
+    quietEndings: true, // react to "ok" / "thanks" / "bye" instead of replying
+    memoryEnabled: false // note things about contacts (a paid AI call)
   }
 };
 

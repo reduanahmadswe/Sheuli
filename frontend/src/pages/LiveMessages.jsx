@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import api from '../lib/api.js';
 import getSocket from '../lib/socket.js';
 import Logo from '../components/Logo.jsx';
+import ContactDetails from '../components/ContactDetails.jsx';
 import { getDisplayName, formatPhoneNumber } from '../lib/formatContact.js';
 
 const STATUS_TAG = {
@@ -11,6 +12,7 @@ const STATUS_TAG = {
   rate_limited: 'rate limited',
   blacklisted: 'skipped — blacklisted',
   'skipped-owner-active': 'you replied — assistant paused',
+  reacted: 'reacted instead of replying',
   error: 'error'
 };
 
@@ -153,6 +155,7 @@ export default function LiveMessages() {
   const [selectedId, setSelectedId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [clearing, setClearing] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const bottomRef = useRef(null);
   const selectedIdRef = useRef(null);
 
@@ -337,6 +340,12 @@ export default function LiveMessages() {
                     {selectedChat.blacklisted ? 'Blacklisted' : 'Blacklist'}
                   </button>
                   <button
+                    onClick={() => setShowDetails(true)}
+                    className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted transition-colors hover:text-ink"
+                  >
+                    Details
+                  </button>
+                  <button
                     onClick={clearMemory}
                     disabled={clearing}
                     className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted transition-colors hover:text-ink disabled:opacity-50"
@@ -363,6 +372,14 @@ export default function LiveMessages() {
           )}
         </div>
       </div>
+
+      {showDetails && selectedChat && (
+        <ContactDetails
+          contactId={selectedChat.contactId}
+          name={getDisplayName(selectedChat.name, selectedChat.number, selectedChat.contactId)}
+          onClose={() => setShowDetails(false)}
+        />
+      )}
     </div>
   );
 }

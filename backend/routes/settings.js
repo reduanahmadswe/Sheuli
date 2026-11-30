@@ -2,6 +2,7 @@ import { Router } from 'express';
 import config from '../config.js';
 import { isAllowedModel, MODEL_PRICES } from '../models.js';
 import { getAllSettings, setSetting, cleanName, setModeTimer } from '../db.js';
+import { cleanStyleSamples } from '../personal.js';
 
 const router = Router();
 
@@ -25,8 +26,12 @@ const EDITABLE_KEYS = [
   'religion',
   'customRules',
   'customInstructions',
-  'emojiEnabled'
+  'emojiEnabled',
+  'styleSamples',
+  'quietEndings',
+  'memoryEnabled'
 ];
+const BOOLEAN_KEYS = ['quietEndings', 'memoryEnabled'];
 
 const RELIGIONS = new Set(['islam', 'hindu', 'christian', 'buddhist', 'other']);
 const MAX_RULES = 30;
@@ -91,6 +96,14 @@ router.put('/', (req, res) => {
   if (updates.customInstructions !== undefined) {
     updates.customInstructions = String(updates.customInstructions ?? '').trim().slice(0, 1500);
   }
+
+  if (updates.styleSamples !== undefined) {
+    const samples = cleanStyleSamples(updates.styleSamples);
+    if (!samples) return res.status(400).json({ error: 'styleSamples must be a list of messages' });
+    updates.styleSamples = samples;
+  }
+  const notBoolean = BOOLEAN_KEYS.find((key) => updates[key] !== undefined && typeof updates[key] !== 'boolean');
+  if (notBoolean) return res.status(400).json({ error: `${notBoolean} must be true or false` });
 
   const minutes = Number(updates.modeMinutes ?? 0);
   if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {

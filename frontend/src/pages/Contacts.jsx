@@ -2,6 +2,7 @@ import { useAssistantName } from '../lib/identity.js';
 import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import { getDisplayName, formatPhoneNumber } from '../lib/formatContact.js';
+import ContactDetails from '../components/ContactDetails.jsx';
 
 function formatDate(iso) {
   if (!iso) return '—';
@@ -42,6 +43,7 @@ export default function Contacts() {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [details, setDetails] = useState(null); // { id, name }
 
   const load = async (q = '') => {
     setLoading(true);
@@ -111,6 +113,7 @@ export default function Contacts() {
               <th className="px-4 py-3">Messages</th>
               <th className="px-4 py-3">Last message</th>
               <th className="px-4 py-3">Blacklist</th>
+              <th className="px-4 py-3">Tone &amp; memory</th>
             </tr>
           </thead>
           <tbody>
@@ -134,6 +137,15 @@ export default function Contacts() {
                       label="Blacklist"
                     />
                   </td>
+                  <td data-label="Tone & memory" className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => setDetails({ id: c.id, name: displayName })}
+                      className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-muted hover:border-accent/40 hover:text-accent-strong"
+                    >
+                      Details
+                    </button>
+                  </td>
                 </tr>
               );
             })}
@@ -147,6 +159,8 @@ export default function Contacts() {
           </tbody>
         </table>
       </div>
+
+      {details && <ContactDetails contactId={details.id} name={details.name} onClose={() => setDetails(null)} />}
     </div>
   );
 }

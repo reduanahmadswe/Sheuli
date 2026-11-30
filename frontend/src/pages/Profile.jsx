@@ -36,7 +36,15 @@ function Card({ title, hint, children }) {
 
 const sameRules = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-const KIND_LABEL = { chat: 'Replies', image: 'Image reading', voice: 'Voice notes', tts: 'Voice replies', summary: 'Daily summary' };
+const KIND_LABEL = {
+  chat: 'Replies',
+  image: 'Image reading',
+  voice: 'Voice notes',
+  tts: 'Voice replies',
+  summary: 'Daily summary',
+  memory: 'Contact memory'
+};
+const MAX_SAMPLES = 20;
 
 // Credit balance, recent usage and password change for the logged-in account.
 function AccountCard({ flash }) {
@@ -127,6 +135,7 @@ export default function Profile() {
   const [settings, setSettings] = useState(null);
   const [rules, setRules] = useState([]);
   const [instructions, setInstructions] = useState('');
+  const [samples, setSamples] = useState('');
   const [notice, setNotice] = useState(null);
   const noticeTimer = useRef(null);
 
@@ -134,6 +143,7 @@ export default function Profile() {
     api.get('/settings').then(({ data }) => {
       setSettings(data);
       setRules(data.customRules || []);
+      setSamples((data.styleSamples || []).join('\n'));
       setInstructions(typeof data.customInstructions === 'string' ? data.customInstructions : String(data.customInstructions ?? ''));
     });
     return () => clearTimeout(noticeTimer.current);
@@ -150,6 +160,7 @@ export default function Profile() {
       const { data } = await api.put('/settings', changes);
       setSettings(data);
       if (changes.customRules) setRules(data.customRules || []);
+      if (changes.styleSamples) setSamples((data.styleSamples || []).join('\n'));
       flash('Saved');
       return true;
     } catch (err) {
@@ -170,6 +181,9 @@ export default function Profile() {
   ) || rules.length !== savedRules.length;
   const savedInstructions = String(settings.customInstructions ?? '');
   const instructionsChanged = instructions.trim() !== savedInstructions.trim();
+
+  const sampleList = samples.split('\n').map((line) => line.trim()).filter(Boolean);
+  const samplesChanged = sampleList.join('\n') !== (settings.styleSamples || []).join('\n');
 
   const updateRule = (index, key, value) =>
     setRules((list) => list.map((r, i) => (i === index ? { ...r, [key]: value } : r)));
@@ -304,6 +318,33 @@ export default function Profile() {
               Save answers
             </button>
           </div>
+        </div>
+      </Card>
+
+      <Card
+        title="My writing style"
+        hint="Paste a few messages the way you really write them, one per line. Replies copy your tone and words. They are used in every chat, so leave out anything private."
+      >
+        <textarea
+          value={samples}
+          rows={6}
+          placeholder={'ha bhai, ektu pore janacchi\naccha thik ache, kal dekha hobe inshaAllah'}
+          onChange={(e) => setSamples(e.target.value)}
+          className={`${FIELD} resize-y`}
+        />
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <span className="text-xs text-muted">
+            {Math.min(sampleList.length, MAX_SAMPLES)}/{MAX_SAMPLES} messages
+            {sampleList.length > MAX_SAMPLES && ' (only the first 20 are saved)'}
+          </span>
+          <button
+            type="button"
+            disabled={!samplesChanged}
+            onClick={() => save({ styleSamples: sampleList })}
+            className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-white shadow-glow-sm transition hover:bg-accent-hover disabled:opacity-50"
+          >
+            Save style
+          </button>
         </div>
       </Card>
 

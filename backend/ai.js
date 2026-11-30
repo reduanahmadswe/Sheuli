@@ -1,6 +1,7 @@
 import OpenAI from 'openai';
 import config from './config.js';
-import { getAllSettings } from './db.js';
+import { getAllSettings, getContact, listFacts } from './db.js';
+import { styleContext, contactContext, timeContext, unreadableContext } from './personal.js';
 import logger from './logger.js';
 import { buildSystemPrompt, buildFallback } from './prompt.js';
 
@@ -29,8 +30,12 @@ function detectLanguageHint(text) {
   return 'english';
 }
 
-function buildMessages({ owner, systemPrompt, history, incomingBody, isFirstReply, languageHint, activityContext, modeContext, scheduleContext }) {
+function buildMessages({ owner, systemPrompt, personalContext, history, incomingBody, isFirstReply, languageHint, activityContext, modeContext, scheduleContext }) {
   const messages = [{ role: 'system', content: systemPrompt }];
+
+  for (const content of personalContext) {
+    if (content) messages.push({ role: 'system', content });
+  }
 
   if (scheduleContext) {
     messages.push({
@@ -92,6 +97,9 @@ function buildMessages({ owner, systemPrompt, history, incomingBody, isFirstRepl
     });
   }
 
+  const unreadable = unreadableContext(incomingBody, owner);
+  if (unreadable) messages.push({ role: 'system', content: unreadable });
+
   messages.push({ role: 'user', content: incomingBody });
   return messages;
 }
@@ -109,9 +117,19 @@ export async function generateReply({
   const settings = getAllSettings();
   const languageHint = detectLanguageHint(incomingBody);
   const names = { assistant: settings.assistantName, owner: settings.effectiveOwnerName };
+  const contact = getContact(contactId);
 
   const messages = buildMessages({
     owner: names.owner,
+    personalContext: [
+      styleContext(settings.styleSamples),
+      contactContext({
+        relationship: contact?.relationship,
+        note: contact?.note,
+        facts: settings.memoryEnabled ? listFacts(contactId) : []
+      }),
+      timeContext(new Date(), config.timezone, settings.religion)
+    ],
     systemPrompt: buildSystemPrompt({
       ...names,
       profile: {

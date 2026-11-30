@@ -186,6 +186,11 @@ The first time AI HELPER starts, she has no saved WhatsApp session yet, so she'l
   time that fits the reply, and sends it without quoting. Voice replies go out as voice notes. If you answer a chat
   yourself, it stays quiet there for 30 minutes (Settings → "When you reply yourself"); your messages are saved so
   it knows what you said. Urgent-sounding messages are copied to your "Message Yourself" chat.
+- **Fitting each person**: under Contacts → Details, say who a contact is (family, friend, work, stranger) and how
+  to talk to them. Under Profile → "My writing style", paste your own messages so replies sound like you.
+- **Knowing when to stop**: "ok", "thanks" or "bye" after an answer gets a reaction instead of a reply, and a long
+  reply is sent as two messages. Settings → "Remember things about contacts" (off by default, uses a little extra
+  credit) lets it note useful facts, which you can read and delete.
 - **Schedule mode** (Settings page): enable an automatic nightly window (e.g. 00:00–08:00) in
   your timezone — AI HELPER turns herself on during that window even if the master switch is off.
 - **Contacts page**: blacklist people AI HELPER should never answer, or (with whitelist mode on in
