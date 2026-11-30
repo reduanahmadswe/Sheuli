@@ -107,9 +107,10 @@ function chunkContactBlocks(contactBlocks, limit = CHUNK_CHAR_LIMIT) {
   return chunks;
 }
 
+// Both summary stages always use config.defaults.model, not the user's choice.
 async function trackUsage(usage) {
   try {
-    await recordApiCost(usage?.prompt_tokens || 0, usage?.completion_tokens || 0, 'summary');
+    await recordApiCost(config.defaults.model, usage?.prompt_tokens || 0, usage?.completion_tokens || 0, 'summary');
   } catch (err) {
     logger.warn({ err: err?.message || err }, 'Failed to record daily-summary API cost');
   }

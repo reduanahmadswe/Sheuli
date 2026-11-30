@@ -11,11 +11,7 @@ import logger from './logger.js';
 import { getSetting, getDailyCost, addDailyCost, markCostAlertSent } from './db.js';
 import { getZonedDateKey } from './schedule.js';
 import { chargeCredit } from './credits.js';
-
-export function computeCost(promptTokens, completionTokens) {
-  const { inputPerMillion, outputPerMillion } = config.pricing.gpt4oMini;
-  return (promptTokens / 1_000_000) * inputPerMillion + (completionTokens / 1_000_000) * outputPerMillion;
-}
+import { computeCost } from './models.js';
 
 export function getCostLimit() {
   return Number(getSetting('costLimitDaily', config.defaults.costLimitDaily));
@@ -31,12 +27,13 @@ export function isCostLimitReached() {
 }
 
 // Call this after every OpenAI call (reply generation, daily-summary
-// generation, etc.) with the real usage numbers from the API response. Marks
-// limit_alert_sent the moment the running total first crosses the
-// limit for the day (limit_alert_sent guards against repeat flags).
-export async function recordApiCost(promptTokens, completionTokens, kind = 'chat') {
+// generation, etc.) with the model that was called and the real usage numbers
+// from the API response. Marks limit_alert_sent the moment the running total
+// first crosses the limit for the day (limit_alert_sent guards against repeat
+// flags).
+export async function recordApiCost(model, promptTokens, completionTokens, kind = 'chat') {
   const dateKey = getZonedDateKey(new Date(), config.timezone);
-  const cost = computeCost(promptTokens, completionTokens);
+  const cost = computeCost(model, promptTokens, completionTokens);
   chargeCredit(cost, kind);
   const row = addDailyCost(dateKey, promptTokens || 0, completionTokens || 0, cost);
 
@@ -57,4 +54,4 @@ export async function recordExtraCost(cost, kind) {
   return addDailyCost(dateKey, 0, 0, cost);
 }
 
-export default { recordExtraCost, computeCost, getCostLimit, getTodayCost, isCostLimitReached, recordApiCost };
+export default { recordExtraCost, getCostLimit, getTodayCost, isCostLimitReached, recordApiCost };

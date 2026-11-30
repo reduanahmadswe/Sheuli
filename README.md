@@ -132,7 +132,7 @@ Then browse **http://localhost:5173** while developing.
 ## Daily API cost guard
 
 To protect you from a surprise bill (e.g. someone message-flooding AI HELPER), she tracks the real per-call OpenAI
-cost (from actual token usage, gpt-4o-mini pricing) and keeps a running total for the day, reset at local midnight
+cost (from actual token usage, priced for the model used — see `backend/models.js`) and keeps a running total for the day, reset at local midnight
 (`TIMEZONE`). Once the daily limit is reached (default **$0.50**, configurable on the Settings page):
 
 - AI HELPER stops making OpenAI calls for the rest of the day — incoming messages are logged as `skipped-cost-limit`.

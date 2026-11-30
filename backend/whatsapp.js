@@ -560,7 +560,7 @@ async function handleIncomingMessage(message) {
         const caption = (message.body || '').trim();
         const seen = await describeImage(media, caption);
         if (seen) {
-          recordApiCost(seen.promptTokens, seen.completionTokens, 'image').catch(() => {});
+          recordApiCost(seen.model, seen.promptTokens, seen.completionTokens, 'image').catch(() => {});
           incomingBody = `[Image: ${seen.description}]${caption ? ` ${caption}` : ''}`;
         }
       }
@@ -726,7 +726,7 @@ async function replyToContact({
   const stopTyping = await startTyping(chatId, shouldSendVoiceReply ? 'recording' : 'typing');
 
   try {
-    const { reply, promptTokens, completionTokens } = await generateReply({
+    const { reply, model, promptTokens, completionTokens } = await generateReply({
       contactId: chatId,
       incomingBody,
       history,
@@ -737,7 +737,7 @@ async function replyToContact({
       scheduleContext
     });
 
-    recordApiCost(promptTokens, completionTokens).catch((err) => {
+    recordApiCost(model, promptTokens, completionTokens).catch((err) => {
       logger.warn({ err: err?.message || err }, 'Failed to record API cost');
     });
 

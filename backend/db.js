@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import Database from 'better-sqlite3';
 import config from './config.js';
+import { resolveModel } from './models.js';
 import logger from './logger.js';
 import { getZonedDateKey, getZonedDayBoundsUtc, toSqliteUtc } from './schedule.js';
 
@@ -201,7 +202,9 @@ export function getAllSettings() {
     // What replies actually call the owner: the saved name, else the linked account's.
     effectiveOwnerName: getName('ownerName') || getName('accountName') || 'the owner',
     rateLimitPerHour: getSetting('rateLimitPerHour', d.rateLimitPerHour),
-    model: getSetting('model', d.model),
+    // A model stored before the allowed list existed (or written any other
+    // way) is ignored, so it can never be called.
+    model: resolveModel(getSetting('model', d.model)),
     costLimitDaily: getSetting('costLimitDaily', d.costLimitDaily),
     dailySummaryEnabled: getSetting('dailySummaryEnabled', d.dailySummaryEnabled),
     dailySummaryTime: getSetting('dailySummaryTime', d.dailySummaryTime),

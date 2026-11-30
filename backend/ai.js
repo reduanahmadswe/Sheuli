@@ -6,6 +6,9 @@ import { buildSystemPrompt, buildFallback } from './prompt.js';
 
 export const openai = new OpenAI({ apiKey: config.openaiApiKey });
 
+// Image reading always uses this model, whatever the user picked for replies.
+const IMAGE_MODEL = 'gpt-4o-mini';
+
 const BANGLA_UNICODE_RANGE = /[ঀ-৿]/;
 const BANGLISH_WORDS = [
   'ami', 'tumi', 'tui', 'apni', 'kemon', 'ache', 'achi', 'acho', 'achen', 'kothay', 'korbo',
@@ -118,9 +121,13 @@ export async function generateReply({
     scheduleContext
   });
 
+  // Already limited to the allowed list by getAllSettings(). Returned with the
+  // usage so the charge is priced for the model actually called.
+  const { model } = settings;
+
   try {
     const completion = await openai.chat.completions.create({
-      model: settings.model || config.defaults.model,
+      model,
       messages,
       max_tokens: config.defaults.maxTokens,
       temperature: config.defaults.temperature
@@ -135,6 +142,7 @@ export async function generateReply({
 
     return {
       reply,
+      model,
       promptTokens: usage.prompt_tokens || 0,
       completionTokens: usage.completion_tokens || 0,
       fallback: false
@@ -144,6 +152,7 @@ export async function generateReply({
 
     return {
       reply: buildFallback(names, languageHint, currentActivity?.type === 'mode' ? currentActivity.title : ''),
+      model,
       promptTokens: 0,
       completionTokens: 0,
       fallback: true
@@ -156,7 +165,7 @@ export async function generateReply({
 // then goes into the normal text reply flow and chat history.
 export async function describeImage(media, caption = '') {
   const completion = await openai.chat.completions.create({
-    model: 'gpt-4o-mini',
+    model: IMAGE_MODEL,
     max_tokens: 80,
     temperature: 0.2,
     messages: [
@@ -181,6 +190,7 @@ export async function describeImage(media, caption = '') {
   const usage = completion.usage || {};
   return {
     description: description.replace(/\s+/g, ' ').slice(0, 300),
+    model: IMAGE_MODEL,
     promptTokens: usage.prompt_tokens || 0,
     completionTokens: usage.completion_tokens || 0
   };

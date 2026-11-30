@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import config from '../config.js';
+import { isAllowedModel, MODEL_PRICES } from '../models.js';
 import { getAllSettings, setSetting, cleanName, setModeTimer } from '../db.js';
 
 const router = Router();
@@ -66,6 +67,10 @@ router.put('/', (req, res) => {
   }
   if (updates.dailySummaryTime !== undefined && !/^\d{2}:\d{2}$/.test(updates.dailySummaryTime)) {
     return res.status(400).json({ error: 'dailySummaryTime must be in HH:MM format' });
+  }
+
+  if (updates.model !== undefined && !isAllowedModel(updates.model)) {
+    return res.status(400).json({ error: `model must be one of: ${Object.keys(MODEL_PRICES).join(', ')}` });
   }
 
   if (updates.religion !== undefined && !RELIGIONS.has(updates.religion)) {

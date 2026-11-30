@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_MODEL } from './models.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -66,14 +67,8 @@ export const config = {
     keep: 7
   },
 
-  // FEATURE 2: gpt-4o-mini pricing constants used to compute real per-call cost
-  // (per million tokens, USD). Update here if OpenAI changes pricing.
-  pricing: {
-    gpt4oMini: { inputPerMillion: 0.15, outputPerMillion: 0.6 }
-  },
-
   defaults: {
-    model: 'gpt-4o-mini',
+    model: DEFAULT_MODEL, // allowed models and their prices: models.js
     maxTokens: 150,
     temperature: 0.7,
     rateLimitPerHour: 10, // 0 = unlimited (rate limiting off) — see routes/settings.js validation
