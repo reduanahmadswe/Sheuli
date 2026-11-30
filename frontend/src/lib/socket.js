@@ -13,4 +13,11 @@ export function getSocket() {
   return socket;
 }
 
+// The connection belongs to whoever was logged in when it opened, so it must be
+// dropped whenever the account changes.
+export function closeSocket() {
+  socket?.disconnect();
+  socket = null;
+}
+
 export default getSocket;

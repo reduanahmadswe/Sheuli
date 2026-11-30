@@ -112,10 +112,16 @@ Then browse **http://localhost:5173** while developing.
   settings and logs under `STORAGE_DIR/tenants/<userId>/`. The gateway forwards each user's dashboard traffic to it.
 - **Credits**: every AI call (replies, image reading, voice notes, voice replies, daily summary) is charged at real
   OpenAI cost. At $0 the bot stops replying until credit is added.
-- **Super admin** (`SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` in the server `.env`, seeded on start) gets an
-  **Admin** page: all users, balances, add/remove credit, disable accounts, restart bots.
+- **Roles:** there are two, `user` and `superadmin`.
+  - A **super admin** only manages accounts: users, balances, add/remove credit, disable accounts, restart bots and
+    change roles. They have **no bot, no modes and no WhatsApp login**; the server refuses those requests.
+  - The super admin from `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` (server `.env`, seeded on start) cannot be
+    demoted or disabled from the dashboard. Nobody can change their own role.
+  - Making a user a super admin stops their bot. Their data stays on disk and is used again if they are made a user.
+  - To use WhatsApp yourself, sign up a separate `user` account with another email.
 - `MAX_BOTS` caps how many bots run at once (each uses one Chromium, ~300–400 MB RAM).
-- Data from an older single-user install is moved to the super admin's account on first start.
+- Data from an older single-user install (`STORAGE_DIR/data`, `.wwebjs_auth`, …) is not attached to any account.
+  To give it to a user, stop the server and move those folders into `STORAGE_DIR/tenants/<userId>/`.
 
 `npm run start:single` still runs the original single-user app with `DASHBOARD_PASSWORD`.
 

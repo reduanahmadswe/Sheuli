@@ -19,6 +19,11 @@ export function useAccount() {
   return useSyncExternalStore(subscribe, () => state);
 }
 
+// Super admins manage accounts only; they have no WhatsApp assistant.
+export function isSuperAdmin(user) {
+  return user?.role === 'superadmin';
+}
+
 export function formatUsd(n) {
   const value = Number(n || 0);
   return `$${value < 1 ? value.toFixed(3) : value.toFixed(2)}`;

@@ -1,15 +1,13 @@
-import { LuHouse, LuMessageCircle, LuUsers, LuSettings, LuScrollText, LuUserRound, LuShield, LuWallet, LuTriangleAlert } from 'react-icons/lu';
+import { LuHouse, LuMessageCircle, LuUsers, LuSettings, LuScrollText, LuUserRound, LuWallet, LuTriangleAlert } from 'react-icons/lu';
 import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import Logo from './Logo.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import useAuth from '../hooks/useAuth.js';
-import getSocket from '../lib/socket.js';
+import getSocket, { closeSocket } from '../lib/socket.js';
 import { setAssistantName, useAssistantName } from '../lib/identity.js';
 import api from '../lib/api.js';
-import { setAccount, useAccount, formatUsd } from '../lib/account.js';
-
-const ADMIN_ITEM = { to: '/admin', label: 'Admin', short: 'Admin', icon: LuShield };
+import { setAccount, useAccount, formatUsd, isSuperAdmin } from '../lib/account.js';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Overview', short: 'Home', icon: LuHouse, end: true },
@@ -55,7 +53,10 @@ export default function Layout({ children }) {
   const { logout } = useAuth();
   const navigate = useNavigate();
   const { user, bot } = useAccount();
-  const navItems = user?.role === 'superadmin' ? [...NAV_ITEMS, ADMIN_ITEM] : NAV_ITEMS;
+  // A super admin has a single dashboard and no assistant: no menu, no live
+  // connection, no credit.
+  const admin = isSuperAdmin(user);
+  const navItems = admin ? [] : NAV_ITEMS;
 
   // Keep the credit balance and bot state fresh.
   useEffect(() => {
@@ -69,11 +70,15 @@ export default function Layout({ children }) {
   }, []);
 
   useEffect(() => {
+    if (admin) {
+      closeSocket();
+      return undefined;
+    }
     const socket = getSocket();
     const onSettings = (settings) => setAssistantName(settings.assistantName);
     socket.on('settings:updated', onSettings);
     return () => socket.off('settings:updated', onSettings);
-  }, []);
+  }, [admin]);
 
   const handleLogout = async () => {
     await logout();
@@ -88,10 +93,14 @@ export default function Layout({ children }) {
             <Logo size={36} />
             <div>
               <div className="flex items-center gap-1.5">
-                <p className="whitespace-nowrap text-lg font-extrabold leading-none tracking-tight text-brand">{assistant}</p>
-                <SocketStatusDot />
+                <p className="whitespace-nowrap text-lg font-extrabold leading-none tracking-tight text-brand">
+                  {admin ? 'AI HELPER' : assistant}
+                </p>
+                {!admin && <SocketStatusDot />}
               </div>
-              <p className="mt-1 hidden text-[11px] leading-none text-muted xl:block">Your WhatsApp AI helper.</p>
+              <p className={`mt-1 text-[11px] leading-none text-muted ${admin ? '' : 'hidden xl:block'}`}>
+                {admin ? 'Super admin' : 'Your WhatsApp AI helper.'}
+              </p>
             </div>
           </div>
 
@@ -113,7 +122,7 @@ export default function Layout({ children }) {
           </nav>
 
           <div className="flex items-center gap-2">
-            {user && (
+            {user && !admin && (
               <NavLink
                 to="/profile"
                 title="Credit left"
@@ -139,7 +148,7 @@ export default function Layout({ children }) {
       {/* Bottom padding keeps content clear of the phone tab bar. */}
       <main className="flex-1 px-4 pb-28 pt-5 sm:px-6 md:pt-8 lg:pb-12">
         <div className="mx-auto max-w-6xl">
-          {user && user.balance <= 0 && (
+          {user && !admin && user.balance <= 0 && (
             <div className="mb-5 flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300">
               <LuTriangleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
               <p>
@@ -162,6 +171,7 @@ export default function Layout({ children }) {
         </div>
       </main>
 
+      {navItems.length > 0 && (
       <nav className="fixed inset-x-0 bottom-0 z-40 grid border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden" style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}>
         {navItems.map((item) => (
           <NavLink
@@ -179,6 +189,7 @@ export default function Layout({ children }) {
           </NavLink>
         ))}
       </nav>
+      )}
     </div>
   );
 }

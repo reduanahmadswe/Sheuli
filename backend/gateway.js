@@ -5,6 +5,8 @@
 // - Every user gets their own bot: a separate `index.js` process with its own
 //   STORAGE_DIR (own WhatsApp session, contacts, settings, logs). That keeps
 //   users fully isolated without changing the single-user bot code.
+// - Super admins only manage accounts and roles. They never get a bot, so they
+//   cannot link a WhatsApp account (see roles.js).
 // - The gateway serves the dashboard and forwards each logged-in user's
 //   /api and /socket.io traffic to their own bot, adding a secret header the
 //   bot checks (see middleware/auth.js#hasInternalAuth).
@@ -38,6 +40,7 @@ import {
   getUsage,
   publicUser
 } from './master.js';
+import { isSuperAdmin, canHaveBot, isProtectedAccount, roleChangeError } from './roles.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -59,46 +62,40 @@ const ALLOW_SIGNUP = env.ALLOW_SIGNUP !== 'false';
 const INTERNAL_SECRET = crypto.randomBytes(32).toString('hex');
 const COOKIE = 'aih_uid';
 const ASSISTANT_NAME = 'AI HELPER';
+const ENV_ADMIN_EMAIL = (env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
+const NO_BOT_FOR_ADMIN = 'Super admin accounts have no WhatsApp assistant.';
 
 openMasterDb(MASTER_DB_PATH);
 
-// ── Super admin seed + one-time move of the old single-user data ───────
+// ── Super admin seed ─────────────────────────────────────────────────────
 
 function seedSuperAdmin() {
-  const email = (env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
+  const email = ENV_ADMIN_EMAIL;
   const password = env.SUPER_ADMIN_PASSWORD || '';
   if (!email || !password) {
     log.warn('SUPER_ADMIN_EMAIL / SUPER_ADMIN_PASSWORD not set — no super admin seeded');
-    return null;
+    return;
   }
-  let user = getUserByEmail(email);
+  const user = getUserByEmail(email);
   if (!user) {
-    user = createUser({ email, name: 'Super Admin', password, role: 'superadmin', credit: FREE_CREDIT });
+    createUser({ email, name: 'Super Admin', password, role: 'superadmin' });
     log.info({ email }, 'Seeded super admin');
-  } else if (user.role !== 'superadmin') {
+    return;
+  }
+  if (!isSuperAdmin(user)) {
     setUserRole(user.id, 'superadmin');
     log.info({ email }, 'Promoted existing user to super admin');
   }
-  return getUserById(user.id);
+  if (user.disabled) setUserDisabled(user.id, false);
 }
 
-// Before SaaS mode the single bot kept its data directly in STORAGE_DIR.
-// Hand that data (incl. the linked WhatsApp session) to the super admin so
-// nothing is lost and no QR re-scan is needed.
-function migrateLegacyData(owner) {
-  if (!owner) return;
-  const legacyDb = path.join(STORAGE_DIR, 'data', 'sheuli.db');
-  const target = path.join(TENANTS_DIR, String(owner.id));
-  if (!fs.existsSync(legacyDb) || fs.existsSync(target)) return;
-  fs.mkdirSync(target, { recursive: true });
-  for (const name of ['data', '.wwebjs_auth', '.wwebjs_cache', 'backups', 'logs']) {
-    const from = path.join(STORAGE_DIR, name);
-    if (fs.existsSync(from)) fs.renameSync(from, path.join(target, name));
-  }
-  log.info({ userId: owner.id }, 'Moved existing single-user data to the super admin account');
-}
+seedSuperAdmin();
 
-migrateLegacyData(seedSuperAdmin());
+// Data from the old single-user app belongs to no account. It is left where it
+// is (never handed to a super admin, who cannot run WhatsApp).
+if (fs.existsSync(path.join(STORAGE_DIR, 'data', 'sheuli.db'))) {
+  log.warn({ dir: STORAGE_DIR }, 'Old single-user data found; it is not attached to any account (see README)');
+}
 
 // ── Per-user bot processes ───────────────────────────────────────────────
 
@@ -155,8 +152,15 @@ async function waitUntilReady(userId, bot) {
   }
 }
 
+// The only place a bot is ever spawned, so the role check here covers sign up,
+// log in, restarts and boot.
 function startBot(userId) {
   userId = Number(userId);
+  const account = getUserById(userId);
+  if (!canHaveBot(account)) {
+    const error = isSuperAdmin(account) ? NO_BOT_FOR_ADMIN : 'This account is not active.';
+    return { proc: null, port: botPort(userId), ready: false, stopping: false, restarts: 0, error };
+  }
   const existing = bots.get(userId);
   if (existing?.proc) return existing;
   if (runningCount() >= MAX_BOTS) {
@@ -184,8 +188,7 @@ function startBot(userId) {
     const delay = Math.min(60_000, 2000 * 2 ** Math.min(bot.restarts, 5));
     log.warn({ userId, code, signal, delay }, 'Bot exited — restarting');
     setTimeout(() => {
-      const user = getUserById(userId);
-      if (user && !user.disabled && !bot.stopping) startBot(userId);
+      if (!bot.stopping) startBot(userId);
     }, delay).unref();
   });
 
@@ -216,7 +219,11 @@ function stopBot(userId) {
 
 // Bring back every user that has used the service before.
 for (const user of listUsers()) {
-  if (!user.disabled && fs.existsSync(botDir(user.id))) startBot(user.id);
+  if (!fs.existsSync(botDir(user.id))) continue;
+  if (canHaveBot(user)) startBot(user.id);
+  else if (isSuperAdmin(user)) {
+    log.warn({ userId: user.id, dir: botDir(user.id) }, 'Super admin has stored WhatsApp data; it is kept but not run');
+  }
 }
 
 // ── HTTP app ─────────────────────────────────────────────────────────────
@@ -258,7 +265,7 @@ function requireUser(req, res, next) {
 
 function requireSuperAdmin(req, res, next) {
   requireUser(req, res, () => {
-    if (req.user.role !== 'superadmin') return res.status(403).json({ error: 'Super admin only' });
+    if (!isSuperAdmin(req.user)) return res.status(403).json({ error: 'Super admin only' });
     next();
   });
 }
@@ -289,7 +296,7 @@ function mePayload(user) {
     assistantName: ASSISTANT_NAME,
     signupEnabled: ALLOW_SIGNUP,
     user: publicUser(user),
-    bot: botStatus(user.id)
+    bot: isSuperAdmin(user) ? null : botStatus(user.id)
   };
 }
 
@@ -314,7 +321,11 @@ auth.post('/signup', (req, res) => {
   if (password.length < 6 || password.length > 200) {
     return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   }
-  if (getUserByEmail(email)) return res.status(409).json({ error: 'An account with this email already exists.' });
+  // The super admin's email is reserved even before that account exists, or
+  // whoever signed up with it first would be promoted on the next start.
+  if (email === ENV_ADMIN_EMAIL || getUserByEmail(email)) {
+    return res.status(409).json({ error: 'An account with this email already exists.' });
+  }
 
   const user = createUser({ email, name, password, credit: FREE_CREDIT });
   touchLogin(user.id);
@@ -367,6 +378,7 @@ account.post('/password', (req, res) => {
 });
 
 account.post('/restart-bot', async (req, res) => {
+  if (isSuperAdmin(req.user)) return res.status(403).json({ error: NO_BOT_FOR_ADMIN });
   await stopBot(req.user.id);
   startBot(req.user.id);
   res.json({ ok: true, bot: botStatus(req.user.id) });
@@ -378,29 +390,65 @@ app.use('/api/account', account);
 const admin = express.Router();
 admin.use(json, requireSuperAdmin);
 
+const adminUser = (user) => ({
+  ...publicUser(user),
+  bot: botStatus(user.id),
+  protected: isProtectedAccount(user, ENV_ADMIN_EMAIL)
+});
+
 admin.get('/users', (req, res) => {
-  const users = listUsers().map((u) => ({ ...publicUser(u), bot: botStatus(u.id) }));
-  const totals = users.reduce(
+  const users = listUsers().map(adminUser);
+  // Credit and bot figures are about customers, not about super admins.
+  const customers = users.filter((u) => !isSuperAdmin(u));
+  const totals = customers.reduce(
     (t, u) => ({ credit: t.credit + u.credit, used: t.used + u.used }),
     { credit: 0, used: 0 }
   );
-  res.json({ users, totals: { users: users.length, bots: runningCount(), maxBots: MAX_BOTS, ...totals } });
+  res.json({
+    users,
+    totals: {
+      users: customers.length,
+      admins: users.length - customers.length,
+      bots: runningCount(),
+      maxBots: MAX_BOTS,
+      ...totals
+    }
+  });
 });
 
 admin.get('/users/:id', (req, res) => {
   const user = getUserById(Number(req.params.id));
   if (!user) return res.status(404).json({ error: 'User not found' });
   res.json({
-    user: publicUser(user),
+    user: adminUser(user),
     bot: botStatus(user.id),
     creditLog: getCreditLog(user.id, 50),
     usage: getUsage(user.id, 30)
   });
 });
 
+admin.post('/users/:id/role', async (req, res) => {
+  const user = getUserById(Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  const role = String(req.body?.role || '');
+  const problem = roleChangeError({ actor: req.user, target: user, role, envAdminEmail: ENV_ADMIN_EMAIL });
+  if (problem) return res.status(400).json({ error: problem });
+
+  if (user.role !== role) {
+    setUserRole(user.id, role);
+    // A new super admin loses their bot at once; their data stays on disk and
+    // is used again if they are made a normal user.
+    if (role === 'superadmin') await stopBot(user.id);
+    else if (fs.existsSync(botDir(user.id))) startBot(user.id);
+    log.info({ userId: user.id, role, by: req.user.id }, 'Role changed');
+  }
+  res.json({ user: adminUser(getUserById(user.id)) });
+});
+
 admin.post('/users/:id/credit', (req, res) => {
   const user = getUserById(Number(req.params.id));
   if (!user) return res.status(404).json({ error: 'User not found' });
+  if (isSuperAdmin(user)) return res.status(400).json({ error: 'Super admin accounts do not use credit.' });
   const amount = Number(req.body?.amount);
   if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 1000) {
     return res.status(400).json({ error: 'Amount must be a non-zero number up to 1000.' });
@@ -408,23 +456,27 @@ admin.post('/users/:id/credit', (req, res) => {
   const note = String(req.body?.note || (amount > 0 ? 'Top-up by admin' : 'Removed by admin'));
   const updated = addCredit(user.id, amount, note, req.user.id);
   log.info({ userId: user.id, amount, by: req.user.id }, 'Credit changed');
-  res.json({ user: publicUser(updated) });
+  res.json({ user: adminUser(updated) });
 });
 
 admin.post('/users/:id/disable', async (req, res) => {
   const user = getUserById(Number(req.params.id));
   if (!user) return res.status(404).json({ error: 'User not found' });
   if (user.id === req.user.id) return res.status(400).json({ error: 'You cannot disable your own account.' });
+  if (isProtectedAccount(user, ENV_ADMIN_EMAIL)) {
+    return res.status(400).json({ error: 'This super admin is set in the server .env and cannot be disabled.' });
+  }
   const disabled = Boolean(req.body?.disabled);
   setUserDisabled(user.id, disabled);
   if (disabled) await stopBot(user.id);
   else if (fs.existsSync(botDir(user.id))) startBot(user.id);
-  res.json({ user: publicUser(getUserById(user.id)), bot: botStatus(user.id) });
+  res.json({ user: adminUser(getUserById(user.id)), bot: botStatus(user.id) });
 });
 
 admin.post('/users/:id/restart-bot', async (req, res) => {
   const user = getUserById(Number(req.params.id));
   if (!user) return res.status(404).json({ error: 'User not found' });
+  if (isSuperAdmin(user)) return res.status(400).json({ error: NO_BOT_FOR_ADMIN });
   await stopBot(user.id);
   if (!user.disabled) startBot(user.id);
   res.json({ bot: botStatus(user.id) });
@@ -447,6 +499,7 @@ proxy.on('error', (err, req, res) => {
 function forward(req, res) {
   const user = currentUser(req);
   if (!user) return res.status(401).json({ error: 'Not authenticated' });
+  if (isSuperAdmin(user)) return res.status(403).json({ error: NO_BOT_FOR_ADMIN });
   const bot = startBot(user.id);
   if (!bot.proc) return res.status(503).json({ error: bot.error || 'Your assistant is not running.' });
   if (!bot.ready) return res.status(503).json({ error: 'Your assistant is starting. Please try again in a few seconds.' });
@@ -463,7 +516,7 @@ server.on('upgrade', (req, socket, head) => {
     const raw = cookie.parse(req.headers.cookie || '')[COOKIE];
     const id = raw ? cookieParser.signedCookie(raw, SESSION_SECRET) : null;
     const user = sessionUserFromCookieValue(id);
-    const bot = user ? bots.get(user.id) : null;
+    const bot = canHaveBot(user) ? bots.get(user.id) : null;
     if (!bot?.proc || !bot.ready) return socket.destroy();
     proxy.ws(req, socket, head, { target: `http://127.0.0.1:${bot.port}`, headers: { 'x-internal-auth': INTERNAL_SECRET } });
   } catch {

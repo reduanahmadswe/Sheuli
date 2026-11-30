@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import { setAssistantName } from '../lib/identity.js';
-import { setAccount } from '../lib/account.js';
+import { setAccount, isSuperAdmin } from '../lib/account.js';
+import { closeSocket } from '../lib/socket.js';
 
 // Each user's own assistant name lives in their bot's settings.
 async function loadAssistantName() {
@@ -23,7 +24,8 @@ export function useAuth() {
     setSignupEnabled(data.signupEnabled !== false);
     setAssistantName(data.assistantName);
     setAccount(data.authenticated ? data : null);
-    if (data.authenticated) loadAssistantName();
+    // A super admin has no bot to ask.
+    if (data.authenticated && !isSuperAdmin(data.user)) loadAssistantName();
   }, []);
 
   const checkAuth = useCallback(async () => {
@@ -45,6 +47,7 @@ export function useAuth() {
   const login = useCallback(
     async (email, password) => {
       const { data } = await api.post('/auth/login', { email, password });
+      closeSocket();
       apply(data);
     },
     [apply]
@@ -53,6 +56,7 @@ export function useAuth() {
   const signup = useCallback(
     async (name, email, password) => {
       const { data } = await api.post('/auth/signup', { name, email, password });
+      closeSocket();
       apply(data);
     },
     [apply]
@@ -60,7 +64,10 @@ export function useAuth() {
 
   const logout = useCallback(async () => {
     await api.post('/auth/logout');
-    setAccount(null);
+    closeSocket();
+    // The account stays in the store until the login page checks again:
+    // clearing it here would make a super admin's page render the user
+    // dashboard for a moment on the way out.
     setAuthenticated(false);
   }, []);
 

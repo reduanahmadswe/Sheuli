@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAssistantName } from './lib/identity.js';
 import Layout from './components/Layout.jsx';
 import useAuth from './hooks/useAuth.js';
+import { useAccount, isSuperAdmin } from './lib/account.js';
 import Login from './pages/Login.jsx';
 import Overview from './pages/Overview.jsx';
 import LiveMessages from './pages/LiveMessages.jsx';
@@ -21,32 +22,35 @@ function LoadingScreen() {
   );
 }
 
+// Pages that belong to a WhatsApp assistant; a super admin has none.
 function ProtectedRoute({ children }) {
   const { authenticated, checking } = useAuth();
+  const { user } = useAccount();
 
   if (checking || authenticated === null) return <LoadingScreen />;
   if (!authenticated) return <Navigate to="/login" replace />;
+  if (isSuperAdmin(user)) return <Navigate to="/" replace />;
 
   return <Layout>{children}</Layout>;
 }
 
-// Visitors see the landing page; logged-in users get their dashboard.
+// Visitors see the landing page; users get their dashboard, super admins the
+// account management one.
 function HomeRoute() {
   const { authenticated, checking } = useAuth();
+  const { user } = useAccount();
   if (checking || authenticated === null) return <LoadingScreen />;
   if (!authenticated) return <Landing />;
-  return (
-    <Layout>
-      <Overview />
-    </Layout>
-  );
+  return <Layout>{isSuperAdmin(user) ? <Admin /> : <Overview />}</Layout>;
 }
 
 export default function App() {
   const assistant = useAssistantName();
+  const { user } = useAccount();
+  const admin = isSuperAdmin(user);
   useEffect(() => {
-    document.title = `${assistant} — WhatsApp AI Assistant`;
-  }, [assistant]);
+    document.title = admin ? 'AI HELPER — Super admin' : `${assistant} — WhatsApp AI Assistant`;
+  }, [assistant, admin]);
 
   return (
     <Routes>
@@ -66,14 +70,6 @@ export default function App() {
         element={
           <ProtectedRoute>
             <Contacts />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/admin"
-        element={
-          <ProtectedRoute>
-            <Admin />
           </ProtectedRoute>
         }
       />
