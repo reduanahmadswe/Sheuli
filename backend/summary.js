@@ -72,9 +72,11 @@ function buildTranscript(rows, timezone) {
       const next = msgs[i + 1];
       const replied = Boolean(next && next.direction === 'out' && next.status === 'replied');
       if (replied) totalReplied += 1;
+      const ownerReplied = next?.status === 'owner';
       const time = formatZonedTime(m.createdAt, timezone);
       const body = (m.body || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-      lines.push(`- [${time}] "${body}" (assistant replied: ${replied ? 'yes' : 'no'})`);
+      const note = ownerReplied ? 'the owner replied personally' : `assistant replied: ${replied ? 'yes' : 'no'}`;
+      lines.push(`- [${time}] "${body}" (${note})`);
     }
     if (lines.length) {
       contactBlocks.push({ contactId, contactName, text: `Contact: ${contactName}\n${lines.join('\n')}` });

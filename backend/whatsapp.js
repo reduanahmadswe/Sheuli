@@ -22,6 +22,13 @@ import {
 } from './modes.js';
 import { readChatDirectory } from './chatDirectory.js';
 import { buildModeList, parseModeCommand } from './modeCommands.js';
+import {
+  typingDelayMs,
+  isOwnerActive,
+  createBurstBuffer,
+  createSendTracker,
+  createThrottle
+} from './conversation.js';
 import { parseNaturalLanguageEvent, saveCalendarEvent, getScheduleSummaryForDate } from './services/googleCalendar.js';
 import {
   upsertContact,
@@ -39,6 +46,7 @@ import {
   countRepliesInLastHour,
   clearAllChatHistory,
   setModeTimer,
+  markOwnerReplied,
   getDb
 } from './db.js';
 
@@ -109,6 +117,16 @@ function waitForFreshQr(timeoutMs) {
 const processedMessageIds = new Set();
 const busyContacts = new Set();
 const pendingJobs = new Map();
+// New messages wait here briefly so a burst is answered once.
+const incomingBursts = createBurstBuffer({
+  onFlush: (chatId, jobs) => {
+    enqueueReply(mergeJobs(chatId, jobs, jobs[0].priorContact)).catch((err) => {
+      logger.error({ err: err?.message || err }, 'Unhandled error while replying');
+    });
+  }
+});
+const assistantSends = createSendTracker();
+const shouldAlertOwner = createThrottle(15 * 60000);
 
 // FEATURE 1: tracks whether the last connection event was a disconnect/auth
 // failure, so a subsequent 'ready' event knows to send a "back online"
@@ -184,9 +202,12 @@ function emitStatus(status, extra = {}) {
   ioRef?.emit('whatsapp:status', payload);
 }
 
-function randomDelay(minMs = 3000, maxMs = 8000) {
-  return new Promise((resolve) => setTimeout(resolve, minMs + Math.random() * (maxMs - minMs)));
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+const ownerIsChatting = (chatId, settings = getAllSettings()) =>
+  isOwnerActive(getContact(chatId)?.owner_replied_at, settings.ownerPauseMinutes);
 
 // "typing…" / "recording…" is sent by chat ID, not through a Chat object:
 // loading the Chat fails for @lid contacts, which left them with no indicator.
@@ -368,19 +389,77 @@ async function isSelfChatId(chatId) {
   }
 }
 
+// One person can appear under a phone-number ID (@c.us) and a LID (@lid).
+async function contactIdsFor(chatId) {
+  const ids = [chatId];
+  try {
+    const [pair] = await client.getContactLidAndPhone([chatId]);
+    for (const id of [pair?.lid, pair?.pn]) {
+      if (id && !ids.includes(id)) ids.push(id);
+    }
+  } catch (err) {
+    logger.debug({ err: err?.message || err }, 'Could not resolve contact IDs');
+  }
+  return ids;
+}
+
+// The owner wrote to a contact themselves: remember what they said and stay out
+// of that chat for a while.
+async function handleOwnerMessage(message) {
+  const content = describeContent(message);
+  if (content === null) return;
+  if (await assistantSends.isOwnSend(message)) return;
+
+  const messageId = message.id?._serialized;
+  if (messageId) {
+    if (processedMessageIds.has(messageId) || hasProcessedMessage(messageId)) return;
+    processedMessageIds.add(messageId);
+    markMessageProcessed(messageId);
+  }
+
+  const ids = await contactIdsFor(message.to);
+  const known = ids
+    .map((id) => getContact(id))
+    .filter(Boolean)
+    .sort((a, b) => String(b.last_message_at || '').localeCompare(String(a.last_message_at || '')));
+  const contact = known[0] || upsertContact({ id: message.to, number: message.to, isGroup: false });
+  const body = content.replace('[Voice Note Received]', '[Voice Note]');
+
+  logMessage({ contactId: contact.id, contactName: contact.name, direction: 'out', body, status: 'owner' });
+  for (const id of new Set([contact.id, ...ids])) {
+    markOwnerReplied(id);
+    // Whatever was still waiting for an answer has now been answered.
+    incomingBursts.cancel(id);
+    pendingJobs.delete(id);
+  }
+  ioRef?.emit('message:new', {
+    contactId: contact.id,
+    contactName: contact.name,
+    direction: 'out',
+    body,
+    status: 'owner',
+    createdAt: new Date().toISOString()
+  });
+}
+
 // The owner's own messages arrive only on 'message_create' — whatsapp-web.js
 // never emits 'message' for them.
 async function handleOwnMessage(message) {
   if (switchingAccount || !message.fromMe) return;
   const body = (message.body || '').trim();
-  if (!isSelfCommand(body)) return;
+  // Groups, channels and status updates are none of the assistant's business.
+  if (classifyChatId(message.to)) return;
 
-  // Never replay an old command synced from history on reconnect.
+  // Never replay an old message synced from history on reconnect.
   const msgSec = message.timestamp || 0;
   const nowSec = Math.floor(Date.now() / 1000);
   if (msgSec > 0 && (nowSec - msgSec > 120 || (readyTimestamp > 0 && msgSec < readyTimestamp - 15))) return;
 
-  if (!(await isSelfChatId(message.to))) return;
+  if (!(await isSelfChatId(message.to))) {
+    await handleOwnerMessage(message);
+    return;
+  }
+  if (!isSelfCommand(body)) return;
 
   const messageId = message.id?._serialized;
   if (messageId) {
@@ -529,7 +608,11 @@ async function handleIncomingMessage(message) {
   // Media reading (voice, images) costs money, so only do it when a reply can
   // actually go out: assistant active, contact not blacklisted, credit left.
   const canSpend = () =>
-    !priorContact?.blacklisted && isAssistantActive(getAllSettings()) && hasCredit() && !isCostLimitReached();
+    !priorContact?.blacklisted &&
+    !ownerIsChatting(chatId) &&
+    isAssistantActive(getAllSettings()) &&
+    hasCredit() &&
+    !isCostLimitReached();
 
   if (message.hasMedia && (message.type === 'audio' || message.type === 'ptt')) {
     try {
@@ -591,7 +674,9 @@ async function handleIncomingMessage(message) {
     createdAt: new Date().toISOString()
   });
 
-  await enqueueReply({
+  await alertOwnerIfUrgent({ chatId, contactName, contactNumber, incomingBody, priorContact });
+
+  incomingBursts.add(chatId, {
     message,
     chat,
     chatId,
@@ -600,8 +685,27 @@ async function handleIncomingMessage(message) {
     incomingBody,
     isVoice,
     history: conversationHistory,
-    priorContact
+    priorContact,
+    count: 1
   });
+}
+
+// An urgent-sounding message while the assistant is answering for the owner is
+// copied to their "Message yourself" chat and flagged on the dashboard.
+async function alertOwnerIfUrgent({ chatId, contactName, contactNumber, incomingBody, priorContact }) {
+  const settings = getAllSettings();
+  if (!isEmergencyMessage(incomingBody)) return;
+  if (priorContact?.blacklisted || !isAssistantActive(settings) || ownerIsChatting(chatId, settings)) return;
+  if (!shouldAlertOwner(chatId)) return;
+
+  logger.warn({ chatId }, 'Urgent message detected — alerting the owner');
+  ioRef?.emit('emergency:alert', { chatId, contactName, message: incomingBody });
+  try {
+    const who = contactName || `+${contactNumber}`;
+    await sendSelfMessage(`*জরুরি মেসেজ হতে পারে*\n${who}: "${incomingBody.slice(0, 200)}"`);
+  } catch (err) {
+    logger.warn({ err: err?.message || err }, 'Could not send the urgent-message alert');
+  }
 }
 
 async function enqueueReply(job) {
@@ -628,11 +732,16 @@ function takePendingJob(chatId) {
   const jobs = pendingJobs.get(chatId);
   if (!jobs?.length) return null;
   pendingJobs.delete(chatId);
+  return mergeJobs(chatId, jobs, getContact(chatId));
+}
 
-  // The queued messages are already logged, so drop them from the history or
-  // the model would see each of them twice.
+function mergeJobs(chatId, jobs, priorContact) {
+  const count = jobs.reduce((total, j) => total + j.count, 0);
+
+  // These messages are already logged, so drop them from the history or the
+  // model would see each of them twice.
   const history = getRecentConversation(chatId, config.defaults.memoryLength);
-  let toDrop = jobs.length;
+  let toDrop = count;
   for (let i = history.length - 1; i >= 0 && toDrop > 0; i -= 1) {
     if (history[i].direction === 'in') {
       history.splice(i, 1);
@@ -645,7 +754,8 @@ function takePendingJob(chatId) {
     incomingBody: jobs.map((j) => j.incomingBody).join('\n'),
     isVoice: jobs.some((j) => j.isVoice),
     history,
-    priorContact: getContact(chatId)
+    priorContact,
+    count
   };
 }
 
@@ -679,6 +789,10 @@ async function replyToContact({
     return;
   }
 
+  if (ownerIsChatting(chatId, settings)) {
+    recordSkip('skipped-owner-active');
+    return;
+  }
 
   // ── FEATURE 2: schedule enforcement ─────────────────────────────────────
   if (!isAssistantActive(settings)) {
@@ -712,17 +826,12 @@ async function replyToContact({
   const activityContext = getActivitySystemInstruction(currentActivity, settings);
   const scheduleContext = getScheduleSummaryForDate(getDb());
 
-  // Check for Emergency Override during Sleep/Exam modes
-  if ((currentActivity.mode === 'sleep' || currentActivity.mode === 'exam') && isEmergencyMessage(incomingBody)) {
-    logger.warn({ chatId, incomingBody }, 'EMERGENCY MESSAGE DETECTED! Notifying owner.');
-    ioRef?.emit('emergency:alert', { chatId, contactName, message: incomingBody });
-  }
-
   // ── FEATURE: Voice Auto-Reply (TTS) ──────────────────────────────────
   const voiceMode = settings.voiceReplyMode || 'auto';
   const shouldSendVoiceReply = voiceMode === 'voice' || (voiceMode === 'auto' && isVoice);
 
   // Shown from the moment work starts until the reply has gone out.
+  const startedAt = Date.now();
   const stopTyping = await startTyping(chatId, shouldSendVoiceReply ? 'recording' : 'typing');
 
   try {
@@ -741,7 +850,13 @@ async function replyToContact({
       logger.warn({ err: err?.message || err }, 'Failed to record API cost');
     });
 
-    await randomDelay(3000, 8000);
+    await sleep(typingDelayMs(reply, Date.now() - startedAt));
+
+    // The owner may have answered while this was being written.
+    if (ownerIsChatting(chatId)) {
+      recordSkip('skipped-owner-active');
+      return;
+    }
 
     let sentSuccess = false;
     let lastErr = null;
@@ -753,8 +868,8 @@ async function replyToContact({
         if (audioReply) {
           // tts-1-hd: $30 per 1M characters.
           recordExtraCost((reply.length * 30) / 1_000_000, 'tts').catch(() => {});
-          const media = new MessageMedia(audioReply.mimetype, audioReply.base64, 'reply.mp3');
-          await message.reply(media);
+          const media = new MessageMedia(audioReply.mimetype, audioReply.base64, 'reply.ogg');
+          await assistantSends.track({ voice: true }, () => client.sendMessage(chatId, media, { sendAudioAsVoice: true }));
           sentSuccess = true;
         }
       } catch (voiceReplyErr) {
@@ -763,23 +878,26 @@ async function replyToContact({
     }
 
     if (!sentSuccess) {
+      // A plain message, as a person would send it; quoting is the last resort.
+      for (const jid of new Set([chatId, ...candidateJids])) {
+        try {
+          await assistantSends.track({ body: reply }, () => client.sendMessage(jid, reply, { linkPreview: false }));
+          sentSuccess = true;
+          break;
+        } catch (sendErr) {
+          lastErr = sendErr;
+          logger.warn({ err: sendErr?.message || sendErr, jid }, `client.sendMessage failed for ${jid}`);
+        }
+      }
+    }
+
+    if (!sentSuccess) {
       try {
-        await message.reply(reply);
+        await assistantSends.track({ body: reply }, () => message.reply(reply));
         sentSuccess = true;
       } catch (replyErr) {
         lastErr = replyErr;
-        logger.warn({ err: replyErr?.message || replyErr, chatId }, 'message.reply() failed, trying candidate JIDs...');
-
-        for (const jid of candidateJids) {
-          try {
-            await client.sendMessage(jid, reply, { linkPreview: false });
-            sentSuccess = true;
-            break;
-          } catch (sendErr) {
-            lastErr = sendErr;
-            logger.warn({ err: sendErr?.message || sendErr, jid }, `client.sendMessage failed for ${jid}`);
-          }
-        }
+        logger.warn({ err: replyErr?.message || replyErr, chatId }, 'message.reply() failed');
       }
     }
 
@@ -928,6 +1046,7 @@ function cleanAllLockfiles(dirPath) {
 
 export async function destroyClient() {
   cancelPairingReload();
+  incomingBursts.clear();
   if (startupWatchdog) {
     clearTimeout(startupWatchdog);
     startupWatchdog = null;
@@ -1467,6 +1586,7 @@ export async function logoutWhatsApp({ clearHistory = false } = {}) {
   }
   switchingAccount = true;
   cancelPairingReload();
+  incomingBursts.clear();
   freshPairing = false;
   // FIX 2.2/3: a manual dashboard logout is an explicit fresh start — clear
   // any loop-guard and pairing-rejection state left over from a prior

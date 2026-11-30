@@ -8,6 +8,8 @@ const STATUS_OPTIONS = [
   'all',
   'received',
   'replied',
+  'owner',
+  'skipped-owner-active',
   'skipped',
   'rate_limited',
   'blacklisted',
@@ -26,6 +28,8 @@ const STATUS_OPTIONS = [
 const STATUS_STYLE = {
   received: 'bg-line text-muted',
   replied: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  owner: 'bg-accent/15 text-accent-strong',
+  'skipped-owner-active': 'bg-line text-muted',
   skipped: 'bg-line text-muted',
   rate_limited: 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-300',
   blacklisted: 'bg-red-500/15 text-red-700 dark:text-red-300',

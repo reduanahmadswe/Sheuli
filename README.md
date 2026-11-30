@@ -182,6 +182,10 @@ The first time AI HELPER starts, she has no saved WhatsApp session yet, so she'l
   replies in that same chat to confirm: *"🌸 AI HELPER is now ON"* / *"🌙 AI HELPER is now OFF"*.
 - **Modes from WhatsApp**: in "Message Yourself", send `/` for the numbered mode list, then `/5` or
   `/lunch` to switch. Add a time to end it automatically: `/lunch 30m`, `/5 2h`.
+- **How replies behave**: it waits a few seconds so several quick messages get one reply, shows "typing…" for a
+  time that fits the reply, and sends it without quoting. Voice replies go out as voice notes. If you answer a chat
+  yourself, it stays quiet there for 30 minutes (Settings → "When you reply yourself"); your messages are saved so
+  it knows what you said. Urgent-sounding messages are copied to your "Message Yourself" chat.
 - **Schedule mode** (Settings page): enable an automatic nightly window (e.g. 00:00–08:00) in
   your timezone — AI HELPER turns herself on during that window even if the master switch is off.
 - **Contacts page**: blacklist people AI HELPER should never answer, or (with whitelist mode on in

@@ -14,6 +14,7 @@ const EDITABLE_KEYS = [
   'ownerName',
   'model',
   'rateLimitPerHour',
+  'ownerPauseMinutes',
   'costLimitDaily',
   'dailySummaryEnabled',
   'dailySummaryTime',
@@ -42,7 +43,7 @@ function cleanRules(rules) {
     .slice(0, MAX_RULES);
 }
 
-const NUMERIC_KEYS = new Set(['costLimitDaily', 'rateLimitPerHour']);
+const NUMERIC_KEYS = new Set(['costLimitDaily', 'rateLimitPerHour', 'ownerPauseMinutes']);
 const NAME_KEYS = new Set(['assistantName', 'ownerName']);
 
 router.get('/', (req, res) => {
@@ -63,6 +64,12 @@ router.put('/', (req, res) => {
     // 0 is a deliberate special case: rate limiting completely off (unlimited).
     if (!Number.isInteger(value) || value < 0 || value > 100) {
       return res.status(400).json({ error: 'rateLimitPerHour must be a whole number between 0 (unlimited) and 100' });
+    }
+  }
+  if (updates.ownerPauseMinutes !== undefined) {
+    const value = Number(updates.ownerPauseMinutes);
+    if (!Number.isInteger(value) || value < 0 || value > 1440) {
+      return res.status(400).json({ error: 'ownerPauseMinutes must be between 0 (never pause) and 1440' });
     }
   }
   if (updates.dailySummaryTime !== undefined && !/^\d{2}:\d{2}$/.test(updates.dailySummaryTime)) {

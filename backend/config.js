@@ -72,6 +72,7 @@ export const config = {
     maxTokens: 150,
     temperature: 0.7,
     rateLimitPerHour: 10, // 0 = unlimited (rate limiting off) — see routes/settings.js validation
+    ownerPauseMinutes: 30, // stay quiet in a chat after the owner replies; 0 = never pause
     memoryLength: 10,
     autoReplyEnabled: false,
     mode: 'manual', // 'manual' | 'schedule'

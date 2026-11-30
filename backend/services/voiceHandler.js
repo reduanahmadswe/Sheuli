@@ -64,23 +64,20 @@ export async function transcribeAudioMedia(media) {
 export async function generateVoiceReplyAudio(text, voice = 'nova') {
   if (!text) return null;
 
-  const selectedVoice = voice || 'nova';
-  const tempPath = path.join(os.tmpdir(), `reply_tts_${Date.now()}.${selectedVoice}.mp3`);
-
   try {
-    const mp3Response = await openai.audio.speech.create({
+    // Ogg/Opus is what WhatsApp's own voice notes use.
+    const response = await openai.audio.speech.create({
       model: 'tts-1-hd',
-      voice: selectedVoice,
-      input: text
+      voice: voice || 'nova',
+      input: text,
+      response_format: 'opus'
     });
 
-    const buffer = Buffer.from(await mp3Response.arrayBuffer());
-    await fs.promises.writeFile(tempPath, buffer);
+    const buffer = Buffer.from(await response.arrayBuffer());
 
     return {
-      filePath: tempPath,
       base64: buffer.toString('base64'),
-      mimetype: 'audio/mp3'
+      mimetype: 'audio/ogg; codecs=opus'
     };
   } catch (err) {
     logger.error({ err: err?.message || err }, 'Failed to generate voice reply with OpenAI TTS');

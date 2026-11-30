@@ -82,6 +82,7 @@ function ensureColumn(table, column, definition) {
 ensureColumn('contacts', 'intro_sent', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('contacts', 'memory_cleared_at', 'TEXT');
 ensureColumn('contacts', 'last_read_at', 'TEXT');
+ensureColumn('contacts', 'owner_replied_at', 'TEXT');
 ensureColumn('messages', 'is_voice', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('messages', 'voice_transcript', 'TEXT');
 
@@ -202,6 +203,7 @@ export function getAllSettings() {
     // What replies actually call the owner: the saved name, else the linked account's.
     effectiveOwnerName: getName('ownerName') || getName('accountName') || 'the owner',
     rateLimitPerHour: getSetting('rateLimitPerHour', d.rateLimitPerHour),
+    ownerPauseMinutes: getSetting('ownerPauseMinutes', d.ownerPauseMinutes),
     // A model stored before the allowed list existed (or written any other
     // way) is ignored, so it can never be called.
     model: resolveModel(getSetting('model', d.model)),
@@ -324,6 +326,10 @@ export function clearContactMemory(id) {
   return getContactStmt.get(id);
 }
 
+export function markOwnerReplied(id) {
+  db.prepare("UPDATE contacts SET owner_replied_at = datetime('now') WHERE id = ?").run(id);
+}
+
 export function markContactRead(id) {
   db.prepare("UPDATE contacts SET last_read_at = datetime('now') WHERE id = ?").run(id);
 }
@@ -430,8 +436,8 @@ export function getRecentConversation(contactId, limit = 10) {
   const clearedAt = contact?.memory_cleared_at || '0001-01-01 00:00:00';
   const rows = db
     .prepare(
-      `SELECT direction, body, created_at FROM messages
-       WHERE contact_id = ? AND direction IN ('in', 'out') AND status IN ('received', 'replied')
+      `SELECT direction, body, status, created_at FROM messages
+       WHERE contact_id = ? AND direction IN ('in', 'out') AND status IN ('received', 'replied', 'owner')
        AND created_at > ?
        ORDER BY id DESC LIMIT ?`
     )
@@ -583,7 +589,7 @@ export function getMessagesForSummary(sinceIso, untilIso) {
        JOIN contacts c ON c.id = m.contact_id
        WHERE c.is_group = 0
          AND m.created_at > ? AND m.created_at <= ?
-         AND ((m.direction = 'in' AND m.status = 'received') OR (m.direction = 'out' AND m.status = 'replied'))
+         AND ((m.direction = 'in' AND m.status = 'received') OR (m.direction = 'out' AND m.status IN ('replied', 'owner')))
        ORDER BY m.contact_id, m.id ASC`
     )
     .all(sinceIso, untilIso);

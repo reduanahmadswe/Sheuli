@@ -28,6 +28,7 @@ const VOICE_OPTIONS = [
   { value: 'onyx', label: 'Onyx (deep male)' }
 ];
 const RATE_LIMITS = [5, 10, 20, 50, 100, 0];
+const OWNER_PAUSES = [10, 30, 60, 180, 0];
 const COST_LIMITS = [0.25, 0.5, 1, 2, 5];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -439,6 +440,19 @@ export default function Settings() {
           </Card>
 
           <Card title="Limits" hint="These protect you from spam and surprise bills.">
+            <Row label="When you reply yourself" hint="How long the assistant stays quiet in that chat.">
+              <select
+                value={settings.ownerPauseMinutes}
+                onChange={(e) => save({ ownerPauseMinutes: Number(e.target.value) })}
+                className={FIELD}
+              >
+                {(OWNER_PAUSES.includes(settings.ownerPauseMinutes) ? OWNER_PAUSES : [settings.ownerPauseMinutes, ...OWNER_PAUSES]).map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes === 0 ? 'Do not pause' : `${minutes} minutes`}
+                  </option>
+                ))}
+              </select>
+            </Row>
             <Row label="Replies per person" hint="Most replies to one contact in an hour.">
               <select
                 value={settings.rateLimitPerHour}

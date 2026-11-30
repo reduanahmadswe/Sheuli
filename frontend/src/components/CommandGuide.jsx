@@ -40,6 +40,7 @@ const COMMANDS = [
 ];
 
 const RULES = [
+  'Reply to someone yourself and the assistant stays quiet in that chat for 30 minutes. You can change this in Settings.',
   'Commands work only in your own “Message yourself” chat. Nobody else can control your assistant.',
   'A mode changes what replies say. Nothing is sent while the assistant is OFF, so send /on first.',
   'If you use schedule mode, the schedule decides ON and OFF. Switch to manual in the dashboard to use /on and /off.',

@@ -40,6 +40,14 @@ function buildMessages({ owner, systemPrompt, history, incomingBody, isFirstRepl
   }
 
   for (const entry of history) {
+    // The owner's own messages are context, not something the assistant said.
+    if (entry.status === 'owner') {
+      messages.push({
+        role: 'system',
+        content: `${owner} personally sent this to the contact: "${entry.body}". Take it into account and never contradict it.`
+      });
+      continue;
+    }
     messages.push({
       role: entry.direction === 'in' ? 'user' : 'assistant',
       content: entry.body
@@ -66,12 +74,13 @@ function buildMessages({ owner, systemPrompt, history, incomingBody, isFirstRepl
     content: `The user's latest message appears to be in: ${languageHint}. Reply in ${languageHint}.`
   });
 
-  if (incomingBody.startsWith('[Image:')) {
+  // Several messages may be answered together, so a marker can be on any line.
+  if (incomingBody.includes('[Image:')) {
     messages.push({
       role: 'system',
       content: 'The user sent an image. Its short description is given in [Image: ...]. Reply naturally to what the image shows (and the caption, if any). Do not say you cannot see images.'
     });
-  } else if (incomingBody.startsWith('[Voice Note Transcribed]:')) {
+  } else if (incomingBody.includes('[Voice Note Transcribed]:')) {
     messages.push({
       role: 'system',
       content: 'The user sent a voice message. The transcribed text of their voice message is provided. Answer their voice message content directly and naturally.'

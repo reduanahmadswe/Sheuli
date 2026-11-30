@@ -10,6 +10,7 @@ const STATUS_TAG = {
   skipped: 'skipped',
   rate_limited: 'rate limited',
   blacklisted: 'skipped — blacklisted',
+  'skipped-owner-active': 'you replied — assistant paused',
   error: 'error'
 };
 
@@ -129,6 +130,7 @@ function MessageBubble({ msg }) {
           {msg.body}
         </div>
         <span className={`px-1 text-[10px] text-muted/70 ${isOut ? 'text-right' : 'text-left'}`}>
+          {msg.status === 'owner' && 'You · '}
           {formatTime(msg.created_at || msg.createdAt)}
         </span>
       </div>
