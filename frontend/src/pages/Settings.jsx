@@ -1,31 +1,33 @@
 import { LuSlidersHorizontal, LuMessageSquare, LuSunrise, LuSmartphone, LuCheck, LuLock, LuTriangleAlert } from 'react-icons/lu';
+import PhoneApp from '../components/PhoneApp.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../lib/api.js';
 import getSocket from '../lib/socket.js';
 import { useAssistantName } from '../lib/identity.js';
+import { tr, dateLocale } from '../lib/i18n.js';
 
 // Every change on this page saves by itself; a small "Saved" note confirms it.
 
 const TABS = [
-  { id: 'general', label: 'General', icon: LuSlidersHorizontal },
-  { id: 'replies', label: 'Replies', icon: LuMessageSquare },
-  { id: 'summary', label: 'Summary', icon: LuSunrise },
-  { id: 'account', label: 'Account', icon: LuSmartphone }
+  { id: 'general', label: tr('General'), icon: LuSlidersHorizontal },
+  { id: 'replies', label: tr('Replies'), icon: LuMessageSquare },
+  { id: 'summary', label: tr('Summary'), icon: LuSunrise },
+  { id: 'account', label: tr('Account'), icon: LuSmartphone }
 ];
 
 const MODEL_OPTIONS = [
-  { value: 'gpt-4o-mini', label: 'gpt-4o-mini (cheapest, recommended)' },
+  { value: 'gpt-4o-mini', label: tr('gpt-4o-mini (cheapest, recommended)') },
   { value: 'gpt-4.1-mini', label: 'gpt-4.1-mini' },
-  { value: 'gpt-4o', label: 'gpt-4o (smarter, costs more)' }
+  { value: 'gpt-4o', label: tr('gpt-4o (smarter, costs more)') }
 ];
 const VOICE_OPTIONS = [
-  { value: 'nova', label: 'Nova (warm female)' },
-  { value: 'shimmer', label: 'Shimmer (clear female)' },
-  { value: 'alloy', label: 'Alloy (neutral)' },
-  { value: 'echo', label: 'Echo (calm male)' },
-  { value: 'fable', label: 'Fable (expressive)' },
-  { value: 'onyx', label: 'Onyx (deep male)' }
+  { value: 'nova', label: tr('Nova (warm female)') },
+  { value: 'shimmer', label: tr('Shimmer (clear female)') },
+  { value: 'alloy', label: tr('Alloy (neutral)') },
+  { value: 'echo', label: tr('Echo (calm male)') },
+  { value: 'fable', label: tr('Fable (expressive)') },
+  { value: 'onyx', label: tr('Onyx (deep male)') }
 ];
 const RATE_LIMITS = [5, 10, 20, 50, 100, 0];
 const OWNER_PAUSES = [10, 30, 60, 180, 0];
@@ -33,30 +35,30 @@ const COST_LIMITS = [0.25, 0.5, 1, 2, 5];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const STATUS_LABEL = {
-  initializing: { text: 'Starting up…', color: 'bg-yellow-400' },
-  qr: { text: 'Waiting for QR scan', color: 'bg-yellow-400' },
-  authenticated: { text: 'Signed in — starting up…', color: 'bg-blue-400' },
-  loading: { text: 'Loading chats…', color: 'bg-blue-400' },
-  ready: { text: 'Connected', color: 'bg-emerald-400' },
-  connected: { text: 'Connected', color: 'bg-emerald-400' },
-  disconnected: { text: 'Disconnected — reconnecting', color: 'bg-red-400' },
-  auth_failure: { text: 'Sign-in failed', color: 'bg-red-400' },
-  logging_out: { text: 'Logging out…', color: 'bg-yellow-400' },
-  needs_qr: { text: 'Preparing a new QR code…', color: 'bg-yellow-400' }
+  initializing: { text: tr('Starting up…'), color: 'bg-yellow-400' },
+  qr: { text: tr('Waiting for QR scan'), color: 'bg-yellow-400' },
+  authenticated: { text: tr('Signed in — starting up…'), color: 'bg-blue-400' },
+  loading: { text: tr('Loading chats…'), color: 'bg-blue-400' },
+  ready: { text: tr('Connected'), color: 'bg-emerald-400' },
+  connected: { text: tr('Connected'), color: 'bg-emerald-400' },
+  disconnected: { text: tr('Disconnected — reconnecting'), color: 'bg-red-400' },
+  auth_failure: { text: tr('Sign-in failed'), color: 'bg-red-400' },
+  logging_out: { text: tr('Logging out…'), color: 'bg-yellow-400' },
+  needs_qr: { text: tr('Preparing a new QR code…'), color: 'bg-yellow-400' }
 };
 
 function getStatusDisplay(status, percent, switchingAccount, sessionRecoveryFailed) {
-  if (switchingAccount && status !== 'qr') return { text: 'Switching account…', color: 'bg-yellow-400' };
+  if (switchingAccount && status !== 'qr') return { text: tr('Switching account…'), color: 'bg-yellow-400' };
   if (status === 'qr' && sessionRecoveryFailed) {
-    return { text: "Couldn't restore the session — scan the QR code below.", color: 'bg-red-400' };
+    return { text: tr('Couldn\'t restore the session — scan the QR code below.'), color: 'bg-red-400' };
   }
-  if (status === 'loading') return { text: `Loading chats… ${percent || 0}%`, color: 'bg-blue-400' };
+  if (status === 'loading') return { text: tr('Loading chats… {percent}%', { percent: percent || 0 }), color: 'bg-blue-400' };
   return STATUS_LABEL[status] || STATUS_LABEL.initializing;
 }
 
 function formatDiagnosticTime(iso) {
-  if (!iso) return 'never';
-  return new Date(iso.includes('T') ? iso : `${iso.replace(' ', 'T')}Z`).toLocaleString([], {
+  if (!iso) return tr('never');
+  return new Date(iso.includes('T') ? iso : `${iso.replace(' ', 'T')}Z`).toLocaleString(dateLocale, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -246,7 +248,7 @@ export default function Settings() {
       setSettings(data);
       flash('Saved');
     } catch (err) {
-      flash(err.response?.data?.error || 'Could not save. Please try again.', true);
+      flash(tr(err.response?.data?.error || 'Could not save. Please try again.'), true);
     }
   };
 
@@ -254,7 +256,7 @@ export default function Settings() {
     const next = { ...schedule, ...changes };
     setSchedule(next);
     if (next.scheduleStart === next.scheduleEnd) {
-      flash('Start and end time cannot be the same.', true);
+      flash(tr('Start and end time cannot be the same.'), true);
       return;
     }
     try {
@@ -267,7 +269,7 @@ export default function Settings() {
       setSchedule(data);
       flash('Saved');
     } catch (err) {
-      flash(err.response?.data?.error || 'Could not save the timetable.', true);
+      flash(tr(err.response?.data?.error || 'Could not save the timetable.'), true);
     }
   };
 
@@ -285,14 +287,14 @@ export default function Settings() {
       setClearHistoryCheckbox(false);
       navigate('/');
     } catch (err) {
-      setLogoutError(err.response?.data?.error || 'Failed to log out WhatsApp account.');
+      setLogoutError(tr(err.response?.data?.error || 'Failed to log out WhatsApp account.'));
     } finally {
       setLoggingOut(false);
     }
   };
 
   if (!settings || !schedule) {
-    return <p className="text-muted">Loading settings…</p>;
+    return <p className="text-muted">{tr('Loading settings…')}</p>;
   }
 
   const status = getStatusDisplay(waStatus, loadingPercent, switchingAccount, sessionRecoveryFailed);
@@ -307,8 +309,8 @@ export default function Settings() {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4 sm:gap-6">
       <div>
-        <h1 className="page-title">Settings</h1>
-        <p className="text-sm text-muted">Changes are saved automatically.</p>
+        <h1 className="page-title">{tr('Settings')}</h1>
+        <p className="text-sm text-muted">{tr('Changes are saved automatically.')}</p>
       </div>
 
       <div role="tablist" className="card grid grid-cols-4 gap-1 p-1">
@@ -331,28 +333,34 @@ export default function Settings() {
 
       {tab === 'general' && (
         <>
-          <Card title="Names">
-            <Row label="Assistant name" hint="What your assistant calls itself.">
+          <Card title={tr('Names')}>
+            <Row label={tr('Assistant name')} hint={tr('What your assistant calls itself.')}>
               <NameField value={settings.assistantName} placeholder="AI HELPER" onSave={(v) => save({ assistantName: v })} />
             </Row>
-            <Row label="Your name" hint="Empty means your WhatsApp account name.">
+            <Row label={tr('Your name')} hint={tr('Empty means your WhatsApp account name.')}>
               <NameField value={settings.ownerName} placeholder={settings.effectiveOwnerName} onSave={(v) => save({ ownerName: v })} />
             </Row>
           </Card>
 
-          <Card title="When should it reply?">
+          <Card title={tr('Phone app & notifications')}>
+            <div className="pt-3">
+              <PhoneApp />
+            </div>
+          </Card>
+
+          <Card title={tr('When should it reply?')}>
             <div className="grid gap-3 pt-3 sm:grid-cols-2">
               <Choice
                 selected={schedule.mode === 'manual'}
                 onClick={() => saveSchedule({ mode: 'manual' })}
-                title="I'll switch it myself"
-                text="Use the switch on Overview, or send /on and /off to yourself."
+                title={tr('I\'ll switch it myself')}
+                text={tr('Use the switch on Overview, or send /on and /off to yourself.')}
               />
               <Choice
                 selected={schedule.mode === 'schedule'}
                 onClick={() => saveSchedule({ mode: 'schedule' })}
-                title="On a timetable"
-                text="Replies only during the hours you pick."
+                title={tr('On a timetable')}
+                text={tr('Replies only during the hours you pick.')}
               />
             </div>
 
@@ -394,8 +402,8 @@ export default function Settings() {
                   })}
                 </div>
                 <p className="text-xs text-muted">
-                  Times are in {schedule.timezone}.
-                  {schedule.scheduleStart > schedule.scheduleEnd && ' This window runs overnight.'}
+                  {tr('Times are in {timezone}.', { timezone: schedule.timezone })}
+                  {schedule.scheduleStart > schedule.scheduleEnd && tr(' This window runs overnight.')}
                 </p>
               </div>
             )}
@@ -405,16 +413,16 @@ export default function Settings() {
 
       {tab === 'replies' && (
         <>
-          <Card title="Voice notes">
-            <Row label="Reply with" hint="How to answer incoming messages.">
+          <Card title={tr('Voice notes')}>
+            <Row label={tr('Reply with')} hint={tr('How to answer incoming messages.')}>
               <select value={voiceMode} onChange={(e) => save({ voiceReplyMode: e.target.value })} className={FIELD}>
-                <option value="auto">Same as they sent</option>
-                <option value="text">Always text</option>
-                <option value="voice">Always voice</option>
+                <option value="auto">{tr('Same as they sent')}</option>
+                <option value="text">{tr('Always text')}</option>
+                <option value="voice">{tr('Always voice')}</option>
               </select>
             </Row>
             {voiceMode !== 'text' && (
-              <Row label="Voice">
+              <Row label={tr('Voice')}>
                 <select value={settings.ttsVoice || 'nova'} onChange={(e) => save({ ttsVoice: e.target.value })} className={FIELD}>
                   {VOICE_OPTIONS.map((voice) => (
                     <option key={voice.value} value={voice.value}>
@@ -426,61 +434,61 @@ export default function Settings() {
             )}
           </Card>
 
-          <Card title="Control">
-            <Row label="Approve replies first" hint="Replies are written but wait under Live Messages until you send them.">
+          <Card title={tr('Control')}>
+            <Row label={tr('Approve replies first')} hint={tr('Replies are written but wait under Live Messages until you send them.')}>
               <Toggle
                 checked={Boolean(settings.draftMode)}
                 onChange={() => save({ draftMode: !settings.draftMode })}
-                label="Approve replies before sending"
+                label={tr('Approve replies before sending')}
               />
             </Row>
             <Row
-              label="Make reminders"
-              hint={'When someone writes \u201ckal 5 tay call dio\u201d, remind you in your own chat at that time.'}
+              label={tr('Make reminders')}
+              hint={tr('When someone writes “kal 5 tay call dio”, remind you in your own chat at that time.')}
             >
               <Toggle
                 checked={Boolean(settings.remindersEnabled)}
                 onChange={() => save({ remindersEnabled: !settings.remindersEnabled })}
-                label="Make reminders from messages"
+                label={tr('Make reminders from messages')}
               />
             </Row>
           </Card>
 
-          <Card title="Reply style">
+          <Card title={tr('Reply style')}>
             <Row
-              label="Emoji in replies"
-              hint="Understands the mood of each message and adds 1–2 fitting emoji (😊 🙏 😂 🤲). Turn off for plain text."
+              label={tr('Emoji in replies')}
+              hint={tr('Understands the mood of each message and adds 1–2 fitting emoji (😊 🙏 😂 🤲). Turn off for plain text.')}
             >
               <Toggle
                 checked={settings.emojiEnabled !== false}
                 onChange={() => save({ emojiEnabled: settings.emojiEnabled === false })}
-                label="Emoji in replies"
+                label={tr('Emoji in replies')}
               />
             </Row>
             <Row
-              label="Don’t answer “ok” and “bye”"
-              hint="A message that only closes the chat gets a reaction (👍 ❤️) instead of a reply."
+              label={tr('Don’t answer “ok” and “bye”')}
+              hint={tr('A message that only closes the chat gets a reaction (👍 ❤️) instead of a reply.')}
             >
               <Toggle
                 checked={settings.quietEndings !== false}
                 onChange={() => save({ quietEndings: settings.quietEndings === false })}
-                label="React instead of replying to closing messages"
+                label={tr('React instead of replying to closing messages')}
               />
             </Row>
             <Row
-              label="Remember things about contacts"
-              hint="Notes useful facts from chats, which you can read and delete under Contacts. Uses a little extra credit."
+              label={tr('Remember things about contacts')}
+              hint={tr('Notes useful facts from chats, which you can read and delete under Contacts. Uses a little extra credit.')}
             >
               <Toggle
                 checked={Boolean(settings.memoryEnabled)}
                 onChange={() => save({ memoryEnabled: !settings.memoryEnabled })}
-                label="Remember things about contacts"
+                label={tr('Remember things about contacts')}
               />
             </Row>
           </Card>
 
-          <Card title="Limits" hint="These protect you from spam and surprise bills.">
-            <Row label="When you reply yourself" hint="How long the assistant stays quiet in that chat.">
+          <Card title={tr('Limits')} hint={tr('These protect you from spam and surprise bills.')}>
+            <Row label={tr('When you reply yourself')} hint={tr('How long the assistant stays quiet in that chat.')}>
               <select
                 value={settings.ownerPauseMinutes}
                 onChange={(e) => save({ ownerPauseMinutes: Number(e.target.value) })}
@@ -488,12 +496,12 @@ export default function Settings() {
               >
                 {(OWNER_PAUSES.includes(settings.ownerPauseMinutes) ? OWNER_PAUSES : [settings.ownerPauseMinutes, ...OWNER_PAUSES]).map((minutes) => (
                   <option key={minutes} value={minutes}>
-                    {minutes === 0 ? 'Do not pause' : `${minutes} minutes`}
+                    {minutes === 0 ? tr('Do not pause') : tr('{n} minutes', { n: minutes })}
                   </option>
                 ))}
               </select>
             </Row>
-            <Row label="Replies per person" hint="Most replies to one contact in an hour.">
+            <Row label={tr('Replies per person')} hint={tr('Most replies to one contact in an hour.')}>
               <select
                 value={settings.rateLimitPerHour}
                 onChange={(e) => save({ rateLimitPerHour: Number(e.target.value) })}
@@ -501,12 +509,12 @@ export default function Settings() {
               >
                 {rateLimits.map((n) => (
                   <option key={n} value={n}>
-                    {n === 0 ? 'No limit' : `${n} per hour`}
+                    {n === 0 ? tr('No limit') : tr('{n} per hour', { n })}
                   </option>
                 ))}
               </select>
             </Row>
-            <Row label="Daily spending limit" hint="Replies pause until midnight once reached.">
+            <Row label={tr('Daily spending limit')} hint={tr('Replies pause until midnight once reached.')}>
               <select
                 value={Number(settings.costLimitDaily)}
                 onChange={(e) => save({ costLimitDaily: Number(e.target.value) })}
@@ -514,12 +522,12 @@ export default function Settings() {
               >
                 {costLimits.map((n) => (
                   <option key={n} value={n}>
-                    ${n.toFixed(2)} per day
+                    ${n.toFixed(2)}{' '}{tr('per day')}
                   </option>
                 ))}
               </select>
             </Row>
-            <Row label="AI model">
+            <Row label={tr('AI model')}>
               <select value={settings.model} onChange={(e) => save({ model: e.target.value })} className={FIELD}>
                 {MODEL_OPTIONS.map((model) => (
                   <option key={model.value} value={model.value}>
@@ -531,23 +539,23 @@ export default function Settings() {
           </Card>
           <p className="flex items-start gap-2 text-xs text-muted">
             <LuLock className="mt-0.5 shrink-0" aria-hidden="true" />
-            Only personal chats get replies. Groups, channels and broadcasts are always ignored.
+            {tr('Only personal chats get replies. Groups, channels and broadcasts are always ignored.')}
           </p>
         </>
       )}
 
       {tab === 'summary' && (
-        <Card title="Daily summary" hint="A short Bangla recap, sent to your own WhatsApp chat.">
-          <Row label="Send me a summary">
+        <Card title={tr('Daily summary')} hint={tr('A short Bangla recap, sent to your own WhatsApp chat.')}>
+          <Row label={tr('Send me a summary')}>
             <Toggle
-              label="Daily summary"
+              label={tr('Daily summary')}
               checked={Boolean(settings.dailySummaryEnabled)}
               onChange={() => save({ dailySummaryEnabled: !settings.dailySummaryEnabled })}
             />
           </Row>
           {Boolean(settings.dailySummaryEnabled) && (
             <>
-              <Row label="Time" hint={schedule.timezone}>
+              <Row label={tr('Time')} hint={schedule.timezone}>
                 <input
                   type="time"
                   value={settings.dailySummaryTime}
@@ -556,9 +564,9 @@ export default function Settings() {
                   className={FIELD}
                 />
               </Row>
-              <Row label="Skip quiet days" hint="Send nothing when there were no messages.">
+              <Row label={tr('Skip quiet days')} hint={tr('Send nothing when there were no messages.')}>
                 <Toggle
-                  label="Skip quiet days"
+                  label={tr('Skip quiet days')}
                   checked={Boolean(settings.dailySummarySkipIfEmpty)}
                   onChange={() => save({ dailySummarySkipIfEmpty: !settings.dailySummarySkipIfEmpty })}
                 />
@@ -566,15 +574,14 @@ export default function Settings() {
             </>
           )}
           <p className="pt-4 text-xs text-muted">
-            Want one now? Send <span className="font-mono font-semibold text-ink">/summary</span> to yourself. Old ones are on
-            the Logs page.
+            {tr('Want one now? Send')}{' '}<span className="font-mono font-semibold text-ink">/summary</span>{' '}{tr('to yourself. Old ones are on the Logs page.')}
           </p>
         </Card>
       )}
 
       {tab === 'account' && (
         <>
-          <Card title="WhatsApp">
+          <Card title={tr('WhatsApp')}>
             <div className="flex flex-col gap-3 pt-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="flex items-center gap-2 font-semibold text-ink">
@@ -582,7 +589,7 @@ export default function Settings() {
                   {status.text}
                 </p>
                 <p className="mt-1 text-sm text-muted">
-                  {waInfo?.number ? `+${waInfo.number}` : 'No account linked'}
+                  {waInfo?.number ? `+${waInfo.number}` : tr('No account linked')}
                   {waInfo?.name ? ` · ${waInfo.name}` : ''}
                 </p>
               </div>
@@ -595,7 +602,7 @@ export default function Settings() {
                 disabled={waStatus === 'logging_out' || switchingAccount || loggingOut}
                 className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-500/20 disabled:opacity-50 dark:text-red-300"
               >
-                Log out WhatsApp
+                {tr('Log out WhatsApp')}
               </button>
             </div>
 
@@ -604,40 +611,40 @@ export default function Settings() {
                 {pairingRejectedHint && (
                   <p className="max-w-xs text-xs font-medium text-yellow-700 dark:text-yellow-300">
                     <LuTriangleAlert className="mr-1 inline" aria-hidden="true" />
-                    WhatsApp rejected the last link right after accepting it. Try updating whatsapp-web.js.
+                    {tr('WhatsApp rejected the last link right after accepting it. Try updating whatsapp-web.js.')}
                   </p>
                 )}
                 <div className="rounded-2xl border border-line bg-white p-3">
-                  <img src={waQr} alt="Scan this QR code with WhatsApp" className="h-48 w-48" />
+                  <img src={waQr} alt={tr('Scan this QR code with WhatsApp')} className="h-48 w-48" />
                 </div>
-                <p className="text-xs text-muted">On your phone: WhatsApp → Linked Devices → Link a Device.</p>
+                <p className="text-xs text-muted">{tr('On your phone: WhatsApp → Linked Devices → Link a Device.')}</p>
               </div>
             )}
           </Card>
 
           <details className="card p-4 sm:p-6">
-            <summary className="cursor-pointer text-sm font-bold text-brand">Technical details (for troubleshooting)</summary>
+            <summary className="cursor-pointer text-sm font-bold text-brand">{tr('Technical details (for troubleshooting)')}</summary>
             {diagnostics ? (
               <div className="mt-3 divide-y divide-line">
-                <InfoRow label="WhatsApp" value={diagnostics.whatsapp.state} good={connected} />
-                <InfoRow label="Auto-reply" value={diagnostics.autoReply.reason} good={diagnostics.autoReply.active} />
+                <InfoRow label={tr('WhatsApp')} value={tr(diagnostics.whatsapp.state)} good={connected} />
+                <InfoRow label={tr('Auto-reply')} value={tr(diagnostics.autoReply.reason)} good={diagnostics.autoReply.active} />
                 <InfoRow
-                  label="OpenAI key"
-                  value={diagnostics.env.openaiApiKeyPresent ? 'added' : 'MISSING'}
+                  label={tr('OpenAI key')}
+                  value={diagnostics.env.openaiApiKeyPresent ? tr('added') : tr('MISSING')}
                   good={diagnostics.env.openaiApiKeyPresent}
                 />
                 <InfoRow
-                  label="Today's cost"
+                  label={tr('Today\'s cost')}
                   value={`$${diagnostics.cost.todayEstimated.toFixed(4)} / $${diagnostics.cost.dailyLimit.toFixed(2)}`}
                 />
-                <InfoRow label="Last message received" value={formatDiagnosticTime(diagnostics.lastIncomingAt)} />
-                <InfoRow label="Last reply sent" value={formatDiagnosticTime(diagnostics.lastReplyAt)} />
-                <InfoRow label="Messages stored" value={diagnostics.database.messageCount} />
-                <InfoRow label="Database file" value={diagnostics.database.path} />
-                <InfoRow label="Running for" value={`${Math.floor(diagnostics.uptimeSeconds / 60)} min`} />
+                <InfoRow label={tr('Last message received')} value={formatDiagnosticTime(diagnostics.lastIncomingAt)} />
+                <InfoRow label={tr('Last reply sent')} value={formatDiagnosticTime(diagnostics.lastReplyAt)} />
+                <InfoRow label={tr('Messages stored')} value={diagnostics.database.messageCount} />
+                <InfoRow label={tr('Database file')} value={diagnostics.database.path} />
+                <InfoRow label={tr('Running for')} value={tr('{n} min', { n: Math.floor(diagnostics.uptimeSeconds / 60) })} />
               </div>
             ) : (
-              <p className="mt-3 text-sm text-muted">Loading…</p>
+              <p className="mt-3 text-sm text-muted">{tr('Loading…')}</p>
             )}
           </details>
         </>
@@ -658,9 +665,9 @@ export default function Settings() {
       {showLogoutModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-line bg-card p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-ink">Log out WhatsApp?</h3>
+            <h3 className="text-lg font-bold text-ink">{tr('Log out WhatsApp?')}</h3>
             <p className="mt-3 text-sm leading-relaxed text-muted">
-              {assistant} will stop replying until you scan a new QR code. Your chat history and settings stay.
+              {tr('{assistant} will stop replying until you scan a new QR code. Your chat history and settings stay.', { assistant })}
             </p>
             <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-soft p-3.5">
               <input
@@ -670,7 +677,7 @@ export default function Settings() {
                 disabled={loggingOut}
                 className="mt-0.5 h-4 w-4 accent-accent"
               />
-              <span className="text-xs font-medium text-ink">Also delete all chat history and memory</span>
+              <span className="text-xs font-medium text-ink">{tr('Also delete all chat history and memory')}</span>
             </label>
             {logoutError && <p className="mt-3 text-xs text-red-500">{logoutError}</p>}
             <div className="mt-6 flex justify-end gap-3">
@@ -680,7 +687,7 @@ export default function Settings() {
                 disabled={loggingOut}
                 className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-muted hover:bg-soft hover:text-ink disabled:opacity-50"
               >
-                Cancel
+                {tr('Cancel')}
               </button>
               <button
                 type="button"
@@ -688,7 +695,7 @@ export default function Settings() {
                 disabled={loggingOut}
                 className="rounded-xl bg-red-500 px-5 py-2 text-sm font-semibold text-white hover:bg-red-600 disabled:opacity-50"
               >
-                {loggingOut ? 'Logging out…' : 'Log out'}
+                {loggingOut ? tr('Logging out…') : tr('Log out')}
               </button>
             </div>
           </div>

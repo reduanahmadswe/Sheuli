@@ -1,66 +1,67 @@
 import { LuCheck, LuChevronDown, LuInfo } from 'react-icons/lu';
 import Logo from './Logo.jsx';
+import { tr } from '../lib/i18n.js';
 
 // How to control the assistant from the owner's own "Message yourself" chat.
 // The commands and replies mirror backend/whatsapp.js, and the numbered mode
 // list mirrors backend/modeCommands.js — keep them in step.
 
 const STEPS = [
-  { title: 'Open your own chat', text: 'In WhatsApp, search your own name or number and open “Message yourself”.' },
-  { title: 'Send a command', text: 'Type a command that starts with “/”, for example /on, and send it like any message.' },
-  { title: 'Read the reply', text: 'Your assistant answers in the same chat, so you know the change is done.' }
+  { title: tr('Open your own chat'), text: tr('In WhatsApp, search your own name or number and open “Message yourself”.') },
+  { title: tr('Send a command'), text: tr('Type a command that starts with “/”, for example /on, and send it like any message.') },
+  { title: tr('Read the reply'), text: tr('Your assistant answers in the same chat, so you know the change is done.') }
 ];
 
 const CHAT = [
   { from: 'you', text: '/on' },
-  { from: 'bot', text: 'AI HELPER is now ON' },
+  { from: 'bot', text: tr('AI HELPER is now ON') },
   { from: 'you', text: '/' },
   {
     from: 'bot',
-    text: 'Modes\n\n1. Normal (now)\n8. Lunch Break\n13. Sleep\n33. Class\n…\nSend /number or /name. Add a time if you like: /8 30m or /lunch 1h'
+    text: tr('Modes\n\n1. Normal (now)\n8. Lunch Break\n13. Sleep\n33. Class\n…\nSend /number or /name. Add a time if you like: /8 30m or /lunch 1h')
   },
   { from: 'you', text: '/lunch 1h' },
-  { from: 'bot', text: 'Mode: Lunch Break until 2:30 PM' },
+  { from: 'bot', text: tr('Mode: Lunch Break until 2:30 PM') },
   { from: 'you', text: '/13' },
-  { from: 'bot', text: 'Mode: Sleep' },
+  { from: 'bot', text: tr('Mode: Sleep') },
   { from: 'you', text: '/summary' },
-  { from: 'bot', text: 'AI HELPER Daily Summary — 30 November\n\nমোট: ৩ জন থেকে ৫টা message, আমি ৪টার reply দিয়েছি। …' },
+  { from: 'bot', text: tr('AI HELPER Daily Summary — 30 November\n\nমোট: ৩ জন থেকে ৫টা message, আমি ৪টার reply দিয়েছি। …') },
   { from: 'you', text: '/off' },
-  { from: 'bot', text: 'AI HELPER is now OFF' }
+  { from: 'bot', text: tr('AI HELPER is now OFF') }
 ];
 
 const COMMANDS = [
-  { command: '/on', text: 'Start replying to your messages.' },
-  { command: '/off', text: 'Stop replying.' },
-  { command: '/', text: 'See every mode with its number. /modes works too.' },
-  { command: '/sleep  or  /13', text: 'Switch mode by name or number. It stays until you change it.' },
-  { command: '/lunch 1h  or  /8 30m', text: 'Use a mode for a set time (up to 24 hours), then go back to Normal.' },
-  { command: '/normal', text: 'Go back to the normal mode.' },
-  { command: '/summary', text: 'Get a summary of the messages since the last one.' },
-  { command: '/remind kal 5 tay …', text: 'Set a reminder. It arrives in this chat at that time.' }
+  { command: '/on', text: tr('Start replying to your messages.') },
+  { command: '/off', text: tr('Stop replying.') },
+  { command: '/', text: tr('See every mode with its number. /modes works too.') },
+  { command: '/sleep  or  /13', text: tr('Switch mode by name or number. It stays until you change it.') },
+  { command: '/lunch 1h  or  /8 30m', text: tr('Use a mode for a set time (up to 24 hours), then go back to Normal.') },
+  { command: '/normal', text: tr('Go back to the normal mode.') },
+  { command: '/summary', text: tr('Get a summary of the messages since the last one.') },
+  { command: '/remind kal 5 tay …', text: tr('Set a reminder. It arrives in this chat at that time.') }
 ];
 
 const RULES = [
-  'Reply to someone yourself and the assistant stays quiet in that chat for 30 minutes. You can change this in Settings.',
-  'Commands work only in your own “Message yourself” chat. Nobody else can control your assistant.',
-  'A mode changes what replies say. Nothing is sent while the assistant is OFF, so send /on first.',
-  'If you use schedule mode, the schedule decides ON and OFF. Switch to manual in the dashboard to use /on and /off.',
-  'Your WhatsApp must stay linked. A command sent while the assistant was offline is ignored, so send it again.'
+  tr('Reply to someone yourself and the assistant stays quiet in that chat for 30 minutes. You can change this in Settings.'),
+  tr('Commands work only in your own “Message yourself” chat. Nobody else can control your assistant.'),
+  tr('A mode changes what replies say. Nothing is sent while the assistant is OFF, so send /on first.'),
+  tr('If you use schedule mode, the schedule decides ON and OFF. Switch to manual in the dashboard to use /on and /off.'),
+  tr('Your WhatsApp must stay linked. A command sent while the assistant was offline is ignored, so send it again.')
 ];
 
 const MODE_GROUPS = [
   {
-    title: 'Office',
+    title: tr('Office'),
     start: 1,
     modes: ['Normal', 'At Office', 'Focus Work', 'Presentation', 'Online Meet', 'Meeting', 'Coding', 'Lunch Break', 'Deadline', 'Work From Home', 'On Leave', 'On Call']
   },
   {
-    title: 'Personal',
+    title: tr('Personal'),
     start: 13,
     modes: ['Sleep', 'At Home', 'Shopping', 'Adda', 'Movie', 'Salon', 'Errands', 'Low Battery', 'DND', 'Prayer', 'Dining', 'Resting', 'Gym', 'Gaming', 'Medical', 'Party', 'Tea Break', 'Chores', 'Charging', 'Thinking']
   },
-  { title: 'Student', start: 33, modes: ['Class', 'Study', 'Exam', 'Lab', 'Reading'] },
-  { title: 'Travel', start: 38, modes: ['Commute', 'Driving', 'Travel', 'Outdoors', 'Rainy/Jam'] }
+  { title: tr('Student'), start: 33, modes: ['Class', 'Study', 'Exam', 'Lab', 'Reading'] },
+  { title: tr('Travel'), start: 38, modes: ['Commute', 'Driving', 'Travel', 'Outdoors', 'Rainy/Jam'] }
 ];
 
 function SelfChat() {
@@ -69,8 +70,8 @@ function SelfChat() {
       <div className="flex items-center gap-3 bg-[rgb(var(--band-from))] px-4 py-3 text-white">
         <Logo size={32} />
         <div>
-          <p className="text-sm font-bold">You</p>
-          <p className="text-[11px] text-white/70">Message yourself</p>
+          <p className="text-sm font-bold">{tr('You')}</p>
+          <p className="text-[11px] text-white/70">{tr('Message yourself')}</p>
         </div>
       </div>
       <div className="space-y-2.5 bg-soft p-4">
@@ -88,7 +89,7 @@ function SelfChat() {
         ))}
       </div>
       <figcaption className="border-t border-line px-4 py-2.5 text-center text-xs text-muted">
-        Example chat. Replies use the name you give your assistant.
+        {tr('Example chat. Replies use the name you give your assistant.')}
       </figcaption>
     </figure>
   );
@@ -98,10 +99,9 @@ export default function CommandGuide() {
   return (
     <section id="guide" className="scroll-mt-20 px-4 py-16 sm:px-6">
       <div className="mx-auto max-w-6xl">
-        <h2 className="text-3xl font-extrabold tracking-tight text-brand">Control it from your own WhatsApp</h2>
+        <h2 className="text-3xl font-extrabold tracking-tight text-brand">{tr('Control it from your own WhatsApp')}</h2>
         <p className="mt-2 max-w-2xl text-muted">
-          No need to open the website. Message yourself to turn your assistant on or off, change its mode or ask for a
-          summary.
+          {tr('No need to open the website. Message yourself to turn your assistant on or off, change its mode or ask for a summary.')}
         </p>
 
         <ol className="mt-8 grid gap-4 md:grid-cols-3">
@@ -121,7 +121,7 @@ export default function CommandGuide() {
 
           <div className="min-w-0 space-y-4">
             <div className="card p-5 sm:p-6">
-              <h3 className="text-lg font-bold text-ink">Commands</h3>
+              <h3 className="text-lg font-bold text-ink">{tr('Commands')}</h3>
               <dl className="mt-3 divide-y divide-line">
                 {COMMANDS.map((c) => (
                   <div key={c.command} className="grid gap-1 py-3 sm:grid-cols-[13.5rem_1fr] sm:gap-3 lg:grid-cols-1 xl:grid-cols-[13.5rem_1fr]">
@@ -138,7 +138,7 @@ export default function CommandGuide() {
 
             <div className="card p-5 sm:p-6">
               <h3 className="flex items-center gap-2 text-lg font-bold text-ink">
-                <LuInfo className="h-5 w-5 text-accent-strong" aria-hidden="true" /> Good to know
+                <LuInfo className="h-5 w-5 text-accent-strong" aria-hidden="true" />{' '}{tr('Good to know')}
               </h3>
               <ul className="mt-3 space-y-2.5">
                 {RULES.map((rule) => (
@@ -151,7 +151,7 @@ export default function CommandGuide() {
 
             <details className="card group p-5 sm:p-6">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-bold text-ink [&::-webkit-details-marker]:hidden">
-                See all 42 modes and their numbers
+                {tr('See all 42 modes and their numbers')}
                 <LuChevronDown className="h-5 w-5 shrink-0 transition group-open:rotate-180" aria-hidden="true" />
               </summary>
               <div className="mt-4 space-y-4">
@@ -161,7 +161,7 @@ export default function CommandGuide() {
                     <ul className="mt-2 flex flex-wrap gap-2">
                       {group.modes.map((name, i) => (
                         <li key={name} className="rounded-full border border-line px-3 py-1 text-xs text-ink">
-                          <strong className="text-accent-strong">/{group.start + i}</strong> {name}
+                          <strong className="text-accent-strong">/{group.start + i}</strong> {tr(name)}
                         </li>
                       ))}
                     </ul>

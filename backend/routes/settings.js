@@ -32,9 +32,11 @@ const EDITABLE_KEYS = [
   'memoryEnabled',
   'draftMode',
   'remindersEnabled',
-  'knowledge'
+  'knowledge',
+  'uiLanguage',
+  'onboardingDone'
 ];
-const BOOLEAN_KEYS = ['quietEndings', 'memoryEnabled', 'draftMode', 'remindersEnabled'];
+const BOOLEAN_KEYS = ['quietEndings', 'memoryEnabled', 'draftMode', 'remindersEnabled', 'onboardingDone'];
 const MAX_KNOWLEDGE = 3000;
 
 const RELIGIONS = new Set(['islam', 'hindu', 'christian', 'buddhist', 'other']);
@@ -109,6 +111,9 @@ router.put('/', (req, res) => {
   const notBoolean = BOOLEAN_KEYS.find((key) => updates[key] !== undefined && typeof updates[key] !== 'boolean');
   if (notBoolean) return res.status(400).json({ error: `${notBoolean} must be true or false` });
 
+  if (updates.uiLanguage !== undefined && !['en', 'bn'].includes(updates.uiLanguage)) {
+    return res.status(400).json({ error: 'uiLanguage must be en or bn' });
+  }
   if (updates.knowledge !== undefined) {
     if (typeof updates.knowledge !== 'string') return res.status(400).json({ error: 'knowledge must be text' });
     updates.knowledge = updates.knowledge.trim().slice(0, MAX_KNOWLEDGE);

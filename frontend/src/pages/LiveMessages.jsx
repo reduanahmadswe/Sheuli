@@ -7,15 +7,16 @@ import Logo from '../components/Logo.jsx';
 import ContactDetails from '../components/ContactDetails.jsx';
 import ReplyBox from '../components/ReplyBox.jsx';
 import { getDisplayName, formatPhoneNumber } from '../lib/formatContact.js';
+import { tr, dateLocale } from '../lib/i18n.js';
 
 const STATUS_TAG = {
-  skipped: 'skipped',
-  rate_limited: 'rate limited',
-  blacklisted: 'skipped — blacklisted',
-  'skipped-owner-active': 'you replied — assistant paused',
-  reacted: 'reacted instead of replying',
-  drafted: 'draft written \u2014 waiting for you',
-  error: 'error'
+  skipped: tr('skipped'),
+  rate_limited: tr('rate limited'),
+  blacklisted: tr('skipped — blacklisted'),
+  'skipped-owner-active': tr('you replied — assistant paused'),
+  reacted: tr('reacted instead of replying'),
+  drafted: tr('draft written — waiting for you'),
+  error: tr('error')
 };
 
 function initials(name = '') {
@@ -30,7 +31,7 @@ function formatTime(iso) {
   if (!iso) return '';
   try {
     const d = iso.includes('T') ? new Date(iso) : new Date(`${iso.replace(' ', 'T')}Z`);
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' });
   } catch {
     return '';
   }
@@ -52,7 +53,7 @@ function dayLabel(iso) {
   yesterday.setDate(now.getDate() - 1);
   if (isSameDay(d, now)) return 'Today';
   if (isSameDay(d, yesterday)) return 'Yesterday';
-  return d.toLocaleDateString([], {
+  return d.toLocaleDateString(dateLocale, {
     month: 'long',
     day: 'numeric',
     year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
@@ -68,7 +69,7 @@ function ChatListItem({ chat, active, onClick }) {
       : chat.lastMessageBody
     : chat.lastMessageStatus
       ? `— ${(STATUS_TAG[chat.lastMessageStatus] || chat.lastMessageStatus).replace('_', ' ')}`
-      : 'No messages yet';
+      : tr('No messages yet');
 
   return (
     <button
@@ -128,13 +129,13 @@ function MessageBubble({ msg }) {
           {isVoiceMsg && (
             <div className="flex items-center gap-1.5 text-xs font-semibold mb-1 opacity-80">
               <LuMic aria-hidden="true" />
-              <span>Voice Note</span>
+              <span>{tr('Voice Note')}</span>
             </div>
           )}
           {msg.body}
         </div>
         <span className={`px-1 text-[10px] text-muted/70 ${isOut ? 'text-right' : 'text-left'}`}>
-          {msg.status === 'owner' && 'You · '}
+          {msg.status === 'owner' && tr('You · ')}
           {formatTime(msg.created_at || msg.createdAt)}
         </span>
       </div>
@@ -279,13 +280,13 @@ export default function LiveMessages() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="page-title">Live Messages</h1>
-        <p className="text-sm text-muted">Chat with {assistant}'s conversations, one contact at a time.</p>
+        <h1 className="page-title">{tr('Live Messages')}</h1>
+        <p className="text-sm text-muted">{tr('Conversations of {assistant}, one contact at a time.', { assistant })}</p>
       </div>
 
       {drafts.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-muted">Waiting for approval:</span>
+          <span className="text-xs font-bold text-muted">{tr('Waiting for approval:')}</span>
           {drafts.map((d) => (
             <button
               key={d.id}
@@ -310,13 +311,13 @@ export default function LiveMessages() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search chats…"
+              placeholder={tr('Search chats…')}
               className="w-full rounded-xl border border-line bg-soft px-3 py-2 text-sm text-ink outline-none ring-accent/50 focus:ring-2"
             />
           </div>
           <div className="flex-1 overflow-y-auto">
             {filteredChats.length === 0 && (
-              <p className="p-6 text-center text-sm text-muted">No conversations yet.</p>
+              <p className="p-6 text-center text-sm text-muted">{tr('No conversations yet.')}</p>
             )}
             {filteredChats.map((chat) => (
               <ChatListItem
@@ -334,7 +335,7 @@ export default function LiveMessages() {
           {!selectedChat && (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
               <Logo size={56} />
-              <p className="text-sm text-muted">Select a chat to view the conversation</p>
+              <p className="text-sm text-muted">{tr('Select a chat to view the conversation')}</p>
             </div>
           )}
 
@@ -344,7 +345,7 @@ export default function LiveMessages() {
                 <button
                   onClick={closeChat}
                   className="rounded-lg p-1.5 text-muted hover:bg-soft hover:text-ink md:hidden"
-                  aria-label="Back to chat list"
+                  aria-label={tr('Back to chat list')}
                 >
                   <LuArrowLeft aria-hidden="true" />
                 </button>
@@ -368,27 +369,27 @@ export default function LiveMessages() {
                         : 'border-line text-muted hover:text-ink'
                     }`}
                   >
-                    {selectedChat.blacklisted ? 'Blacklisted' : 'Blacklist'}
+                    {selectedChat.blacklisted ? tr('Blacklisted') : tr('Blacklist')}
                   </button>
                   <button
                     onClick={() => setShowDetails(true)}
                     className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted transition-colors hover:text-ink"
                   >
-                    Details
+                    {tr('Details')}
                   </button>
                   <button
                     onClick={clearMemory}
                     disabled={clearing}
                     className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted transition-colors hover:text-ink disabled:opacity-50"
                   >
-                    {clearing ? 'Clearing…' : 'Clear memory'}
+                    {clearing ? tr('Clearing…') : tr('Clear memory')}
                   </button>
                 </div>
               </div>
 
               <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
                 {groupedMessages.length === 0 && (
-                  <p className="mt-10 text-center text-sm text-muted">No messages in this conversation yet.</p>
+                  <p className="mt-10 text-center text-sm text-muted">{tr('No messages in this conversation yet.')}</p>
                 )}
                 {groupedMessages.map((item) =>
                   item.type === 'separator' ? (

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import api from '../lib/api.js';
 import { getDisplayName } from '../lib/formatContact.js';
+import { tr } from '../lib/i18n.js';
 
 const FIELD =
   'w-full rounded-xl border border-line bg-soft px-3 py-2.5 text-sm text-ink outline-none ring-accent/50 focus:ring-2';
@@ -39,7 +40,7 @@ export default function TestChat() {
       const { data } = await api.post('/test-chat', { message, history, contactId });
       setMessages((list) => [...list, { from: 'assistant', text: data.reply }]);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not get a reply.');
+      setError(tr(err.response?.data?.error || 'Could not get a reply.'));
       setMessages(history);
       setText(message);
     } finally {
@@ -61,25 +62,25 @@ export default function TestChat() {
             setContactId(e.target.value);
             restart();
           }}
-          aria-label="Test as"
+          aria-label={tr('Test as')}
           className={`${FIELD} sm:w-72`}
         >
-          <option value="">As a new person</option>
+          <option value="">{tr('As a new person')}</option>
           {contacts.map((c) => (
             <option key={c.id} value={c.id}>
-              As {getDisplayName(c.name, c.number, c.id)}
+              {tr('As')}{' '}{getDisplayName(c.name, c.number, c.id)}
             </option>
           ))}
         </select>
         {messages.length > 0 && (
           <button type="button" onClick={restart} className="text-sm font-semibold text-muted hover:text-ink">
-            Start again
+            {tr('Start again')}
           </button>
         )}
       </div>
 
       <div ref={listRef} className="max-h-72 min-h-24 space-y-2 overflow-y-auto rounded-2xl bg-soft p-3" aria-live="polite">
-        {messages.length === 0 && <p className="text-sm text-muted">Write something a contact might send you.</p>}
+        {messages.length === 0 && <p className="text-sm text-muted">{tr('Write something a contact might send you.')}</p>}
         {messages.map((m, i) => (
           <div key={i} className={`flex ${m.from === 'assistant' ? 'justify-end' : 'justify-start'}`}>
             <p
@@ -91,22 +92,22 @@ export default function TestChat() {
             </p>
           </div>
         ))}
-        {busy && <p className="animate-pulse text-right text-xs text-muted">Writing…</p>}
+        {busy && <p className="animate-pulse text-right text-xs text-muted">{tr('Writing…')}</p>}
       </div>
 
       {error && <p className="text-sm text-red-700 dark:text-red-300">{error}</p>}
 
       <form onSubmit={send} className="flex gap-2">
-        <input value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} placeholder="Type a message…" className={FIELD} />
+        <input value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} placeholder={tr('Type a message…')} className={FIELD} />
         <button
           type="submit"
           disabled={busy || !text.trim()}
           className="shrink-0 rounded-full bg-accent px-5 text-sm font-bold text-white hover:bg-accent-hover disabled:opacity-50"
         >
-          Try
+          {tr('Try')}
         </button>
       </form>
-      <p className="text-xs text-muted">Each try uses a little credit. Save your changes above before testing them.</p>
+      <p className="text-xs text-muted">{tr('Each try uses a little credit. Save your changes above before testing them.')}</p>
     </div>
   );
 }

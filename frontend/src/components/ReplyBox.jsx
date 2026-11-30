@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
+import { tr } from '../lib/i18n.js';
 
 const FIELD =
   'w-full resize-none rounded-xl border border-line bg-soft px-3 py-2 text-sm text-ink outline-none ring-accent/50 focus:ring-2';
@@ -23,7 +24,7 @@ export default function ReplyBox({ contactId, draft }) {
       await request();
       return true;
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not send.');
+      setError(tr(err.response?.data?.error || 'Could not send.'));
       return false;
     } finally {
       setBusy(false);
@@ -40,12 +41,12 @@ export default function ReplyBox({ contactId, draft }) {
     <div className="space-y-2 border-t border-line p-3">
       {draft && (
         <div className="rounded-2xl border border-accent/50 bg-accent/10 p-3">
-          <p className="text-xs font-bold text-accent-strong">Draft reply — not sent yet</p>
+          <p className="text-xs font-bold text-accent-strong">{tr('Draft reply — not sent yet')}</p>
           <textarea
             value={draftText}
             maxLength={2000}
             rows={3}
-            aria-label="Draft reply"
+            aria-label={tr('Draft reply')}
             onChange={(e) => setDraftText(e.target.value)}
             className={`${FIELD} mt-2 bg-card`}
           />
@@ -56,7 +57,7 @@ export default function ReplyBox({ contactId, draft }) {
               onClick={() => run(() => api.delete(`/drafts/${draft.id}`))}
               className="rounded-full border border-line bg-card px-4 py-1.5 text-xs font-bold text-ink disabled:opacity-50"
             >
-              Discard
+              {tr('Discard')}
             </button>
             <button
               type="button"
@@ -64,7 +65,7 @@ export default function ReplyBox({ contactId, draft }) {
               onClick={() => run(() => api.post(`/drafts/${draft.id}/send`, { text: draftText }))}
               className="rounded-full bg-accent px-4 py-1.5 text-xs font-bold text-white hover:bg-accent-hover disabled:opacity-50"
             >
-              Send draft
+              {tr('Send draft')}
             </button>
           </div>
         </div>
@@ -77,8 +78,8 @@ export default function ReplyBox({ contactId, draft }) {
           value={text}
           maxLength={2000}
           rows={1}
-          aria-label="Write a message"
-          placeholder="Write as yourself…"
+          aria-label={tr('Write a message')}
+          placeholder={tr('Write as yourself…')}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) write(e);
@@ -90,7 +91,7 @@ export default function ReplyBox({ contactId, draft }) {
           disabled={busy || !text.trim()}
           className="shrink-0 rounded-full bg-accent px-4 py-2 text-sm font-bold text-white hover:bg-accent-hover disabled:opacity-50"
         >
-          Send
+          {tr('Send')}
         </button>
       </form>
     </div>

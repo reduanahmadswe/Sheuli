@@ -5,7 +5,7 @@ import Layout from './components/Layout.jsx';
 import useAuth from './hooks/useAuth.js';
 import { useAccount, isSuperAdmin } from './lib/account.js';
 import Login from './pages/Login.jsx';
-import Overview from './pages/Overview.jsx';
+import Home from './pages/Home.jsx';
 import LiveMessages from './pages/LiveMessages.jsx';
 import Contacts from './pages/Contacts.jsx';
 import Settings from './pages/Settings.jsx';
@@ -41,7 +41,7 @@ function HomeRoute() {
   const { user } = useAccount();
   if (checking || authenticated === null) return <LoadingScreen />;
   if (!authenticated) return <Landing />;
-  return <Layout>{isSuperAdmin(user) ? <Admin /> : <Overview />}</Layout>;
+  return <Layout>{isSuperAdmin(user) ? <Admin /> : <Home />}</Layout>;
 }
 
 export default function App() {

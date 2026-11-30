@@ -3,6 +3,7 @@ import api from '../lib/api.js';
 import { setAssistantName } from '../lib/identity.js';
 import { setAccount, isSuperAdmin } from '../lib/account.js';
 import { closeSocket } from '../lib/socket.js';
+import { disablePush } from '../lib/push.js';
 
 // Each user's own assistant name lives in their bot's settings.
 async function loadAssistantName() {
@@ -63,6 +64,8 @@ export function useAuth() {
   );
 
   const logout = useCallback(async () => {
+    // While still logged in, so the server can forget this device.
+    await disablePush().catch(() => {});
     await api.post('/auth/logout');
     closeSocket();
     // The account stays in the store until the login page checks again:

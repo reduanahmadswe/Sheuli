@@ -93,6 +93,20 @@ db.exec(`
     UNIQUE (contact_id, due_at)
   );
 
+  CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL DEFAULT '/',
+    tag TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
   CREATE INDEX IF NOT EXISTS idx_contact_memory ON contact_memory(contact_id);
   CREATE INDEX IF NOT EXISTS idx_messages_contact ON messages(contact_id);
   CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
@@ -205,6 +219,10 @@ function getName(key) {
   return cleanName(getSettingStmt.get(key)?.value);
 }
 
+function hasChats() {
+  return Boolean(db.prepare('SELECT 1 FROM messages LIMIT 1').get() || db.prepare('SELECT 1 FROM contacts LIMIT 1').get());
+}
+
 export function getAllSettings() {
   // A timed mode simply stops applying once its end time has passed.
   const modeUntil = getSettingStmt.get('modeUntil')?.value || '';
@@ -253,7 +271,10 @@ export function getAllSettings() {
     draftMode: getSetting('draftMode', d.draftMode),
     remindersEnabled: getSetting('remindersEnabled', d.remindersEnabled),
     // Stored as text, but a value like "100" would be read back as a number.
-    knowledge: String(getSetting('knowledge', d.knowledge))
+    knowledge: String(getSetting('knowledge', d.knowledge)),
+    uiLanguage: getSetting('uiLanguage', 'en'),
+    // Accounts that already have chats are past the first-run steps.
+    onboardingDone: getSetting('onboardingDone', hasChats())
   };
 }
 
@@ -613,6 +634,41 @@ export function markReminderSent(id) {
 
 export function deleteReminder(id) {
   return db.prepare('DELETE FROM reminders WHERE id = ?').run(id).changes > 0;
+}
+
+// ── Push notifications ──────────────────────────────────────────────────
+
+// A handful of devices is plenty; the oldest is dropped first.
+export function addPushSubscription(endpoint) {
+  db.prepare('INSERT OR REPLACE INTO push_subscriptions (endpoint) VALUES (?)').run(endpoint);
+  db.prepare(
+    'DELETE FROM push_subscriptions WHERE endpoint NOT IN (SELECT endpoint FROM push_subscriptions ORDER BY rowid DESC LIMIT 10)'
+  ).run();
+}
+
+export function removePushSubscription(endpoint) {
+  db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(endpoint);
+}
+
+export function listPushSubscriptions() {
+  return db.prepare('SELECT endpoint FROM push_subscriptions').all();
+}
+
+export function addNotification({ title, body = '', url = '/', tag = '' }) {
+  db.prepare('INSERT INTO notifications (title, body, url, tag) VALUES (?, ?, ?, ?)').run(title, body, url, tag);
+  db.prepare('DELETE FROM notifications WHERE id NOT IN (SELECT id FROM notifications ORDER BY id DESC LIMIT 20)').run();
+}
+
+// What the service worker shows when a push wakes it.
+export function getLatestNotification() {
+  return (
+    db
+      .prepare(
+        `SELECT title, body, url, tag FROM notifications
+         WHERE created_at >= datetime('now', '-1 hours') ORDER BY id DESC LIMIT 1`
+      )
+      .get() || null
+  );
 }
 
 // ── Insights ────────────────────────────────────────────────────────────

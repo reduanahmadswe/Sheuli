@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import { getDisplayName, formatPhoneNumber } from '../lib/formatContact.js';
 import ContactDetails from '../components/ContactDetails.jsx';
+import { tr, dateLocale } from '../lib/i18n.js';
 
 function formatDate(iso) {
   if (!iso) return '—';
   try {
-    return new Date(iso.replace(' ', 'T') + 'Z').toLocaleString([], {
+    return new Date(iso.replace(' ', 'T') + 'Z').toLocaleString(dateLocale, {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
@@ -86,22 +87,22 @@ export default function Contacts() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="page-title">Contacts</h1>
-          <p className="text-sm text-muted">Everyone who has messaged you, and how {assistant} treats them.</p>
+          <h1 className="page-title">{tr('Contacts')}</h1>
+          <p className="text-sm text-muted">{tr('Everyone who has messaged you, and how {assistant} treats them.', { assistant })}</p>
         </div>
         <button
           onClick={syncContacts}
           disabled={syncing}
           className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-muted transition-colors hover:border-accent/40 hover:text-accent-strong disabled:opacity-50"
         >
-          {syncing ? 'Syncing names…' : 'Sync WhatsApp Names'}
+          {syncing ? tr('Syncing names…') : tr('Sync WhatsApp Names')}
         </button>
       </div>
 
       <input
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search by name or number…"
+        placeholder={tr('Search by name or number…')}
         className="w-full max-w-sm rounded-xl border border-line bg-card px-4 py-2.5 text-sm text-ink outline-none ring-accent/50 focus:ring-2"
       />
 
@@ -109,11 +110,11 @@ export default function Contacts() {
         <table className="stack-table w-full text-left text-sm sm:min-w-[640px]">
           <thead>
             <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
-              <th className="px-4 py-3">Contact</th>
-              <th className="px-4 py-3">Messages</th>
-              <th className="px-4 py-3">Last message</th>
-              <th className="px-4 py-3">Blacklist</th>
-              <th className="px-4 py-3">Tone &amp; memory</th>
+              <th className="px-4 py-3">{tr('Contact')}</th>
+              <th className="px-4 py-3">{tr('Messages')}</th>
+              <th className="px-4 py-3">{tr('Last message')}</th>
+              <th className="px-4 py-3">{tr('Blacklist')}</th>
+              <th className="px-4 py-3">{tr('Tone & memory')}</th>
             </tr>
           </thead>
           <tbody>
@@ -134,7 +135,7 @@ export default function Contacts() {
                     <Toggle
                       checked={Boolean(c.blacklisted)}
                       onChange={() => updateContact(c.id, { blacklisted: !c.blacklisted })}
-                      label="Blacklist"
+                      label={tr('Blacklist')}
                     />
                   </td>
                   <td data-label="Tone & memory" className="px-4 py-3">
@@ -143,7 +144,7 @@ export default function Contacts() {
                       onClick={() => setDetails({ id: c.id, name: displayName })}
                       className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-muted hover:border-accent/40 hover:text-accent-strong"
                     >
-                      Details
+                      {tr('Details')}
                     </button>
                   </td>
                 </tr>
@@ -152,7 +153,7 @@ export default function Contacts() {
             {!loading && contacts.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-8 text-center text-muted">
-                  No contacts yet.
+                  {tr('No contacts yet.')}
                 </td>
               </tr>
             )}

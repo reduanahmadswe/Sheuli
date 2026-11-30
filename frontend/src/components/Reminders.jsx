@@ -3,9 +3,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../lib/api.js';
 import getSocket from '../lib/socket.js';
+import { tr, dateLocale } from '../lib/i18n.js';
 
 const when = (iso) =>
-  new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  new Date(iso).toLocaleString(dateLocale, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 // Replies waiting for approval and upcoming reminders. Shows nothing when
 // there is neither.
@@ -44,15 +45,17 @@ export default function Reminders() {
       {drafts.length > 0 && (
         <Link to="/messages" className="card flex items-center justify-between gap-3 border-accent/50 p-4">
           <span className="text-sm font-semibold text-ink">
-            {drafts.length === 1 ? '1 reply is' : `${drafts.length} replies are`} waiting for your approval
+            {drafts.length === 1
+              ? tr('1 reply is waiting for your approval')
+              : tr('{n} replies are waiting for your approval', { n: drafts.length })}
           </span>
-          <span className="text-sm font-bold text-accent-strong">Review</span>
+          <span className="text-sm font-bold text-accent-strong">{tr('Review')}</span>
         </Link>
       )}
 
       {reminders.length > 0 && (
         <div className="card p-4 sm:p-6">
-          <h2 className="section-title">Reminders</h2>
+          <h2 className="section-title">{tr('Reminders')}</h2>
           <ul className="mt-3 divide-y divide-line">
             {reminders.map((r) => (
               <li key={r.id} className="flex items-start justify-between gap-3 py-3">
@@ -69,7 +72,7 @@ export default function Reminders() {
                 <button
                   type="button"
                   onClick={() => remove(r.id)}
-                  aria-label={`Delete reminder for ${when(r.due_at)}`}
+                  aria-label={tr('Delete reminder for {time}', { time: when(r.due_at) })}
                   className="shrink-0 rounded-lg p-1 text-muted hover:text-red-600"
                 >
                   <LuTrash2 className="h-4 w-4" />

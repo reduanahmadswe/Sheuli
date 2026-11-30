@@ -1,21 +1,23 @@
-import { LuHouse, LuMessageCircle, LuUsers, LuSettings, LuScrollText, LuUserRound, LuWallet, LuTriangleAlert } from 'react-icons/lu';
+import { LuHouse, LuMessageCircle, LuUsers, LuSettings, LuScrollText, LuUserRound, LuWallet, LuTriangleAlert, LuLogOut } from 'react-icons/lu';
 import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import Logo from './Logo.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import LanguageToggle from './LanguageToggle.jsx';
 import useAuth from '../hooks/useAuth.js';
 import getSocket, { closeSocket } from '../lib/socket.js';
 import { setAssistantName, useAssistantName } from '../lib/identity.js';
 import api from '../lib/api.js';
 import { setAccount, useAccount, formatUsd, isSuperAdmin } from '../lib/account.js';
+import { tr } from '../lib/i18n.js';
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Overview', short: 'Home', icon: LuHouse, end: true },
-  { to: '/messages', label: 'Live Messages', short: 'Chats', icon: LuMessageCircle },
-  { to: '/contacts', label: 'Contacts', short: 'Contacts', icon: LuUsers },
-  { to: '/profile', label: 'Profile', short: 'Profile', icon: LuUserRound },
-  { to: '/settings', label: 'Settings', short: 'Settings', icon: LuSettings },
-  { to: '/logs', label: 'Logs', short: 'Logs', icon: LuScrollText }
+  { to: '/', label: tr('Overview'), short: tr('Home'), icon: LuHouse, end: true },
+  { to: '/messages', label: tr('Live Messages'), short: tr('Chats'), icon: LuMessageCircle },
+  { to: '/contacts', label: tr('Contacts'), short: tr('Contacts'), icon: LuUsers },
+  { to: '/profile', label: tr('Profile'), short: tr('Profile'), icon: LuUserRound },
+  { to: '/settings', label: tr('Settings'), short: tr('Settings'), icon: LuSettings },
+  { to: '/logs', label: tr('Logs'), short: tr('Logs'), icon: LuScrollText }
 ];
 
 // FIX 5: small live indicator for the dashboard's own WebSocket connection —
@@ -43,7 +45,7 @@ function SocketStatusDot() {
   return (
     <span
       className={`h-2 w-2 shrink-0 rounded-full ${connected ? 'bg-emerald-500' : 'animate-pulse bg-red-500'}`}
-      title={connected ? 'Live connection active' : 'Live connection lost — reconnecting…'}
+      title={connected ? tr('Live connection active') : tr('Live connection lost — reconnecting…')}
     />
   );
 }
@@ -99,7 +101,7 @@ export default function Layout({ children }) {
                 {!admin && <SocketStatusDot />}
               </div>
               <p className={`mt-1 text-[11px] leading-none text-muted ${admin ? '' : 'hidden xl:block'}`}>
-                {admin ? 'Super admin' : 'Your WhatsApp AI helper.'}
+                {admin ? tr('Super admin') : tr('Your WhatsApp AI helper.')}
               </p>
             </div>
           </div>
@@ -125,8 +127,8 @@ export default function Layout({ children }) {
             {user && !admin && (
               <NavLink
                 to="/profile"
-                title="Credit left"
-                className={`flex h-10 items-center gap-1.5 rounded-full border px-3 text-sm font-bold ${
+                title={tr('Credit left')}
+                className={`hidden h-10 items-center gap-1.5 rounded-full border px-3 text-sm font-bold min-[480px]:flex ${
                   user.balance <= 0 ? 'border-red-500/40 text-red-600 dark:text-red-300' : 'border-line text-ink'
                 }`}
               >
@@ -134,12 +136,15 @@ export default function Layout({ children }) {
                 {formatUsd(user.balance)}
               </NavLink>
             )}
+            <LanguageToggle signedIn={Boolean(user) && !admin} />
             <ThemeToggle />
             <button
               onClick={handleLogout}
-              className="h-10 rounded-full bg-accent px-4 text-sm font-bold text-white shadow-glow-sm transition hover:bg-accent-hover"
+              aria-label={tr('Log out')}
+              className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-accent px-3 sm:px-4 text-sm font-bold text-white shadow-glow-sm transition hover:bg-accent-hover"
             >
-              Log out
+              <LuLogOut className="h-4 w-4 sm:hidden" aria-hidden="true" />
+              <span className="hidden sm:inline">{tr('Log out')}</span>
             </button>
           </div>
         </div>
@@ -152,8 +157,7 @@ export default function Layout({ children }) {
             <div className="mb-5 flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300">
               <LuTriangleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
               <p>
-                <strong>Your credit is finished.</strong> Auto-replies are paused. Please contact the admin to add more
-                credit.
+                <strong>{tr('Your credit is finished.')}</strong>{' '}{tr('Auto-replies are paused. Please contact the admin to add more credit.')}
               </p>
             </div>
           )}
@@ -164,7 +168,7 @@ export default function Layout({ children }) {
           )}
           {bot && bot.running && !bot.ready && !bot.error && (
             <div className="mb-5 animate-pulse rounded-2xl border border-line bg-soft p-4 text-sm text-muted">
-              Your assistant is starting up… this takes a few seconds.
+              {tr('Your assistant is starting up… this takes a few seconds.')}
             </div>
           )}
           {children}

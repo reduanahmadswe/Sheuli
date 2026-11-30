@@ -4,21 +4,22 @@ import api from '../lib/api.js';
 import { useAssistantName } from '../lib/identity.js';
 import { useAccount, formatUsd } from '../lib/account.js';
 import TestChat from '../components/TestChat.jsx';
+import { tr } from '../lib/i18n.js';
 
 // Profile: who the owner is and how replies should sound. Everything here is
 // added to the AI's instructions for every reply.
 
 const RELIGIONS = [
-  { value: 'islam', label: 'Islam', example: 'Assalamu Alaikum! … / Alhamdulillah, bhalo achi' },
-  { value: 'hindu', label: 'Hindu', example: 'Namaskar! … / Bhalo achi, dhonnobad' },
-  { value: 'christian', label: 'Christian', example: 'Hello! … / I’m good, thanks' },
-  { value: 'buddhist', label: 'Buddhist', example: 'Hello! … / Bhalo achi, dhonnobad' },
-  { value: 'other', label: 'Other / none', example: 'Hi! … / I’m good, thanks' }
+  { value: 'islam', label: tr('Islam'), example: tr('Assalamu Alaikum! … / Alhamdulillah, bhalo achi') },
+  { value: 'hindu', label: tr('Hindu'), example: tr('Namaskar! … / Bhalo achi, dhonnobad') },
+  { value: 'christian', label: tr('Christian'), example: tr('Hello! … / I’m good, thanks') },
+  { value: 'buddhist', label: tr('Buddhist'), example: tr('Hello! … / Bhalo achi, dhonnobad') },
+  { value: 'other', label: tr('Other / none'), example: tr('Hi! … / I’m good, thanks') }
 ];
 
 const EXAMPLE_RULES = [
-  { trigger: 'How are you?', reply: 'Alhamdulillah, good. You?' },
-  { trigger: 'Where are you?', reply: 'A little busy right now, will call you back soon.' }
+  { trigger: tr('How are you?'), reply: tr('Alhamdulillah, good. You?') },
+  { trigger: tr('Where are you?'), reply: tr('A little busy right now, will call you back soon.') }
 ];
 
 const MAX_RULES = 30;
@@ -38,13 +39,13 @@ function Card({ title, hint, children }) {
 const sameRules = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const KIND_LABEL = {
-  chat: 'Replies',
-  image: 'Image reading',
-  voice: 'Voice notes',
-  tts: 'Voice replies',
-  summary: 'Daily summary',
-  memory: 'Contact memory',
-  test: 'Test chat'
+  chat: tr('Replies'),
+  image: tr('Image reading'),
+  voice: tr('Voice notes'),
+  tts: tr('Voice replies'),
+  summary: tr('Daily summary'),
+  memory: tr('Contact memory'),
+  test: tr('Test chat')
 };
 const MAX_KNOWLEDGE = 3000;
 const MAX_SAMPLES = 20;
@@ -66,9 +67,9 @@ function AccountCard({ flash }) {
       await api.post('/account/password', { current, next });
       setCurrent('');
       setNext('');
-      flash('Password changed');
+      flash(tr('Password changed'));
     } catch (err) {
-      flash(err.response?.data?.error || 'Could not change password', true);
+      flash(tr(err.response?.data?.error || 'Could not change password'), true);
     }
   };
 
@@ -79,27 +80,27 @@ function AccountCard({ flash }) {
   }
 
   return (
-    <Card title="My account & credit" hint={user.email}>
+    <Card title={tr('My account & credit')} hint={user.email}>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl bg-soft p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Credit left</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">{tr('Credit left')}</p>
           <p className={`mt-1 text-2xl font-extrabold ${user.balance <= 0 ? 'text-red-600 dark:text-red-300' : 'text-brand'}`}>
             {formatUsd(user.balance)}
           </p>
         </div>
         <div className="rounded-2xl bg-soft p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Used</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">{tr('Used')}</p>
           <p className="mt-1 text-2xl font-extrabold text-ink">{formatUsd(user.used)}</p>
         </div>
         <div className="rounded-2xl bg-soft p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Total credit</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">{tr('Total credit')}</p>
           <p className="mt-1 text-2xl font-extrabold text-ink">{formatUsd(user.credit)}</p>
         </div>
       </div>
 
       {Object.keys(totals).length > 0 && (
         <div className="mt-4">
-          <p className="text-sm font-semibold text-ink">Last 30 days</p>
+          <p className="text-sm font-semibold text-ink">{tr('Last 30 days')}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {Object.entries(totals).map(([kind, cost]) => (
               <span key={kind} className="rounded-full border border-line px-3 py-1 text-xs text-muted">
@@ -110,15 +111,15 @@ function AccountCard({ flash }) {
         </div>
       )}
 
-      <p className="mt-4 text-sm text-muted">Need more credit? Contact the admin to top up your account.</p>
+      <p className="mt-4 text-sm text-muted">{tr('Need more credit? Contact the admin to top up your account.')}</p>
 
       <form onSubmit={changePassword} className="mt-5 grid gap-2 border-t border-line pt-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-muted">Current password</span>
+          <span className="mb-1 block text-xs font-semibold text-muted">{tr('Current password')}</span>
           <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={FIELD} />
         </label>
         <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-muted">New password</span>
+          <span className="mb-1 block text-xs font-semibold text-muted">{tr('New password')}</span>
           <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={FIELD} />
         </label>
         <button
@@ -126,7 +127,7 @@ function AccountCard({ flash }) {
           disabled={!current || next.length < 6}
           className="rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white hover:bg-accent-hover disabled:opacity-50"
         >
-          Change password
+          {tr('Change password')}
         </button>
       </form>
     </Card>
@@ -170,13 +171,13 @@ export default function Profile() {
       flash('Saved');
       return true;
     } catch (err) {
-      flash(err.response?.data?.error || 'Could not save. Please try again.', true);
+      flash(tr(err.response?.data?.error || 'Could not save. Please try again.'), true);
       return false;
     }
   };
 
   if (!settings) {
-    return <p className="animate-pulse text-muted">Loading profile…</p>;
+    return <p className="animate-pulse text-muted">{tr('Loading profile…')}</p>;
   }
 
   const savedRules = settings.customRules || [];
@@ -200,10 +201,9 @@ export default function Profile() {
   return (
     <div className="space-y-5">
       <div className="hero p-5 sm:p-7">
-        <h1 className="page-title">Profile</h1>
+        <h1 className="page-title">{tr('Profile')}</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted">
-          Tell {assistant} who you are and how you like to talk. These rules are used in every reply, so the
-          answers sound like you — friendly, warm and human.
+          {tr('Tell {assistant} who you are and how you like to talk. These rules are used in every reply, so the answers sound like you — friendly, warm and human.', { assistant })}
         </p>
       </div>
 
@@ -222,8 +222,8 @@ export default function Profile() {
       <AccountCard flash={flash} />
 
       <Card
-        title="Religion & greeting"
-        hint="Sets how replies greet people. With Islam, the first reply starts with Salam and “how are you” is answered with Alhamdulillah."
+        title={tr('Religion & greeting')}
+        hint={tr('Sets how replies greet people. With Islam, the first reply starts with Salam and “how are you” is answered with Alhamdulillah.')}
       >
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {RELIGIONS.map((r) => {
@@ -250,13 +250,13 @@ export default function Profile() {
       </Card>
 
       <Card
-        title="My answers"
-        hint="Your own replies for common messages. When someone sends something like the message on the left, the reply follows your answer (in their language)."
+        title={tr('My answers')}
+        hint={tr('Your own replies for common messages. When someone sends something like the message on the left, the reply follows your answer (in their language).')}
       >
         <div className="space-y-3">
           {rules.length === 0 && (
             <div className="rounded-2xl border border-dashed border-line p-4 text-sm text-muted">
-              No answers yet. Add one, or start from an example:
+              {tr('No answers yet. Add one, or start from an example:')}
               <div className="mt-3 flex flex-wrap gap-2">
                 {EXAMPLE_RULES.map((ex) => (
                   <button
@@ -276,21 +276,21 @@ export default function Profile() {
           {rules.map((rule, index) => (
             <div key={index} className="grid gap-2 rounded-2xl border border-line p-3 sm:grid-cols-[1fr_1.4fr_auto] sm:items-center">
               <label className="block">
-                <span className="mb-1 block text-xs font-semibold text-muted">When someone says</span>
+                <span className="mb-1 block text-xs font-semibold text-muted">{tr('When someone says')}</span>
                 <input
                   value={rule.trigger}
                   maxLength={200}
-                  placeholder="How are you?"
+                  placeholder={tr('How are you?')}
                   onChange={(e) => updateRule(index, 'trigger', e.target.value)}
                   className={FIELD}
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-xs font-semibold text-muted">Answer with</span>
+                <span className="mb-1 block text-xs font-semibold text-muted">{tr('Answer with')}</span>
                 <input
                   value={rule.reply}
                   maxLength={500}
-                  placeholder="Alhamdulillah, good. You?"
+                  placeholder={tr('Alhamdulillah, good. You?')}
                   onChange={(e) => updateRule(index, 'reply', e.target.value)}
                   className={FIELD}
                 />
@@ -298,7 +298,7 @@ export default function Profile() {
               <button
                 type="button"
                 onClick={() => removeRule(index)}
-                aria-label="Remove this answer"
+                aria-label={tr('Remove this answer')}
                 className="flex h-10 w-10 items-center justify-center self-end rounded-xl text-muted transition hover:bg-red-500/10 hover:text-red-600"
               >
                 <LuTrash2 className="h-4 w-4" />
@@ -313,7 +313,7 @@ export default function Profile() {
               disabled={rules.length >= MAX_RULES}
               className="flex items-center gap-1.5 rounded-full border border-line px-4 py-2 text-sm font-semibold text-ink transition hover:border-accent/50 disabled:opacity-50"
             >
-              <LuPlus className="h-4 w-4" /> Add answer
+              <LuPlus className="h-4 w-4" />{' '}{tr('Add answer')}
             </button>
             <button
               type="button"
@@ -321,22 +321,22 @@ export default function Profile() {
               onClick={() => save({ customRules: cleanedRules })}
               className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-white shadow-glow-sm transition hover:bg-accent-hover disabled:opacity-50"
             >
-              Save answers
+              {tr('Save answers')}
             </button>
           </div>
         </div>
       </Card>
 
       <Card
-        title="Information to share"
-        hint="Prices, address, opening hours, common questions. The assistant answers from this and does not guess what is missing. Anyone who messages you may be told what you write here."
+        title={tr('Information to share')}
+        hint={tr('Prices, address, opening hours, common questions. The assistant answers from this and does not guess what is missing. Anyone who messages you may be told what you write here.')}
       >
         <textarea
           value={knowledge}
           maxLength={MAX_KNOWLEDGE}
           rows={6}
-          aria-label="Information to share"
-          placeholder={'Website design: from 8,000 taka\nOffice: Mirpur 10, open 10am\u20136pm, Friday closed'}
+          aria-label={tr('Information to share')}
+          placeholder={tr('Website design: from 8,000 taka\nOffice: Mirpur 10, open 10am–6pm, Friday closed')}
           onChange={(e) => setKnowledge(e.target.value)}
           className={`${FIELD} resize-y`}
         />
@@ -350,14 +350,14 @@ export default function Profile() {
             onClick={() => save({ knowledge })}
             className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-white shadow-glow-sm transition hover:bg-accent-hover disabled:opacity-50"
           >
-            Save information
+            {tr('Save information')}
           </button>
         </div>
       </Card>
 
       <Card
-        title="My writing style"
-        hint="Paste a few messages the way you really write them, one per line. Replies copy your tone and words. They are used in every chat, so leave out anything private."
+        title={tr('My writing style')}
+        hint={tr('Paste a few messages the way you really write them, one per line. Replies copy your tone and words. They are used in every chat, so leave out anything private.')}
       >
         <textarea
           value={samples}
@@ -368,8 +368,8 @@ export default function Profile() {
         />
         <div className="mt-3 flex items-center justify-between gap-3">
           <span className="text-xs text-muted">
-            {Math.min(sampleList.length, MAX_SAMPLES)}/{MAX_SAMPLES} messages
-            {sampleList.length > MAX_SAMPLES && ' (only the first 20 are saved)'}
+            {Math.min(sampleList.length, MAX_SAMPLES)}/{MAX_SAMPLES}{' '}{tr('messages')}
+            {sampleList.length > MAX_SAMPLES && tr(' (only the first 20 are saved)')}
           </span>
           <button
             type="button"
@@ -377,20 +377,20 @@ export default function Profile() {
             onClick={() => save({ styleSamples: sampleList })}
             className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-white shadow-glow-sm transition hover:bg-accent-hover disabled:opacity-50"
           >
-            Save style
+            {tr('Save style')}
           </button>
         </div>
       </Card>
 
       <Card
-        title="Extra instructions"
-        hint="Anything else replies should know or follow, in your own words. For example: “I'm a student, usually in class 9am–2pm. Reply in short Banglish.”"
+        title={tr('Extra instructions')}
+        hint={tr('Anything else replies should know or follow, in your own words. For example: “I\'m a student, usually in class 9am–2pm. Reply in short Banglish.”')}
       >
         <textarea
           value={instructions}
           maxLength={1500}
           rows={5}
-          placeholder="Write your own rules here…"
+          placeholder={tr('Write your own rules here…')}
           onChange={(e) => setInstructions(e.target.value)}
           className={`${FIELD} resize-y`}
         />
@@ -402,12 +402,12 @@ export default function Profile() {
             onClick={() => save({ customInstructions: instructions })}
             className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-white shadow-glow-sm transition hover:bg-accent-hover disabled:opacity-50"
           >
-            Save instructions
+            {tr('Save instructions')}
           </button>
         </div>
       </Card>
 
-      <Card title="Test your assistant" hint="See how it would answer, without sending anything to WhatsApp.">
+      <Card title={tr('Test your assistant')} hint={tr('See how it would answer, without sending anything to WhatsApp.')}>
         <TestChat />
       </Card>
     </div>

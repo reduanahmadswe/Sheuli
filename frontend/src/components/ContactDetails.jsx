@@ -1,13 +1,14 @@
 import { LuTrash2, LuX } from 'react-icons/lu';
 import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
+import { tr } from '../lib/i18n.js';
 
 const RELATIONSHIPS = [
-  { value: '', label: 'Not set' },
-  { value: 'family', label: 'Family — warm and respectful' },
-  { value: 'friend', label: 'Friend — casual and short' },
-  { value: 'work', label: 'Work — polite and brief' },
-  { value: 'stranger', label: 'Don’t know them — careful' }
+  { value: '', label: tr('Not set') },
+  { value: 'family', label: tr('Family — warm and respectful') },
+  { value: 'friend', label: tr('Friend — casual and short') },
+  { value: 'work', label: tr('Work — polite and brief') },
+  { value: 'stranger', label: tr('Don’t know them — careful') }
 ];
 
 const FIELD =
@@ -30,7 +31,7 @@ export default function ContactDetails({ contactId, name, onClose }) {
         setFacts(data.facts);
         setStatus('');
       })
-      .catch(() => setStatus('Could not load this contact.'));
+      .catch(() => setStatus(tr('Could not load this contact.')));
   }, [url]);
 
   useEffect(() => {
@@ -45,7 +46,7 @@ export default function ContactDetails({ contactId, name, onClose }) {
       await api.patch(url, { relationship, note });
       setStatus('Saved');
     } catch (err) {
-      setStatus(err.response?.data?.error || 'Could not save.');
+      setStatus(tr(err.response?.data?.error || 'Could not save.'));
     }
   };
 
@@ -54,7 +55,7 @@ export default function ContactDetails({ contactId, name, onClose }) {
       await api.delete(`${url}/memory/${factId}`);
       setFacts((list) => list.filter((f) => f.id !== factId));
     } catch {
-      setStatus('Could not delete that note.');
+      setStatus(tr('Could not delete that note.'));
     }
   };
 
@@ -63,20 +64,20 @@ export default function ContactDetails({ contactId, name, onClose }) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`Details for ${name}`}
+        aria-label={tr('Details for {name}', { name })}
         className="card max-h-[85dvh] w-full max-w-md overflow-y-auto p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <h2 className="section-title break-all">{name}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-muted hover:text-ink">
+          <button type="button" onClick={onClose} aria-label={tr('Close')} className="rounded-lg p-1 text-muted hover:text-ink">
             <LuX className="h-5 w-5" />
           </button>
         </div>
 
         <form onSubmit={save} className="mt-4 space-y-3">
           <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-muted">Who is this?</span>
+            <span className="mb-1 block text-xs font-semibold text-muted">{tr('Who is this?')}</span>
             <select value={relationship} onChange={(e) => setRelationship(e.target.value)} className={FIELD}>
               {RELATIONSHIPS.map((r) => (
                 <option key={r.value} value={r.value}>
@@ -86,12 +87,12 @@ export default function ContactDetails({ contactId, name, onClose }) {
             </select>
           </label>
           <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-muted">How to talk to them</span>
+            <span className="mb-1 block text-xs font-semibold text-muted">{tr('How to talk to them')}</span>
             <textarea
               value={note}
               maxLength={300}
               rows={3}
-              placeholder="e.g. My elder brother. Say “apni”. Reply in Bangla."
+              placeholder={tr('e.g. My elder brother. Say “apni”. Reply in Bangla.')}
               onChange={(e) => setNote(e.target.value)}
               className={`${FIELD} resize-y`}
             />
@@ -101,16 +102,16 @@ export default function ContactDetails({ contactId, name, onClose }) {
               {status}
             </span>
             <button type="submit" className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-white hover:bg-accent-hover">
-              Save
+              {tr('Save')}
             </button>
           </div>
         </form>
 
         <div className="mt-5 border-t border-line pt-4">
-          <h3 className="text-sm font-bold text-ink">What the assistant remembers</h3>
+          <h3 className="text-sm font-bold text-ink">{tr('What the assistant remembers')}</h3>
           {facts.length === 0 ? (
             <p className="mt-2 text-xs text-muted">
-              Nothing yet. Notes are made only when “Remember things about contacts” is on in Settings.
+              {tr('Nothing yet. Notes are made only when “Remember things about contacts” is on in Settings.')}
             </p>
           ) : (
             <ul className="mt-2 divide-y divide-line">

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import { getDisplayName } from '../lib/formatContact.js';
 import Insights from '../components/Insights.jsx';
+import { tr, dateLocale } from '../lib/i18n.js';
 
 const STATUS_OPTIONS = [
   'all',
@@ -53,7 +54,7 @@ const STATUS_STYLE = {
 function formatDate(iso) {
   if (!iso) return '—';
   try {
-    return new Date(iso.replace(' ', 'T') + 'Z').toLocaleString([], {
+    return new Date(iso.replace(' ', 'T') + 'Z').toLocaleString(dateLocale, {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
@@ -78,8 +79,8 @@ function SummaryRow({ summary, expanded, onToggle }) {
           <p className="truncate text-xs text-muted">{preview}</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs text-muted">
-          <span>{summary.contact_count} contacts</span>
-          <span>{summary.message_count} msgs</span>
+          <span>{summary.contact_count}{' '}{tr('contacts')}</span>
+          <span>{summary.message_count}{' '}{tr('msgs')}</span>
           <span className="rounded-full bg-line px-2 py-0.5">{summary.trigger}</span>
           <span className="text-muted">{expanded ? <LuChevronUp aria-hidden="true" /> : <LuChevronDown aria-hidden="true" />}</span>
         </div>
@@ -139,8 +140,8 @@ export default function Logs() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="page-title">Logs</h1>
-          <p className="text-sm text-muted">Every message event {assistant} has recorded, and its daily summaries.</p>
+          <h1 className="page-title">{tr('Logs')}</h1>
+          <p className="text-sm text-muted">{tr('Every message event {assistant} has recorded, and its daily summaries.', { assistant })}</p>
         </div>
         {tab === 'logs' && (
           <select
@@ -150,7 +151,7 @@ export default function Logs() {
           >
             {STATUS_OPTIONS.map((s) => (
               <option key={s} value={s}>
-                {s === 'all' ? 'All statuses' : s.replace('_', ' ')}
+                {s === 'all' ? tr('All statuses') : tr(s.replace('_', ' '))}
               </option>
             ))}
           </select>
@@ -159,9 +160,9 @@ export default function Logs() {
 
       <div className="inline-flex w-fit rounded-xl border border-line bg-soft p-1">
         {[
-          { key: 'logs', label: 'Logs' },
-          { key: 'summaries', label: 'Summaries' },
-          { key: 'insights', label: 'Insights' }
+          { key: 'logs', label: tr('Logs') },
+          { key: 'summaries', label: tr('Summaries') },
+          { key: 'insights', label: tr('Insights') }
         ].map((t) => (
           <button
             key={t.key}
@@ -180,11 +181,11 @@ export default function Logs() {
           <table className="stack-table w-full text-left text-sm sm:min-w-[720px]">
             <thead>
               <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
-                <th className="px-4 py-3">Time</th>
-                <th className="px-4 py-3">Contact</th>
-                <th className="px-4 py-3">Direction</th>
-                <th className="px-4 py-3">Message</th>
-                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">{tr('Time')}</th>
+                <th className="px-4 py-3">{tr('Contact')}</th>
+                <th className="px-4 py-3">{tr('Direction')}</th>
+                <th className="px-4 py-3">{tr('Message')}</th>
+                <th className="px-4 py-3">{tr('Status')}</th>
               </tr>
             </thead>
             <tbody>
@@ -192,7 +193,7 @@ export default function Logs() {
                 <tr key={log.id} className="border-b border-line last:border-none">
                   <td data-label="Time" className="whitespace-nowrap px-4 py-3 text-muted">{formatDate(log.created_at)}</td>
                   <td data-label="Contact" className="px-4 py-3 text-ink">{getDisplayName(log.contact_name, null, log.contact_id)}</td>
-                  <td data-label="Direction" className="px-4 py-3 text-muted">{log.direction === 'in' ? 'Received' : 'Sent'}</td>
+                  <td data-label="Direction" className="px-4 py-3 text-muted">{log.direction === 'in' ? tr('Received') : tr('Sent')}</td>
                   <td data-label="Message" className="px-4 py-3 text-muted sm:max-w-xs sm:truncate" title={log.body}>
                     {log.body || '—'}
                   </td>
@@ -200,7 +201,7 @@ export default function Logs() {
                     <span
                       className={`rounded-full px-2.5 py-1 text-xs ${STATUS_STYLE[log.status] || 'bg-line text-muted'}`}
                     >
-                      {log.status.replace('_', ' ')}
+                      {tr(log.status.replace('_', ' '))}
                     </span>
                   </td>
                 </tr>
@@ -208,7 +209,7 @@ export default function Logs() {
               {!loading && logs.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-muted">
-                    No logs yet.
+                    {tr('No logs yet.')}
                   </td>
                 </tr>
               )}
@@ -231,7 +232,7 @@ export default function Logs() {
           ))}
           {!summariesLoading && summaries.length === 0 && (
             <p className="px-4 py-8 text-center text-muted">
-              No summaries yet — the first one will appear here once {assistant}'s daily summary runs.
+              {tr('No summaries yet — the first one appears after the first daily summary.')}
             </p>
           )}
         </div>

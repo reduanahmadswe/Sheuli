@@ -32,6 +32,7 @@ import {
 import { quietReaction, splitReply } from './personal.js';
 import { learnFromChat } from './memory.js';
 import { detectReminder, parseWhen, formatWhen } from './reminders.js';
+import { notify } from './push.js';
 import { parseNaturalLanguageEvent, saveCalendarEvent, getScheduleSummaryForDate } from './services/googleCalendar.js';
 import {
   upsertContact,
@@ -64,6 +65,7 @@ let ioRef = null;
 let connectionStatus = 'initializing'; // initializing | qr | authenticated | loading | ready | connected | disconnected | auth_failure | logging_out | needs_qr
 let lastQr = null;
 let switchingAccount = false;
+let wasLinked = false;
 let loadingPercent = 0;
 let loadingMessage = '';
 let startupWatchdog = null;
@@ -203,6 +205,13 @@ function emitStatus(status, extra = {}) {
   } else if (status !== 'loading' && status !== 'authenticated') {
     loadingPercent = 0;
     loadingMessage = '';
+  }
+
+  // Only a link that was working and now needs the owner is worth a buzz.
+  if (status === 'ready') wasLinked = true;
+  if (wasLinked && !switchingAccount && ['qr', 'needs_qr', 'auth_failure'].includes(status)) {
+    wasLinked = false;
+    notify('whatsapp').catch(() => {});
   }
 
   const payload = getConnectionDetails();
@@ -811,6 +820,7 @@ async function alertOwnerIfUrgent({ chatId, contactName, contactNumber, incoming
   if (!shouldAlertOwner(chatId)) return;
 
   logger.warn({ chatId }, 'Urgent message detected — alerting the owner');
+  notify('urgent', contactName || `+${contactNumber}`).catch(() => {});
   ioRef?.emit('emergency:alert', { chatId, contactName, message: incomingBody });
   try {
     const who = contactName || `+${contactNumber}`;
@@ -977,6 +987,7 @@ async function replyToContact({
         return;
       }
       saveDraft({ contactId: chatId, contactName, incoming: incomingBody, reply });
+      notify('draft', contactName || '').catch(() => {});
       recordSkip('drafted');
       ioRef?.emit('drafts:updated');
     } catch (err) {

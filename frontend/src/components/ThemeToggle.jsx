@@ -1,5 +1,6 @@
 import { LuSun, LuMoon } from 'react-icons/lu';
 import { useState } from 'react';
+import { tr } from '../lib/i18n.js';
 
 // The initial class is set by the inline script in index.html, so the page never
 // flashes the wrong theme; this button only flips and remembers it.
@@ -18,7 +19,7 @@ export default function ThemeToggle({ className = '' }) {
     setDark(next);
   };
 
-  const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  const label = dark ? tr('Switch to light mode') : tr('Switch to dark mode');
 
   return (
     <button

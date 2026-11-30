@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import { getDisplayName } from '../lib/formatContact.js';
+import { tr, dateLocale } from '../lib/i18n.js';
 
 const RANGES = [7, 30, 90];
-const dayLabel = (key) => new Date(`${key}T12:00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' });
-const hourLabel = (hour) => `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
+const dayLabel = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short' });
+const hourLabel = (hour) => `${hour % 12 || 12} ${hour < 12 ? tr('AM') : tr('PM')}`;
 const money = (n) => `$${n.toFixed(n < 0.1 ? 4 : 2)}`;
 
 function Stat({ label, value }) {
@@ -29,12 +30,12 @@ function BarChart({ title, rows, format = String }) {
       <figcaption className="flex items-start justify-between gap-3">
         <span className="text-sm font-bold text-ink">{title}</span>
         <button type="button" onClick={() => setAsTable(!asTable)} className="text-xs font-semibold text-muted hover:text-ink">
-          {asTable ? 'Show chart' : 'Show table'}
+          {asTable ? tr('Show chart') : tr('Show table')}
         </button>
       </figcaption>
 
       {max === 0 ? (
-        <p className="mt-6 text-center text-sm text-muted">Nothing in this period yet.</p>
+        <p className="mt-6 text-center text-sm text-muted">{tr('Nothing in this period yet.')}</p>
       ) : asTable ? (
         <div className="mt-3 max-h-48 overflow-y-auto">
           <table className="w-full text-left text-sm">
@@ -97,8 +98,8 @@ export default function Insights() {
       .catch(() => setFailed(true));
   }, [days]);
 
-  if (failed) return <p className="text-sm text-muted">Could not load insights.</p>;
-  if (!data) return <p className="animate-pulse text-sm text-muted">Loading…</p>;
+  if (failed) return <p className="text-sm text-muted">{tr('Could not load insights.')}</p>;
+  if (!data) return <p className="animate-pulse text-sm text-muted">{tr('Loading…')}</p>;
 
   const topMax = data.topContacts[0]?.count || 1;
 
@@ -115,30 +116,30 @@ export default function Insights() {
               days === n ? 'border-accent bg-accent/10 text-accent-strong' : 'border-line text-muted hover:text-ink'
             }`}
           >
-            {n} days
+            {n}{' '}{tr('days')}
           </button>
         ))}
-        <span className="text-xs text-muted">Times are in {data.timezone}.</span>
+        <span className="text-xs text-muted">{tr('Times are in {timezone}.', { timezone: data.timezone })}</span>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Messages received" value={data.totals.received} />
-        <Stat label="Replies sent" value={data.totals.replied} />
-        <Stat label="People who wrote" value={data.totals.people} />
-        <Stat label="AI cost" value={money(data.totals.cost)} />
+        <Stat label={tr('Messages received')} value={data.totals.received} />
+        <Stat label={tr('Replies sent')} value={data.totals.replied} />
+        <Stat label={tr('People who wrote')} value={data.totals.people} />
+        <Stat label={tr('AI cost')} value={money(data.totals.cost)} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <BarChart title="Messages received per day" rows={data.perDay.map((d) => ({ label: dayLabel(d.day), value: d.received }))} />
-        <BarChart title="Replies sent per day" rows={data.perDay.map((d) => ({ label: dayLabel(d.day), value: d.replied }))} />
-        <BarChart title="When people write (hour of day)" rows={data.perHour.map((h) => ({ label: hourLabel(h.hour), value: h.count }))} />
-        <BarChart title="AI cost per day" format={money} rows={data.perDay.map((d) => ({ label: dayLabel(d.day), value: d.cost }))} />
+        <BarChart title={tr('Messages received per day')} rows={data.perDay.map((d) => ({ label: dayLabel(d.day), value: d.received }))} />
+        <BarChart title={tr('Replies sent per day')} rows={data.perDay.map((d) => ({ label: dayLabel(d.day), value: d.replied }))} />
+        <BarChart title={tr('When people write (hour of day)')} rows={data.perHour.map((h) => ({ label: hourLabel(h.hour), value: h.count }))} />
+        <BarChart title={tr('AI cost per day')} format={money} rows={data.perDay.map((d) => ({ label: dayLabel(d.day), value: d.cost }))} />
       </div>
 
       <div className="card p-4 sm:p-5">
-        <h3 className="text-sm font-bold text-ink">Who writes the most</h3>
+        <h3 className="text-sm font-bold text-ink">{tr('Who writes the most')}</h3>
         {data.topContacts.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">Nothing in this period yet.</p>
+          <p className="mt-3 text-sm text-muted">{tr('Nothing in this period yet.')}</p>
         ) : (
           <ul className="mt-3 space-y-2">
             {data.topContacts.map((c) => (

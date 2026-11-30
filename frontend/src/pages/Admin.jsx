@@ -2,6 +2,7 @@ import { LuCheck, LuTriangleAlert, LuRefreshCw, LuPlus, LuMinus, LuShield, LuUse
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../lib/api.js';
 import { useAccount, formatUsd, isSuperAdmin } from '../lib/account.js';
+import { tr } from '../lib/i18n.js';
 
 const FIELD =
   'w-full rounded-xl border border-line bg-soft px-3 py-2 text-sm text-ink outline-none ring-accent/50 focus:ring-2';
@@ -22,11 +23,11 @@ function Badge({ text, cls }) {
 }
 
 function botLabel(user) {
-  if (user.disabled) return { text: 'Disabled', cls: 'bg-red-500/15 text-red-700 dark:text-red-300' };
-  if (user.bot?.error) return { text: 'Not started', cls: 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-300' };
-  if (user.bot?.ready) return { text: 'Bot running', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' };
-  if (user.bot?.running) return { text: 'Bot starting', cls: 'bg-accent/15 text-accent-strong' };
-  return { text: 'Bot stopped', cls: 'bg-line text-muted' };
+  if (user.disabled) return { text: tr('Disabled'), cls: 'bg-red-500/15 text-red-700 dark:text-red-300' };
+  if (user.bot?.error) return { text: tr('Not started'), cls: 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-300' };
+  if (user.bot?.ready) return { text: tr('Bot running'), cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' };
+  if (user.bot?.running) return { text: tr('Bot starting'), cls: 'bg-accent/15 text-accent-strong' };
+  return { text: tr('Bot stopped'), cls: 'bg-line text-muted' };
 }
 
 // Changing a role takes a second click, because it stops or grants real access.
@@ -38,7 +39,7 @@ function RoleButton({ user, onConfirm }) {
   if (!asking) {
     return (
       <button type="button" onClick={() => setAsking(true)} className={BUTTON}>
-        <Icon className="h-3.5 w-3.5" /> {toAdmin ? 'Make super admin' : 'Make user'}
+        <Icon className="h-3.5 w-3.5" /> {toAdmin ? tr('Make super admin') : tr('Make user')}
       </button>
     );
   }
@@ -47,8 +48,8 @@ function RoleButton({ user, onConfirm }) {
     <div className="flex w-full flex-col gap-2 rounded-xl border border-accent/40 bg-accent/10 p-3 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-xs text-ink">
         {toAdmin
-          ? `${user.email} will manage all accounts. Their WhatsApp assistant stops.`
-          : `${user.email} will lose admin access and get a normal user dashboard.`}
+          ? tr('{email} will manage all accounts. Their WhatsApp assistant stops.', { email: user.email })
+          : tr('{email} will lose admin access and get a normal user dashboard.', { email: user.email })}
       </p>
       <div className="flex shrink-0 gap-2">
         <button
@@ -59,10 +60,10 @@ function RoleButton({ user, onConfirm }) {
           }}
           className="rounded-full bg-accent px-3 py-2 text-xs font-bold text-white hover:bg-accent-hover"
         >
-          Confirm
+          {tr('Confirm')}
         </button>
         <button type="button" onClick={() => setAsking(false)} className={BUTTON}>
-          Cancel
+          {tr('Cancel')}
         </button>
       </div>
     </div>
@@ -76,16 +77,16 @@ function CreditForm({ user, onDone, flash }) {
 
   const submit = async (sign) => {
     const value = Number(amount) * sign;
-    if (!Number.isFinite(value) || value === 0) return flash('Enter an amount first', true);
+    if (!Number.isFinite(value) || value === 0) return flash(tr('Enter an amount first'), true);
     setBusy(true);
     try {
       await api.post(`/admin/users/${user.id}/credit`, { amount: value, note });
-      flash(`${sign > 0 ? 'Added' : 'Removed'} ${formatUsd(Math.abs(value))} ${sign > 0 ? 'to' : 'from'} ${user.email}`);
+      flash(`${sign > 0 ? tr('Added') : tr('Removed')} ${formatUsd(Math.abs(value))} ${sign > 0 ? 'to' : 'from'} ${user.email}`);
       setAmount('');
       setNote('');
       onDone();
     } catch (err) {
-      flash(err.response?.data?.error || 'Could not change credit', true);
+      flash(tr(err.response?.data?.error || 'Could not change credit'), true);
     } finally {
       setBusy(false);
     }
@@ -98,11 +99,11 @@ function CreditForm({ user, onDone, flash }) {
         min="0"
         step="0.5"
         value={amount}
-        placeholder="Amount $"
+        placeholder={tr('Amount $')}
         onChange={(e) => setAmount(e.target.value)}
         className={`${FIELD} sm:w-28`}
       />
-      <input value={note} maxLength={200} placeholder="Note (e.g. paid bKash)" onChange={(e) => setNote(e.target.value)} className={`${FIELD} sm:w-48`} />
+      <input value={note} maxLength={200} placeholder={tr('Note (e.g. paid bKash)')} onChange={(e) => setNote(e.target.value)} className={`${FIELD} sm:w-48`} />
       <div className="flex gap-2">
         <button
           type="button"
@@ -110,7 +111,7 @@ function CreditForm({ user, onDone, flash }) {
           onClick={() => submit(1)}
           className="flex items-center gap-1 rounded-full bg-accent px-3 py-2 text-xs font-bold text-white hover:bg-accent-hover disabled:opacity-50"
         >
-          <LuPlus className="h-3.5 w-3.5" /> Add
+          <LuPlus className="h-3.5 w-3.5" />{' '}{tr('Add')}
         </button>
         <button
           type="button"
@@ -118,7 +119,7 @@ function CreditForm({ user, onDone, flash }) {
           onClick={() => submit(-1)}
           className="flex items-center gap-1 rounded-full border border-line px-3 py-2 text-xs font-bold text-ink hover:border-red-500/50 disabled:opacity-50"
         >
-          <LuMinus className="h-3.5 w-3.5" /> Remove
+          <LuMinus className="h-3.5 w-3.5" />{' '}{tr('Remove')}
         </button>
       </div>
     </div>
@@ -129,7 +130,7 @@ function AccountRow({ account, isMe, actions, flash, reload }) {
   const admin = isSuperAdmin(account);
   const status = admin
     ? account.disabled
-      ? { text: 'Disabled', cls: 'bg-red-500/15 text-red-700 dark:text-red-300' }
+      ? { text: tr('Disabled'), cls: 'bg-red-500/15 text-red-700 dark:text-red-300' }
       : null
     : botLabel(account);
   // Your own account and the .env super admin cannot be changed from here.
@@ -140,14 +141,14 @@ function AccountRow({ account, isMe, actions, flash, reload }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
-            {account.name || 'No name'}
-            {isMe && <Badge text="You" cls="bg-accent/15 text-accent-strong" />}
-            {account.protected && <Badge text="Set in .env" cls="bg-line text-muted" />}
+            {account.name || tr('No name')}
+            {isMe && <Badge text={tr('You')} cls="bg-accent/15 text-accent-strong" />}
+            {account.protected && <Badge text={tr('Set in .env')} cls="bg-line text-muted" />}
             {status && <Badge text={status.text} cls={status.cls} />}
           </p>
           <p className="break-all text-sm text-muted">{account.email}</p>
           <p className="mt-1 text-xs text-muted">
-            Joined {account.createdAt?.slice(0, 10)} · Last login {account.lastLoginAt ? account.lastLoginAt.slice(0, 16) : 'never'}
+            {tr('Joined')}{' '}{account.createdAt?.slice(0, 10)}{' '}{tr('· Last login')}{' '}{account.lastLoginAt ? account.lastLoginAt.slice(0, 16) : 'never'}
           </p>
         </div>
         {!admin && (
@@ -156,7 +157,7 @@ function AccountRow({ account, isMe, actions, flash, reload }) {
               {formatUsd(account.balance)}
             </p>
             <p className="text-xs text-muted">
-              used {formatUsd(account.used)} of {formatUsd(account.credit)}
+              {tr('used')}{' '}{formatUsd(account.used)}{' '}{tr('of')}{' '}{formatUsd(account.credit)}
             </p>
           </div>
         )}
@@ -167,7 +168,7 @@ function AccountRow({ account, isMe, actions, flash, reload }) {
       <div className="flex flex-wrap gap-2">
         {!admin && (
           <button type="button" onClick={() => actions.restartBot(account)} disabled={account.disabled} className={BUTTON}>
-            <LuRefreshCw className="h-3.5 w-3.5" /> Restart bot
+            <LuRefreshCw className="h-3.5 w-3.5" />{' '}{tr('Restart bot')}
           </button>
         )}
         {!locked && (
@@ -178,7 +179,7 @@ function AccountRow({ account, isMe, actions, flash, reload }) {
               account.disabled ? 'bg-emerald-600 text-white' : 'border border-red-500/40 text-red-600 dark:text-red-300'
             }`}
           >
-            {account.disabled ? 'Enable' : 'Disable'}
+            {account.disabled ? tr('Enable') : tr('Disable')}
           </button>
         )}
         {!locked && <RoleButton user={account} onConfirm={actions.changeRole} />}
@@ -197,22 +198,22 @@ function PasswordCard({ flash }) {
       await api.post('/account/password', { current, next });
       setCurrent('');
       setNext('');
-      flash('Password changed');
+      flash(tr('Password changed'));
     } catch (err) {
-      flash(err.response?.data?.error || 'Could not change password', true);
+      flash(tr(err.response?.data?.error || 'Could not change password'), true);
     }
   };
 
   return (
     <section className="card p-4 sm:p-6">
-      <h2 className="section-title">My password</h2>
+      <h2 className="section-title">{tr('My password')}</h2>
       <form onSubmit={submit} className="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-muted">Current password</span>
+          <span className="mb-1 block text-xs font-semibold text-muted">{tr('Current password')}</span>
           <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={FIELD} />
         </label>
         <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-muted">New password</span>
+          <span className="mb-1 block text-xs font-semibold text-muted">{tr('New password')}</span>
           <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={FIELD} />
         </label>
         <button
@@ -220,7 +221,7 @@ function PasswordCard({ flash }) {
           disabled={!current || next.length < 6}
           className="rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white hover:bg-accent-hover disabled:opacity-50"
         >
-          Change password
+          {tr('Change password')}
         </button>
       </form>
     </section>
@@ -244,7 +245,7 @@ export default function Admin() {
     api
       .get('/admin/users')
       .then(({ data: d }) => setData(d))
-      .catch((err) => flash(err.response?.data?.error || 'Could not load users', true));
+      .catch((err) => flash(tr(err.response?.data?.error || 'Could not load users'), true));
   }, []);
 
   useEffect(() => {
@@ -262,7 +263,7 @@ export default function Admin() {
       flash(success);
       load();
     } catch (err) {
-      flash(err.response?.data?.error || failure, true);
+      flash(tr(err.response?.data?.error || failure), true);
     }
   };
 
@@ -270,15 +271,15 @@ export default function Admin() {
     toggleDisabled: (user) =>
       run(
         () => api.post(`/admin/users/${user.id}/disable`, { disabled: !user.disabled }),
-        user.disabled ? 'Account enabled' : 'Account disabled',
-        'Could not update account'
+        user.disabled ? tr('Account enabled') : tr('Account disabled'),
+        tr('Could not update account')
       ),
-    restartBot: (user) => run(() => api.post(`/admin/users/${user.id}/restart-bot`), 'Bot restarting', 'Could not restart'),
+    restartBot: (user) => run(() => api.post(`/admin/users/${user.id}/restart-bot`), tr('Bot restarting'), tr('Could not restart')),
     changeRole: (user, role) =>
       run(
         () => api.post(`/admin/users/${user.id}/role`, { role }),
-        role === 'superadmin' ? `${user.email} is now a super admin` : `${user.email} is now a user`,
-        'Could not change role'
+        role === 'superadmin' ? tr('{email} is now a super admin', { email: user.email }) : tr('{email} is now a user', { email: user.email }),
+        tr('Could not change role')
       )
   };
 
@@ -287,16 +288,16 @@ export default function Admin() {
     (u) => !q || u.email.toLowerCase().includes(q) || (u.name || '').toLowerCase().includes(q)
   );
   const sections = [
-    { title: 'Users', empty: 'No users found.', list: matches.filter((u) => !isSuperAdmin(u)) },
-    { title: 'Super admins', empty: 'No super admins found.', list: matches.filter(isSuperAdmin) }
+    { title: tr('Users'), empty: tr('No users found.'), list: matches.filter((u) => !isSuperAdmin(u)) },
+    { title: tr('Super admins'), empty: tr('No super admins found.'), list: matches.filter(isSuperAdmin) }
   ];
 
   return (
     <div className="space-y-5">
       <div className="hero p-5 sm:p-7">
-        <h1 className="page-title">Super admin</h1>
+        <h1 className="page-title">{tr('Super admin')}</h1>
         <p className="mt-2 text-sm text-muted">
-          Manage accounts, credit and roles. Super admins have no WhatsApp assistant of their own.
+          {tr('Manage accounts, credit and roles. Super admins have no WhatsApp assistant of their own.')}
         </p>
       </div>
 
@@ -314,16 +315,16 @@ export default function Admin() {
 
       {data && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Users" value={data.totals.users} />
-          <Stat label="Bots running" value={`${data.totals.bots} / ${data.totals.maxBots}`} />
-          <Stat label="Credit given" value={formatUsd(data.totals.credit)} />
-          <Stat label="Credit used" value={formatUsd(data.totals.used)} />
+          <Stat label={tr('Users')} value={data.totals.users} />
+          <Stat label={tr('Bots running')} value={`${data.totals.bots} / ${data.totals.maxBots}`} />
+          <Stat label={tr('Credit given')} value={formatUsd(data.totals.credit)} />
+          <Stat label={tr('Credit used')} value={formatUsd(data.totals.used)} />
         </div>
       )}
 
-      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search email or name" className={`${FIELD} sm:w-72`} />
+      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr('Search email or name')} className={`${FIELD} sm:w-72`} />
 
-      {!data && <p className="animate-pulse text-sm text-muted">Loading…</p>}
+      {!data && <p className="animate-pulse text-sm text-muted">{tr('Loading…')}</p>}
 
       {data &&
         sections.map((section) => (

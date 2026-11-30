@@ -4,18 +4,19 @@ import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import getSocket from '../lib/socket.js';
 import Reminders from '../components/Reminders.jsx';
+import { tr, language } from '../lib/i18n.js';
 
 const STATUS_LABEL = {
-  initializing: { text: 'Starting up…', color: 'bg-yellow-400' },
-  qr: { text: 'Waiting for QR scan', color: 'bg-yellow-400' },
-  authenticated: { text: 'Authenticated — starting up…', color: 'bg-blue-400' },
-  loading: { text: 'Authenticated — loading chats…', color: 'bg-blue-400' },
-  ready: { text: 'Connected', color: 'bg-emerald-400' },
-  connected: { text: 'Connected', color: 'bg-emerald-400' },
-  disconnected: { text: 'Disconnected — reconnecting', color: 'bg-red-400' },
-  auth_failure: { text: 'Authentication failed', color: 'bg-red-400' },
-  logging_out: { text: 'Logging out…', color: 'bg-yellow-400' },
-  needs_qr: { text: 'Preparing a fresh QR to reconnect…', color: 'bg-yellow-400' }
+  initializing: { text: tr('Starting up…'), color: 'bg-yellow-400' },
+  qr: { text: tr('Waiting for QR scan'), color: 'bg-yellow-400' },
+  authenticated: { text: tr('Authenticated — starting up…'), color: 'bg-blue-400' },
+  loading: { text: tr('Authenticated — loading chats…'), color: 'bg-blue-400' },
+  ready: { text: tr('Connected'), color: 'bg-emerald-400' },
+  connected: { text: tr('Connected'), color: 'bg-emerald-400' },
+  disconnected: { text: tr('Disconnected — reconnecting'), color: 'bg-red-400' },
+  auth_failure: { text: tr('Authentication failed'), color: 'bg-red-400' },
+  logging_out: { text: tr('Logging out…'), color: 'bg-yellow-400' },
+  needs_qr: { text: tr('Preparing a fresh QR to reconnect…'), color: 'bg-yellow-400' }
 };
 
 // FIX 4: distinct copy for the account-switch window (before the fresh QR is
@@ -23,14 +24,14 @@ const STATUS_LABEL = {
 // failed auto-recovery to get there).
 function getStatusDisplay(status, percent, switchingAccount, sessionRecoveryFailed) {
   if (switchingAccount && status !== 'qr') {
-    return { text: 'Switching account — preparing a fresh QR…', color: 'bg-yellow-400' };
+    return { text: tr('Switching account — preparing a fresh QR…'), color: 'bg-yellow-400' };
   }
   if (status === 'qr' && sessionRecoveryFailed) {
-    return { text: "Session couldn't be restored — scan the QR below to reconnect.", color: 'bg-red-400' };
+    return { text: tr('Session couldn\'t be restored — scan the QR below to reconnect.'), color: 'bg-red-400' };
   }
   if (status === 'loading') {
     return {
-      text: `Authenticated — loading chats… ${percent || 0}%`,
+      text: tr('Authenticated — loading chats… {percent}%', { percent: percent || 0 }),
       color: 'bg-blue-400'
     };
   }
@@ -51,55 +52,55 @@ function StatCard({ icon: Icon, label, value, hint }) {
 }
 
 const MODE_OPTIONS = [
-  { id: 'normal', label: 'Normal', icon: LuFlower2 },
-  { id: 'sleep', label: 'Sleep', icon: LuMoon },
-  { id: 'home', label: 'At Home', icon: LuHouse },
-  { id: 'commute', label: 'Commute', icon: LuBus },
-  { id: 'shopping', label: 'Market', icon: LuShoppingCart },
-  { id: 'adda', label: 'Adda', icon: LuCoffee },
-  { id: 'movie', label: 'Movie', icon: LuClapperboard },
-  { id: 'barber', label: 'Salon', icon: LuScissors },
-  { id: 'errands', label: 'Errands', icon: LuFootprints },
-  { id: 'lowbat', label: 'Low Bat', icon: LuBatteryLow },
-  { id: 'medical', label: 'Medical', icon: LuHospital },
-  { id: 'rainy', label: 'Rainy/Jam', icon: LuCloudRain },
-  { id: 'party', label: 'Party', icon: LuPartyPopper },
-  { id: 'teabreak', label: 'Tea Break', icon: LuCupSoda },
-  { id: 'chores', label: 'Chores', icon: LuBrush },
-  { id: 'oncall', label: 'On Call', icon: LuPhone },
-  { id: 'charging', label: 'Charging', icon: LuPlugZap },
-  { id: 'reading', label: 'Reading', icon: LuBookOpen },
-  { id: 'outdoors', label: 'Outdoors', icon: LuTent },
-  { id: 'thinking', label: 'Thinking', icon: LuBrain },
-  { id: 'class', label: 'Class', icon: LuSchool },
-  { id: 'study', label: 'Study', icon: LuBookMarked },
-  { id: 'exam', label: 'Exam', icon: LuNotebookPen },
-  { id: 'lab', label: 'Lab', icon: LuFlaskConical },
-  { id: 'meeting', label: 'Meeting', icon: LuBriefcase },
-  { id: 'coding', label: 'Coding', icon: LuCode },
-  { id: 'prayer', label: 'Prayer', icon: LuMoonStar },
-  { id: 'dining', label: 'Dining', icon: LuUtensils },
-  { id: 'resting', label: 'Resting', icon: LuBed },
-  { id: 'driving', label: 'Driving', icon: LuCar },
-  { id: 'workout', label: 'Gym', icon: LuDumbbell },
-  { id: 'gaming', label: 'Gaming', icon: LuGamepad2 },
-  { id: 'travel', label: 'Travel', icon: LuPlane },
-  { id: 'dnd', label: 'DND', icon: LuBan },
-  { id: 'office', label: 'At Office', icon: LuBuilding2 },
-  { id: 'focus', label: 'Focus Work', icon: LuTarget },
-  { id: 'presentation', label: 'Presentation', icon: LuPresentation },
-  { id: 'onlinemeeting', label: 'Online Meet', icon: LuMonitor },
-  { id: 'lunch', label: 'Lunch Break', icon: LuSandwich },
-  { id: 'deadline', label: 'Deadline', icon: LuAlarmClock },
-  { id: 'wfh', label: 'Work From Home', icon: LuLaptop },
-  { id: 'leave', label: 'On Leave', icon: LuTreePalm }
+  { id: 'normal', label: tr('Normal'), icon: LuFlower2 },
+  { id: 'sleep', label: tr('Sleep'), icon: LuMoon },
+  { id: 'home', label: tr('At Home'), icon: LuHouse },
+  { id: 'commute', label: tr('Commute'), icon: LuBus },
+  { id: 'shopping', label: tr('Market'), icon: LuShoppingCart },
+  { id: 'adda', label: tr('Adda'), icon: LuCoffee },
+  { id: 'movie', label: tr('Movie'), icon: LuClapperboard },
+  { id: 'barber', label: tr('Salon'), icon: LuScissors },
+  { id: 'errands', label: tr('Errands'), icon: LuFootprints },
+  { id: 'lowbat', label: tr('Low Bat'), icon: LuBatteryLow },
+  { id: 'medical', label: tr('Medical'), icon: LuHospital },
+  { id: 'rainy', label: tr('Rainy/Jam'), icon: LuCloudRain },
+  { id: 'party', label: tr('Party'), icon: LuPartyPopper },
+  { id: 'teabreak', label: tr('Tea Break'), icon: LuCupSoda },
+  { id: 'chores', label: tr('Chores'), icon: LuBrush },
+  { id: 'oncall', label: tr('On Call'), icon: LuPhone },
+  { id: 'charging', label: tr('Charging'), icon: LuPlugZap },
+  { id: 'reading', label: tr('Reading'), icon: LuBookOpen },
+  { id: 'outdoors', label: tr('Outdoors'), icon: LuTent },
+  { id: 'thinking', label: tr('Thinking'), icon: LuBrain },
+  { id: 'class', label: tr('Class'), icon: LuSchool },
+  { id: 'study', label: tr('Study'), icon: LuBookMarked },
+  { id: 'exam', label: tr('Exam'), icon: LuNotebookPen },
+  { id: 'lab', label: tr('Lab'), icon: LuFlaskConical },
+  { id: 'meeting', label: tr('Meeting'), icon: LuBriefcase },
+  { id: 'coding', label: tr('Coding'), icon: LuCode },
+  { id: 'prayer', label: tr('Prayer'), icon: LuMoonStar },
+  { id: 'dining', label: tr('Dining'), icon: LuUtensils },
+  { id: 'resting', label: tr('Resting'), icon: LuBed },
+  { id: 'driving', label: tr('Driving'), icon: LuCar },
+  { id: 'workout', label: tr('Gym'), icon: LuDumbbell },
+  { id: 'gaming', label: tr('Gaming'), icon: LuGamepad2 },
+  { id: 'travel', label: tr('Travel'), icon: LuPlane },
+  { id: 'dnd', label: tr('DND'), icon: LuBan },
+  { id: 'office', label: tr('At Office'), icon: LuBuilding2 },
+  { id: 'focus', label: tr('Focus Work'), icon: LuTarget },
+  { id: 'presentation', label: tr('Presentation'), icon: LuPresentation },
+  { id: 'onlinemeeting', label: tr('Online Meet'), icon: LuMonitor },
+  { id: 'lunch', label: tr('Lunch Break'), icon: LuSandwich },
+  { id: 'deadline', label: tr('Deadline'), icon: LuAlarmClock },
+  { id: 'wfh', label: tr('Work From Home'), icon: LuLaptop },
+  { id: 'leave', label: tr('On Leave'), icon: LuTreePalm }
 ];
 
 const CATEGORIES = [
-  { id: 'office', label: 'Office', modes: 'office focus presentation onlinemeeting meeting coding lunch deadline wfh leave oncall' },
-  { id: 'personal', label: 'Personal' },
-  { id: 'student', label: 'Student', modes: 'class study exam lab reading' },
-  { id: 'travel', label: 'Travel', modes: 'commute driving travel outdoors rainy' }
+  { id: 'office', label: tr('Office'), modes: 'office focus presentation onlinemeeting meeting coding lunch deadline wfh leave oncall' },
+  { id: 'personal', label: tr('Personal') },
+  { id: 'student', label: tr('Student'), modes: 'class study exam lab reading' },
+  { id: 'travel', label: tr('Travel'), modes: 'commute driving travel outdoors rainy' }
 ];
 
 // Anything not listed under another category is "Personal". Office keeps the order above.
@@ -118,17 +119,17 @@ function categoryOf(modeId) {
 }
 
 const DURATIONS = [
-  { minutes: 0, label: 'Until I change it' },
-  { minutes: 30, label: '30 min' },
-  { minutes: 60, label: '1 hour' },
-  { minutes: 120, label: '2 hours' },
-  { minutes: 240, label: '4 hours' }
+  { minutes: 0, label: tr('Until I change it') },
+  { minutes: 30, label: tr('30 min') },
+  { minutes: 60, label: tr('1 hour') },
+  { minutes: 120, label: tr('2 hours') },
+  { minutes: 240, label: tr('4 hours') }
 ];
 
 function formatInZone(iso, timezone) {
   if (!iso) return null;
   try {
-    return new Date(iso).toLocaleTimeString('en-US', {
+    return new Date(iso).toLocaleTimeString(language === 'bn' ? 'bn-BD' : 'en-US', {
       timeZone: timezone,
       hour: 'numeric',
       minute: '2-digit'
@@ -301,15 +302,15 @@ export default function Overview() {
   if (isScheduleMode) {
     subtitle = active
       ? nextChangeLabel
-        ? `Scheduled until ${nextChangeLabel}`
-        : 'Active on schedule'
+        ? tr('Scheduled until {time}', { time: nextChangeLabel })
+        : tr('Active on schedule')
       : nextChangeLabel
-        ? `Will wake at ${nextChangeLabel}`
-        : 'Resting on schedule';
+        ? tr('Will wake at {time}', { time: nextChangeLabel })
+        : tr('Resting on schedule');
   } else {
     subtitle = active
-      ? 'Auto-replies are active for incoming chats.'
-      : `Turn this on so ${assistant} can reply while you’re away.`;
+      ? tr('Auto-replies are active for incoming chats.')
+      : tr('Turn this on so {assistant} can reply while you’re away.', { assistant });
   }
 
   return (
@@ -317,8 +318,7 @@ export default function Overview() {
       {stats.costLimitReached && (
         <div className="rounded-2xl border border-yellow-500/40 bg-yellow-400/10 px-4 py-3 text-sm text-yellow-800 dark:text-yellow-200">
           <LuTriangleAlert className="mr-1 inline" aria-hidden="true" />
-          Today's API cost limit (${stats.costLimitDaily.toFixed(2)}) has been reached — auto-replies are paused until
-          local midnight. Raise the limit in Settings if you need {assistant} back sooner.
+          {tr('Today’s API cost limit ({amount}) has been reached — auto-replies are paused until local midnight. Raise the limit in Settings if you need {assistant} back sooner.', { amount: `$${stats.costLimitDaily.toFixed(2)}`, assistant })}
         </div>
       )}
 
@@ -328,34 +328,34 @@ export default function Overview() {
       <section className="hero grid gap-6 p-5 sm:p-8 lg:grid-cols-[1.4fr_1fr] lg:items-center">
         <div>
           <span className="inline-block rounded-full border border-line bg-card px-3 py-1 text-xs font-semibold text-muted">
-            Personal WhatsApp assistant
+            {tr('Personal WhatsApp assistant')}
           </span>
           <h1 className="mt-4 text-3xl font-extrabold leading-tight tracking-tight text-brand sm:text-4xl lg:text-5xl">
-            Replies for you, <span className="text-accent">while you rest</span>
+            {tr('Replies for you,')}{' '}<span className="text-accent">{tr('while you rest')}</span>
           </h1>
           <p className="mt-3 max-w-xl text-sm text-muted sm:text-base">
-            {assistant} watches your personal chats and answers politely, based on what you are doing right now.
+            {tr('{assistant} watches your personal chats and answers politely, based on what you are doing right now.', { assistant })}
           </p>
         </div>
 
         <div className="card p-5">
           <p className="text-xs font-bold uppercase tracking-wide text-muted">
-            {isScheduleMode ? 'Schedule' : 'Master switch'}
+            {isScheduleMode ? tr('Schedule') : tr('Master switch')}
           </p>
           <div className="mt-3 flex items-center justify-between gap-4">
             <div className="min-w-0">
               <p className={`text-xl font-extrabold ${active ? 'text-accent-strong' : 'text-brand'}`}>
-                {active ? `${assistant} is awake` : `${assistant} is resting`}
+                {active ? tr('{assistant} is awake', { assistant }) : tr('{assistant} is resting', { assistant })}
               </p>
               <p className="mt-1 text-xs text-muted">{subtitle}</p>
-              {isScheduleMode && <p className="mt-1 text-xs text-muted">Schedule mode is in control right now.</p>}
+              {isScheduleMode && <p className="mt-1 text-xs text-muted">{tr('Schedule mode is in control right now.')}</p>}
             </div>
             <button
               onClick={toggleAutoReply}
               disabled={toggling || isScheduleMode}
               aria-pressed={active}
-              aria-label="Auto-reply"
-              title={isScheduleMode ? 'Switch to manual mode in Settings to control this toggle' : undefined}
+              aria-label={tr('Auto-reply')}
+              title={isScheduleMode ? tr('Switch to manual mode in Settings to control this toggle') : undefined}
               className={`relative h-8 w-16 shrink-0 rounded-full transition-colors duration-300 disabled:cursor-not-allowed disabled:opacity-50 ${
                 active ? 'bg-accent shadow-glow' : 'bg-line'
               }`}
@@ -375,7 +375,7 @@ export default function Overview() {
             </div>
             {(connection === 'connected' || connection === 'ready') && (
               <p className="mt-1 text-xs text-muted">
-                WhatsApp is linked{info?.number ? ` (+${info.number})` : ''}
+                {tr('WhatsApp is linked')}{info?.number ? ` (+${info.number})` : ''}
                 {info?.name ? ` as ${info.name}` : ''}.
               </p>
             )}
@@ -385,39 +385,38 @@ export default function Overview() {
 
       {connection === 'qr' && qr && (
         <section className="card flex flex-col items-center gap-3 p-5 text-center">
-          <h2 className="section-title">Link your WhatsApp</h2>
+          <h2 className="section-title">{tr('Link your WhatsApp')}</h2>
           {sessionRecoveryFailed && (
             <p className="text-sm font-medium text-red-700 dark:text-red-300">
-              Session couldn't be restored — scan the QR below to reconnect.
+              {tr('Session couldn\'t be restored — scan the QR below to reconnect.')}
             </p>
           )}
           {pairingRejectedHint && (
             <p className="max-w-xs text-xs font-medium text-yellow-700 dark:text-yellow-300">
               <LuTriangleAlert className="mr-1 inline" aria-hidden="true" />
-          Last pairing was accepted, then instantly rejected by WhatsApp — likely a web-version/library
-              incompatibility, not an account issue. Try updating whatsapp-web.js, or set WA_WEB_VERSION as a stopgap.
+          {tr('Last pairing was accepted, then instantly rejected by WhatsApp — likely a web-version/library incompatibility, not an account issue. Try updating whatsapp-web.js, or set WA_WEB_VERSION as a stopgap.')}
             </p>
           )}
           <div className="rounded-2xl border border-line bg-white p-3 shadow-card">
-            <img src={qr} alt="Scan this QR code with WhatsApp" className="h-52 w-52 max-w-full" />
+            <img src={qr} alt={tr('Scan this QR code with WhatsApp')} className="h-52 w-52 max-w-full" />
           </div>
-          <p className="text-xs text-muted">Open WhatsApp → Linked Devices → Link a Device, then scan this code.</p>
-          <p className="text-xs text-muted">QR refreshes automatically (~every 60s).</p>
+          <p className="text-xs text-muted">{tr('Open WhatsApp → Linked Devices → Link a Device, then scan this code.')}</p>
+          <p className="text-xs text-muted">{tr('QR refreshes automatically (~every 60s).')}</p>
         </section>
       )}
 
       {/* Today's numbers */}
       <section className="band p-5 sm:p-8">
-        <h2 className="text-xl font-extrabold">Today at a glance</h2>
+        <h2 className="text-xl font-extrabold">{tr('Today at a glance')}</h2>
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard icon={LuMessageCircle} label="Messages" value={stats.messagesReceived} />
-          <StatCard icon={LuReply} label="Replies sent" value={stats.repliesSent} />
-          <StatCard icon={LuUsers} label="Active chats" value={stats.activeConversations} />
+          <StatCard icon={LuMessageCircle} label={tr('Messages')} value={stats.messagesReceived} />
+          <StatCard icon={LuReply} label={tr('Replies sent')} value={stats.repliesSent} />
+          <StatCard icon={LuUsers} label={tr('Active chats')} value={stats.activeConversations} />
           <StatCard
             icon={LuDollarSign}
-            label="API cost"
+            label={tr('API cost')}
             value={`$${stats.estimatedCostToday.toFixed(4)}`}
-            hint={`of $${stats.costLimitDaily.toFixed(2)} daily limit`}
+            hint={tr('of {amount} daily limit', { amount: `$${stats.costLimitDaily.toFixed(2)}` })}
           />
         </div>
       </section>
@@ -425,7 +424,7 @@ export default function Overview() {
       {/* Mode selector */}
       <section>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="section-title">What are you doing?</h2>
+          <h2 className="section-title">{tr('What are you doing?')}</h2>
           <span className="rounded-full bg-accent/10 px-3 py-1 text-xs font-bold text-accent-strong">
             {MODE_OPTIONS.find((m) => m.id === activeMode)?.label || activeMode}
             {modeUntil && ` · until ${formatInZone(modeUntil, scheduleStatus.timezone)}`}
@@ -450,7 +449,7 @@ export default function Overview() {
             ))}
           </div>
           <label className="flex w-full items-center gap-2 text-sm font-semibold text-ink sm:w-auto">
-            For how long?
+            {tr('For how long?')}
             <select
               value={duration}
               onChange={(e) => changeDuration(Number(e.target.value))}
