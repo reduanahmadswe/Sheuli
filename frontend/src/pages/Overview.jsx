@@ -3,6 +3,7 @@ import { useAssistantName } from '../lib/identity.js';
 import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import getSocket from '../lib/socket.js';
+import Reminders from '../components/Reminders.jsx';
 
 const STATUS_LABEL = {
   initializing: { text: 'Starting up…', color: 'bg-yellow-400' },
@@ -320,6 +321,8 @@ export default function Overview() {
           local midnight. Raise the limit in Settings if you need {assistant} back sooner.
         </div>
       )}
+
+      <Reminders />
 
       {/* Hero with the master switch */}
       <section className="hero grid gap-6 p-5 sm:p-8 lg:grid-cols-[1.4fr_1fr] lg:items-center">

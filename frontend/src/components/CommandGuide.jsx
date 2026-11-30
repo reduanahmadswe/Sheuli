@@ -36,7 +36,8 @@ const COMMANDS = [
   { command: '/sleep  or  /13', text: 'Switch mode by name or number. It stays until you change it.' },
   { command: '/lunch 1h  or  /8 30m', text: 'Use a mode for a set time (up to 24 hours), then go back to Normal.' },
   { command: '/normal', text: 'Go back to the normal mode.' },
-  { command: '/summary', text: 'Get a summary of the messages since the last one.' }
+  { command: '/summary', text: 'Get a summary of the messages since the last one.' },
+  { command: '/remind kal 5 tay …', text: 'Set a reminder. It arrives in this chat at that time.' }
 ];
 
 const RULES = [

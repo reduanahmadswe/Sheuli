@@ -90,7 +90,10 @@ export const config = {
     emojiEnabled: true,
     styleSamples: [], // the owner's own messages, to copy their way of writing
     quietEndings: true, // react to "ok" / "thanks" / "bye" instead of replying
-    memoryEnabled: false // note things about contacts (a paid AI call)
+    memoryEnabled: false, // note things about contacts (a paid AI call)
+    draftMode: false, // write replies but send only after the owner approves
+    remindersEnabled: false, // make reminders from times mentioned in messages
+    knowledge: '' // facts the owner wants shared: prices, address, FAQ
   }
 };
 

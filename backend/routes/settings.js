@@ -29,9 +29,13 @@ const EDITABLE_KEYS = [
   'emojiEnabled',
   'styleSamples',
   'quietEndings',
-  'memoryEnabled'
+  'memoryEnabled',
+  'draftMode',
+  'remindersEnabled',
+  'knowledge'
 ];
-const BOOLEAN_KEYS = ['quietEndings', 'memoryEnabled'];
+const BOOLEAN_KEYS = ['quietEndings', 'memoryEnabled', 'draftMode', 'remindersEnabled'];
+const MAX_KNOWLEDGE = 3000;
 
 const RELIGIONS = new Set(['islam', 'hindu', 'christian', 'buddhist', 'other']);
 const MAX_RULES = 30;
@@ -104,6 +108,11 @@ router.put('/', (req, res) => {
   }
   const notBoolean = BOOLEAN_KEYS.find((key) => updates[key] !== undefined && typeof updates[key] !== 'boolean');
   if (notBoolean) return res.status(400).json({ error: `${notBoolean} must be true or false` });
+
+  if (updates.knowledge !== undefined) {
+    if (typeof updates.knowledge !== 'string') return res.status(400).json({ error: 'knowledge must be text' });
+    updates.knowledge = updates.knowledge.trim().slice(0, MAX_KNOWLEDGE);
+  }
 
   const minutes = Number(updates.modeMinutes ?? 0);
   if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {

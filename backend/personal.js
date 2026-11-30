@@ -31,6 +31,18 @@ export function styleContext(samples) {
   );
 }
 
+// What the owner has chosen to tell people. Unlike everything else about the
+// owner, these may be shared.
+export function knowledgeContext(knowledge, owner) {
+  const text = String(knowledge || '').trim();
+  if (!text) return null;
+  return (
+    `INFORMATION ${owner} HAS APPROVED FOR SHARING:\n${text}\n` +
+    'Answer questions about these things only from this information. If the answer is not here, do not guess prices, ' +
+    `times or details: say ${owner} will confirm.`
+  );
+}
+
 // `facts` and `note` belong to this one contact and are never shown to others.
 export function contactContext({ relationship = '', note = '', facts = [] } = {}) {
   const parts = [];

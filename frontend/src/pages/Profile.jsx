@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import api from '../lib/api.js';
 import { useAssistantName } from '../lib/identity.js';
 import { useAccount, formatUsd } from '../lib/account.js';
+import TestChat from '../components/TestChat.jsx';
 
 // Profile: who the owner is and how replies should sound. Everything here is
 // added to the AI's instructions for every reply.
@@ -42,8 +43,10 @@ const KIND_LABEL = {
   voice: 'Voice notes',
   tts: 'Voice replies',
   summary: 'Daily summary',
-  memory: 'Contact memory'
+  memory: 'Contact memory',
+  test: 'Test chat'
 };
+const MAX_KNOWLEDGE = 3000;
 const MAX_SAMPLES = 20;
 
 // Credit balance, recent usage and password change for the logged-in account.
@@ -136,6 +139,7 @@ export default function Profile() {
   const [rules, setRules] = useState([]);
   const [instructions, setInstructions] = useState('');
   const [samples, setSamples] = useState('');
+  const [knowledge, setKnowledge] = useState('');
   const [notice, setNotice] = useState(null);
   const noticeTimer = useRef(null);
 
@@ -144,6 +148,7 @@ export default function Profile() {
       setSettings(data);
       setRules(data.customRules || []);
       setSamples((data.styleSamples || []).join('\n'));
+      setKnowledge(data.knowledge || '');
       setInstructions(typeof data.customInstructions === 'string' ? data.customInstructions : String(data.customInstructions ?? ''));
     });
     return () => clearTimeout(noticeTimer.current);
@@ -161,6 +166,7 @@ export default function Profile() {
       setSettings(data);
       if (changes.customRules) setRules(data.customRules || []);
       if (changes.styleSamples) setSamples((data.styleSamples || []).join('\n'));
+      if (changes.knowledge !== undefined) setKnowledge(data.knowledge || '');
       flash('Saved');
       return true;
     } catch (err) {
@@ -322,6 +328,34 @@ export default function Profile() {
       </Card>
 
       <Card
+        title="Information to share"
+        hint="Prices, address, opening hours, common questions. The assistant answers from this and does not guess what is missing. Anyone who messages you may be told what you write here."
+      >
+        <textarea
+          value={knowledge}
+          maxLength={MAX_KNOWLEDGE}
+          rows={6}
+          aria-label="Information to share"
+          placeholder={'Website design: from 8,000 taka\nOffice: Mirpur 10, open 10am\u20136pm, Friday closed'}
+          onChange={(e) => setKnowledge(e.target.value)}
+          className={`${FIELD} resize-y`}
+        />
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <span className="text-xs text-muted">
+            {knowledge.length}/{MAX_KNOWLEDGE}
+          </span>
+          <button
+            type="button"
+            disabled={knowledge.trim() === (settings.knowledge || '')}
+            onClick={() => save({ knowledge })}
+            className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-white shadow-glow-sm transition hover:bg-accent-hover disabled:opacity-50"
+          >
+            Save information
+          </button>
+        </div>
+      </Card>
+
+      <Card
         title="My writing style"
         hint="Paste a few messages the way you really write them, one per line. Replies copy your tone and words. They are used in every chat, so leave out anything private."
       >
@@ -371,6 +405,10 @@ export default function Profile() {
             Save instructions
           </button>
         </div>
+      </Card>
+
+      <Card title="Test your assistant" hint="See how it would answer, without sending anything to WhatsApp.">
+        <TestChat />
       </Card>
     </div>
   );

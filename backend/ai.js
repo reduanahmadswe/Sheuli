@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import config from './config.js';
 import { getAllSettings, getContact, listFacts } from './db.js';
-import { styleContext, contactContext, timeContext, unreadableContext } from './personal.js';
+import { styleContext, contactContext, timeContext, unreadableContext, knowledgeContext } from './personal.js';
 import logger from './logger.js';
 import { buildSystemPrompt, buildFallback } from './prompt.js';
 
@@ -122,6 +122,7 @@ export async function generateReply({
   const messages = buildMessages({
     owner: names.owner,
     personalContext: [
+      knowledgeContext(settings.knowledge, names.owner),
       styleContext(settings.styleSamples),
       contactContext({
         relationship: contact?.relationship,

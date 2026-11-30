@@ -31,6 +31,7 @@ import {
 } from './conversation.js';
 import { quietReaction, splitReply } from './personal.js';
 import { learnFromChat } from './memory.js';
+import { detectReminder, parseWhen, formatWhen } from './reminders.js';
 import { parseNaturalLanguageEvent, saveCalendarEvent, getScheduleSummaryForDate } from './services/googleCalendar.js';
 import {
   upsertContact,
@@ -49,6 +50,10 @@ import {
   clearAllChatHistory,
   setModeTimer,
   markOwnerReplied,
+  saveDraft,
+  takeDraft,
+  discardDraftsFor,
+  addReminder,
   getDb
 } from './db.js';
 
@@ -350,6 +355,20 @@ async function handleSelfCommand(message, body) {
     return true;
   }
 
+  if (command === '/remind' || command.startsWith('/remind ')) {
+    const settings = getAllSettings();
+    const text = body.slice('/remind'.length).trim();
+    const when = parseWhen(text, new Date(), settings.timezone);
+    if (!when) {
+      await message.reply('When? For example: /remind kal 5 tay Rafi ke call');
+      return true;
+    }
+    addReminder({ contactId: 'self', contactName: null, text, dueAt: when.at });
+    ioRef?.emit('reminders:updated');
+    await message.reply(`Reminder set for ${formatWhen(when.at, settings.timezone)}`);
+    return true;
+  }
+
   if (command !== '/on' && command !== '/off') {
     if (!command.startsWith('/')) return false;
     await handleModeCommand(message, body);
@@ -442,13 +461,20 @@ async function handleOwnerMessage(message) {
   const contact = known[0] || upsertContact({ id: message.to, number: message.to, isGroup: false });
   const body = content.replace('[Voice Note Received]', '[Voice Note]');
 
+  recordOwnerReply(contact, ids, body);
+}
+
+function recordOwnerReply(contact, ids, body) {
   logMessage({ contactId: contact.id, contactName: contact.name, direction: 'out', body, status: 'owner' });
+  let hadDraft = false;
   for (const id of new Set([contact.id, ...ids])) {
     markOwnerReplied(id);
     // Whatever was still waiting for an answer has now been answered.
     incomingBursts.cancel(id);
     pendingJobs.delete(id);
+    hadDraft = discardDraftsFor(id) || hadDraft;
   }
+  if (hadDraft) ioRef?.emit('drafts:updated');
   ioRef?.emit('message:new', {
     contactId: contact.id,
     contactName: contact.name,
@@ -457,6 +483,59 @@ async function handleOwnerMessage(message) {
     status: 'owner',
     createdAt: new Date().toISOString()
   });
+}
+
+const isConnected = () => Boolean(client) && (connectionStatus === 'ready' || connectionStatus === 'connected');
+const NOT_CONNECTED = { ok: false, status: 409, error: 'WhatsApp is not connected right now.' };
+
+async function deliverText(contactId, text) {
+  await assistantSends.track({ body: text }, () => client.sendMessage(contactId, text, { linkPreview: false }));
+}
+
+// The owner typing on the dashboard is the owner replying.
+export async function sendFromDashboard(contactId, text) {
+  if (!isConnected()) return NOT_CONNECTED;
+  try {
+    await deliverText(contactId, text);
+  } catch (err) {
+    logger.warn({ err: err?.message || err, contactId }, 'Dashboard message could not be sent');
+    return { ok: false, status: 502, error: 'WhatsApp did not accept the message.' };
+  }
+  const contact = getContact(contactId);
+  recordOwnerReply(contact, await contactIdsFor(contactId), text);
+  return { ok: true };
+}
+
+// Sends an approved draft, with the owner's edits if any.
+export async function sendDraft(draftId, editedText) {
+  if (!isConnected()) return NOT_CONNECTED;
+  const draft = takeDraft(draftId);
+  if (!draft) return { ok: false, status: 404, error: 'This draft is no longer waiting.' };
+
+  const text = editedText ?? draft.reply;
+  try {
+    await deliverText(draft.contact_id, text);
+  } catch (err) {
+    saveDraft({ contactId: draft.contact_id, contactName: draft.contact_name, incoming: draft.incoming, reply: draft.reply });
+    logger.warn({ err: err?.message || err, contactId: draft.contact_id }, 'Draft could not be sent');
+    ioRef?.emit('drafts:updated');
+    return { ok: false, status: 502, error: 'WhatsApp did not accept the message.' };
+  }
+
+  setIntroSent(draft.contact_id, true);
+  logMessage({ contactId: draft.contact_id, contactName: draft.contact_name, direction: 'out', body: text, status: 'replied' });
+  ioRef?.emit('drafts:updated');
+  ioRef?.emit('message:new', {
+    contactId: draft.contact_id,
+    contactName: draft.contact_name,
+    direction: 'out',
+    body: text,
+    status: 'replied',
+    createdAt: new Date().toISOString()
+  });
+  ioRef?.emit('stats:updated');
+  learnFromChat(draft.contact_id).catch((err) => logger.warn({ err: err?.message || err }, 'Contact memory failed'));
+  return { ok: true };
 }
 
 // The owner's own messages arrive only on 'message_create' — whatsapp-web.js
@@ -691,6 +770,7 @@ async function handleIncomingMessage(message) {
     createdAt: new Date().toISOString()
   });
 
+  noteReminder({ chatId, contactName, contactNumber, incomingBody, priorContact });
   await alertOwnerIfUrgent({ chatId, contactName, contactNumber, incomingBody, priorContact });
 
   incomingBursts.add(chatId, {
@@ -705,6 +785,21 @@ async function handleIncomingMessage(message) {
     priorContact,
     count: 1
   });
+}
+
+// "kal 5 tay call dio" becomes a reminder for the owner.
+function noteReminder({ chatId, contactName, contactNumber, incomingBody, priorContact }) {
+  const settings = getAllSettings();
+  if (!settings.remindersEnabled || priorContact?.blacklisted) return;
+  const when = detectReminder(incomingBody, new Date(), settings.timezone);
+  if (!when) return;
+  const added = addReminder({
+    contactId: chatId,
+    contactName: contactName || `+${contactNumber}`,
+    text: incomingBody,
+    dueAt: when.at
+  });
+  if (added) ioRef?.emit('reminders:updated');
 }
 
 // An urgent-sounding message while the assistant is answering for the owner is
@@ -819,6 +914,11 @@ async function replyToContact({
 
   const closing = closingReaction(incomingBody, history, settings);
   if (closing) {
+    // In approval mode nothing goes out by itself, not even a reaction.
+    if (settings.draftMode) {
+      recordSkip('skipped');
+      return;
+    }
     if (settings.emojiEnabled !== false) {
       await sleep(1000 + Math.random() * 2000);
       try {
@@ -856,6 +956,35 @@ async function replyToContact({
   const currentActivity = getCurrentActivity(settings, getDb(), new Date());
   const activityContext = getActivitySystemInstruction(currentActivity, settings);
   const scheduleContext = getScheduleSummaryForDate(getDb());
+
+  if (settings.draftMode) {
+    try {
+      const { reply, model, promptTokens, completionTokens } = await generateReply({
+        contactId: chatId,
+        incomingBody,
+        history,
+        isFirstReply: introDue,
+        currentActivity,
+        activityContext,
+        modeContext: activityContext,
+        scheduleContext
+      });
+      recordApiCost(model, promptTokens, completionTokens).catch((err) => {
+        logger.warn({ err: err?.message || err }, 'Failed to record API cost');
+      });
+      if (ownerIsChatting(chatId)) {
+        recordSkip('skipped-owner-active');
+        return;
+      }
+      saveDraft({ contactId: chatId, contactName, incoming: incomingBody, reply });
+      recordSkip('drafted');
+      ioRef?.emit('drafts:updated');
+    } catch (err) {
+      logger.error({ err: err?.message || err, contactId: chatId }, 'Failed to write a draft');
+      recordSkip('error');
+    }
+    return;
+  }
 
   // ── FEATURE: Voice Auto-Reply (TTS) ──────────────────────────────────
   const voiceMode = settings.voiceReplyMode || 'auto';

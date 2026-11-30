@@ -5,6 +5,7 @@ import api from '../lib/api.js';
 import getSocket from '../lib/socket.js';
 import Logo from '../components/Logo.jsx';
 import ContactDetails from '../components/ContactDetails.jsx';
+import ReplyBox from '../components/ReplyBox.jsx';
 import { getDisplayName, formatPhoneNumber } from '../lib/formatContact.js';
 
 const STATUS_TAG = {
@@ -13,6 +14,7 @@ const STATUS_TAG = {
   blacklisted: 'skipped — blacklisted',
   'skipped-owner-active': 'you replied — assistant paused',
   reacted: 'reacted instead of replying',
+  drafted: 'draft written \u2014 waiting for you',
   error: 'error'
 };
 
@@ -156,6 +158,7 @@ export default function LiveMessages() {
   const [messages, setMessages] = useState([]);
   const [clearing, setClearing] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [drafts, setDrafts] = useState([]);
   const bottomRef = useRef(null);
   const selectedIdRef = useRef(null);
 
@@ -167,6 +170,14 @@ export default function LiveMessages() {
     const { data } = await api.get('/chats');
     setChats(data);
   };
+
+  useEffect(() => {
+    const loadDrafts = () => api.get('/drafts').then(({ data }) => setDrafts(data)).catch(() => {});
+    loadDrafts();
+    const socket = getSocket();
+    socket.on('drafts:updated', loadDrafts);
+    return () => socket.off('drafts:updated', loadDrafts);
+  }, []);
 
   useEffect(() => {
     loadChats();
@@ -272,7 +283,27 @@ export default function LiveMessages() {
         <p className="text-sm text-muted">Chat with {assistant}'s conversations, one contact at a time.</p>
       </div>
 
-      <div className="flex h-[calc(100dvh-15rem)] min-h-[22rem] overflow-hidden md:h-[calc(100dvh-13rem)] rounded-2xl border border-line bg-card shadow-card">
+      {drafts.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-muted">Waiting for approval:</span>
+          {drafts.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              onClick={() => openChat(d.contact_id)}
+              className="rounded-full border border-accent/50 bg-accent/10 px-3 py-1 text-xs font-bold text-accent-strong"
+            >
+              {d.contact_name || getDisplayName(null, null, d.contact_id)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div
+        className={`flex min-h-[26rem] overflow-hidden rounded-2xl border border-line bg-card shadow-card ${
+          drafts.length > 0 ? "h-[calc(100dvh-18rem)] md:h-[calc(100dvh-16.5rem)]" : "h-[calc(100dvh-15rem)] md:h-[calc(100dvh-13rem)]"
+        }`}
+      >
         {/* Chat list pane */}
         <div className={`${selectedId ? 'hidden md:flex' : 'flex'} w-full flex-col md:w-80 md:border-r md:border-line`}>
           <div className="border-b border-line p-3">
@@ -368,6 +399,12 @@ export default function LiveMessages() {
                 )}
                 <div ref={bottomRef} />
               </div>
+
+              <ReplyBox
+                key={selectedId}
+                contactId={selectedId}
+                draft={drafts.find((d) => d.contact_id === selectedId)}
+              />
             </>
           )}
         </div>

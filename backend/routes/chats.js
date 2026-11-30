@@ -1,5 +1,8 @@
 import { Router } from 'express';
 import { getChats, getContactMessages, getContact, markContactRead } from '../db.js';
+import { sendFromDashboard } from '../whatsapp.js';
+import { classifyChatId } from '../chatFilter.js';
+import { cleanMessage } from './messageText.js';
 
 const router = Router();
 
@@ -21,6 +24,20 @@ router.get('/:contactId/messages', (req, res) => {
     beforeId: before ? Number(before) : undefined
   });
   return res.json(messages);
+});
+
+// The owner writing to a contact from the dashboard.
+router.post('/:contactId/send', async (req, res) => {
+  const { contactId } = req.params;
+  if (!getContact(contactId) || classifyChatId(contactId)) {
+    return res.status(404).json({ error: 'Contact not found' });
+  }
+  const text = cleanMessage(req.body?.text);
+  if (!text) return res.status(400).json({ error: 'Message must be 1 to 2000 characters' });
+
+  const result = await sendFromDashboard(contactId, text);
+  if (!result.ok) return res.status(result.status).json({ error: result.error });
+  return res.json({ ok: true });
 });
 
 router.post('/:contactId/read', (req, res) => {

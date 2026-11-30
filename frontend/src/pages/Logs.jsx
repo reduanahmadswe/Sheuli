@@ -3,6 +3,7 @@ import { useAssistantName } from '../lib/identity.js';
 import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import { getDisplayName } from '../lib/formatContact.js';
+import Insights from '../components/Insights.jsx';
 
 const STATUS_OPTIONS = [
   'all',
@@ -11,6 +12,7 @@ const STATUS_OPTIONS = [
   'owner',
   'skipped-owner-active',
   'reacted',
+  'drafted',
   'skipped',
   'rate_limited',
   'blacklisted',
@@ -32,6 +34,7 @@ const STATUS_STYLE = {
   owner: 'bg-accent/15 text-accent-strong',
   'skipped-owner-active': 'bg-line text-muted',
   reacted: 'bg-line text-muted',
+  drafted: 'bg-accent/15 text-accent-strong',
   skipped: 'bg-line text-muted',
   rate_limited: 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-300',
   blacklisted: 'bg-red-500/15 text-red-700 dark:text-red-300',
@@ -157,7 +160,8 @@ export default function Logs() {
       <div className="inline-flex w-fit rounded-xl border border-line bg-soft p-1">
         {[
           { key: 'logs', label: 'Logs' },
-          { key: 'summaries', label: 'Summaries' }
+          { key: 'summaries', label: 'Summaries' },
+          { key: 'insights', label: 'Insights' }
         ].map((t) => (
           <button
             key={t.key}
@@ -212,6 +216,8 @@ export default function Logs() {
           </table>
         </div>
       )}
+
+      {tab === 'insights' && <Insights />}
 
       {tab === 'summaries' && (
         <div className="overflow-hidden rounded-2xl border border-line bg-card shadow-card">

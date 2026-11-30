@@ -426,6 +426,26 @@ export default function Settings() {
             )}
           </Card>
 
+          <Card title="Control">
+            <Row label="Approve replies first" hint="Replies are written but wait under Live Messages until you send them.">
+              <Toggle
+                checked={Boolean(settings.draftMode)}
+                onChange={() => save({ draftMode: !settings.draftMode })}
+                label="Approve replies before sending"
+              />
+            </Row>
+            <Row
+              label="Make reminders"
+              hint={'When someone writes \u201ckal 5 tay call dio\u201d, remind you in your own chat at that time.'}
+            >
+              <Toggle
+                checked={Boolean(settings.remindersEnabled)}
+                onChange={() => save({ remindersEnabled: !settings.remindersEnabled })}
+                label="Make reminders from messages"
+              />
+            </Row>
+          </Card>
+
           <Card title="Reply style">
             <Row
               label="Emoji in replies"

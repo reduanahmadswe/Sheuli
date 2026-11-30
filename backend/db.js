@@ -73,6 +73,26 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  CREATE TABLE IF NOT EXISTS drafts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    contact_id TEXT NOT NULL UNIQUE,
+    contact_name TEXT,
+    incoming TEXT NOT NULL,
+    reply TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    contact_id TEXT NOT NULL,
+    contact_name TEXT,
+    text TEXT NOT NULL,
+    due_at TEXT NOT NULL,
+    sent_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (contact_id, due_at)
+  );
+
   CREATE INDEX IF NOT EXISTS idx_contact_memory ON contact_memory(contact_id);
   CREATE INDEX IF NOT EXISTS idx_messages_contact ON messages(contact_id);
   CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
@@ -229,7 +249,11 @@ export function getAllSettings() {
     emojiEnabled: getSetting('emojiEnabled', d.emojiEnabled),
     styleSamples: getSetting('styleSamples', d.styleSamples),
     quietEndings: getSetting('quietEndings', d.quietEndings),
-    memoryEnabled: getSetting('memoryEnabled', d.memoryEnabled)
+    memoryEnabled: getSetting('memoryEnabled', d.memoryEnabled),
+    draftMode: getSetting('draftMode', d.draftMode),
+    remindersEnabled: getSetting('remindersEnabled', d.remindersEnabled),
+    // Stored as text, but a value like "100" would be read back as a number.
+    knowledge: String(getSetting('knowledge', d.knowledge))
   };
 }
 
@@ -337,6 +361,7 @@ export function setIntroSent(id, value) {
 
 export function clearContactMemory(id) {
   db.prepare('DELETE FROM contact_memory WHERE contact_id = ?').run(id);
+  db.prepare('DELETE FROM drafts WHERE contact_id = ?').run(id);
   db.prepare(
     `UPDATE contacts SET memory_cleared_at = datetime('now'), intro_sent = 0,
      memory_seen_id = COALESCE((SELECT MAX(id) FROM messages WHERE contact_id = @id), 0) WHERE id = @id`
@@ -400,6 +425,8 @@ export function clearAllChatHistory() {
   db.prepare('DELETE FROM contacts').run();
   db.prepare('DELETE FROM processed_messages').run();
   db.prepare('DELETE FROM contact_memory').run();
+  db.prepare('DELETE FROM drafts').run();
+  db.prepare('DELETE FROM reminders').run();
   logger.info('Wiped all chat history and conversation memory (messages, contacts, processed_messages tables cleared)');
 }
 
@@ -526,11 +553,127 @@ export function countRepliesInLastHour(contactId) {
   const row = db
     .prepare(
       `SELECT COUNT(*) AS count FROM messages
-       WHERE contact_id = ? AND direction = 'out' AND status = 'replied'
+       WHERE contact_id = ? AND direction = 'out' AND status IN ('replied', 'drafted')
        AND created_at >= datetime('now', '-1 hours')`
     )
     .get(contactId);
   return row.count;
+}
+
+// ── Drafts (replies waiting for approval) ───────────────────────────────
+
+// One per contact: a newer message makes the older draft out of date.
+export function saveDraft({ contactId, contactName = null, incoming, reply }) {
+  db.prepare('DELETE FROM drafts WHERE contact_id = ?').run(contactId);
+  const info = db
+    .prepare('INSERT INTO drafts (contact_id, contact_name, incoming, reply) VALUES (?, ?, ?, ?)')
+    .run(contactId, contactName, incoming, reply);
+  return db.prepare('SELECT * FROM drafts WHERE id = ?').get(info.lastInsertRowid);
+}
+
+export function listDrafts() {
+  return db.prepare('SELECT * FROM drafts ORDER BY id DESC').all();
+}
+
+// Removes the draft and returns it, so it can only ever be sent once.
+export function takeDraft(id) {
+  const draft = db.prepare('SELECT * FROM drafts WHERE id = ?').get(id);
+  if (draft) db.prepare('DELETE FROM drafts WHERE id = ?').run(id);
+  return draft || null;
+}
+
+export function discardDraft(id) {
+  return db.prepare('DELETE FROM drafts WHERE id = ?').run(id).changes > 0;
+}
+
+export function discardDraftsFor(contactId) {
+  return db.prepare('DELETE FROM drafts WHERE contact_id = ?').run(contactId).changes > 0;
+}
+
+// ── Reminders ───────────────────────────────────────────────────────────
+
+export function addReminder({ contactId, contactName = null, text, dueAt }) {
+  const info = db
+    .prepare('INSERT OR IGNORE INTO reminders (contact_id, contact_name, text, due_at) VALUES (?, ?, ?, ?)')
+    .run(contactId, contactName, text.slice(0, 300), dueAt.toISOString());
+  return info.changes > 0;
+}
+
+export function listReminders() {
+  return db.prepare('SELECT * FROM reminders WHERE sent_at IS NULL ORDER BY due_at LIMIT 50').all();
+}
+
+export function getDueReminders(now = new Date()) {
+  return db.prepare('SELECT * FROM reminders WHERE sent_at IS NULL AND due_at <= ? ORDER BY due_at').all(now.toISOString());
+}
+
+export function markReminderSent(id) {
+  db.prepare("UPDATE reminders SET sent_at = datetime('now') WHERE id = ?").run(id);
+}
+
+export function deleteReminder(id) {
+  return db.prepare('DELETE FROM reminders WHERE id = ?').run(id).changes > 0;
+}
+
+// ── Insights ────────────────────────────────────────────────────────────
+
+export function getInsights(days, now = new Date()) {
+  const { startUtc } = getZonedDayBoundsUtc(now, config.timezone);
+  const todayKey = getZonedDateKey(now, config.timezone);
+  const offsetMinutes = Math.round((Date.parse(`${todayKey}T00:00:00Z`) - startUtc.getTime()) / 60000);
+  const shift = `${offsetMinutes >= 0 ? '+' : ''}${offsetMinutes} minutes`;
+  const since = toSqliteUtc(new Date(startUtc.getTime() - (days - 1) * 86400000));
+  const keys = Array.from({ length: days }, (_, i) =>
+    new Date(Date.parse(`${todayKey}T00:00:00Z`) - (days - 1 - i) * 86400000).toISOString().slice(0, 10)
+  );
+  const incoming = "direction = 'in' AND status = 'received'";
+
+  const messages = new Map(
+    db
+      .prepare(
+        `SELECT date(datetime(created_at, ?)) AS day,
+                SUM(${incoming}) AS received, SUM(status = 'replied') AS replied
+         FROM messages WHERE created_at >= ? GROUP BY day`
+      )
+      .all(shift, since)
+      .map((r) => [r.day, r])
+  );
+  const costs = new Map(
+    db.prepare('SELECT date, estimated_cost AS cost FROM daily_costs WHERE date >= ?').all(keys[0]).map((r) => [r.date, r.cost])
+  );
+  const hours = new Map(
+    db
+      .prepare(
+        `SELECT CAST(strftime('%H', datetime(created_at, ?)) AS INTEGER) AS hour, COUNT(*) AS count
+         FROM messages WHERE ${incoming} AND created_at >= ? GROUP BY hour`
+      )
+      .all(shift, since)
+      .map((r) => [r.hour, r.count])
+  );
+  const people = db
+    .prepare(
+      `SELECT m.contact_id AS contactId, c.name, c.number, COUNT(*) AS count
+       FROM messages m LEFT JOIN contacts c ON c.id = m.contact_id
+       WHERE m.direction = 'in' AND m.status = 'received' AND m.created_at >= ?
+       GROUP BY m.contact_id ORDER BY count DESC, m.contact_id`
+    )
+    .all(since);
+
+  const perDay = keys.map((day) => ({
+    day,
+    received: messages.get(day)?.received || 0,
+    replied: messages.get(day)?.replied || 0,
+    cost: Number((costs.get(day) || 0).toFixed(5))
+  }));
+  const total = (field) => perDay.reduce((sum, d) => sum + d[field], 0);
+
+  return {
+    days,
+    totals: { received: total('received'), replied: total('replied'), cost: Number(total('cost').toFixed(5)), people: people.length },
+    perDay,
+    perHour: Array.from({ length: 24 }, (_, hour) => ({ hour, count: hours.get(hour) || 0 })),
+    topContacts: people.slice(0, 8)
+  };
 }
 
 export function getLogs({ status, contactId, limit = 200, offset = 0 } = {}) {

@@ -1,49 +1,28 @@
+import config from '../config.js';
 import logger from '../logger.js';
+import { parseWhen } from '../reminders.js';
 import { getSetting, setSetting, getAllSettings } from '../db.js';
 
-export function parseNaturalLanguageEvent(text) {
-  const normalized = text.trim();
-  const scheduleMatch = normalized.match(/schedule\s+(.+?)\s+(tomorrow|today|tonight|next\s+\w+|\w+day)\s+(?:at\s+)?(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i) ||
-                        normalized.match(/(?:schedule|add|set)\s+(.+?)\s+at\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i);
+// "/schedule dentist tomorrow 5pm", read in the owner's timezone.
+export function parseNaturalLanguageEvent(text, now = new Date(), timezone = config.timezone) {
+  const when = parseWhen(text, now, timezone);
+  // Without a time it goes one hour ahead, on the hour.
+  const startAt = when?.at || new Date(Math.floor(now.getTime() / 3600000) * 3600000 + 3600000);
 
-  let summary = 'Meeting / Event';
-  let dateObj = new Date();
+  // Everything up to the word "schedule" is the command (or the assistant's name).
+  let summary = text.trim().replace(/^.*?\bschedule\b[\s:]*/i, '');
+  for (const part of when?.matched || []) summary = summary.replace(new RegExp(part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '');
+  summary = summary.replace(/\b(at|on)\b\s*$/i, '').replace(/\s+/g, ' ').replace(/^(a|an|the)\s+/i, '').trim() || 'Meeting / Event';
 
-  if (scheduleMatch) {
-    summary = scheduleMatch[1] ? scheduleMatch[1].replace(/^(a|an|the)\s+/i, '') : 'Event';
-    const dayRef = (scheduleMatch[2] || '').toLowerCase();
-    const timeRef = (scheduleMatch[3] || scheduleMatch[2] || '').toLowerCase();
-
-    if (dayRef === 'tomorrow') {
-      dateObj.setDate(dateObj.getDate() + 1);
-    }
-
-    if (timeRef) {
-      const timeMatch = timeRef.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
-      if (timeMatch) {
-        let hours = parseInt(timeMatch[1], 10);
-        const minutes = parseInt(timeMatch[2] || '0', 10);
-        const ampm = (timeMatch[3] || '').toLowerCase();
-
-        if (ampm === 'pm' && hours < 12) hours += 12;
-        if (ampm === 'am' && hours === 12) hours = 0;
-
-        dateObj.setHours(hours, minutes, 0, 0);
-      }
-    }
-  } else {
-    // Default to 1 hour from now
-    dateObj.setHours(dateObj.getHours() + 1, 0, 0, 0);
-  }
-
-  const endObj = new Date(dateObj.getTime() + 60 * 60 * 1000); // 1 hour duration
+  const endAt = new Date(startAt.getTime() + 60 * 60 * 1000);
+  const show = (options) => startAt.toLocaleString('en-US', { timeZone: timezone, ...options });
 
   return {
     summary: summary.charAt(0).toUpperCase() + summary.slice(1),
-    startTime: dateObj.toISOString(),
-    endTime: endObj.toISOString(),
-    displayTime: dateObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
-    displayDate: dateObj.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+    startTime: startAt.toISOString(),
+    endTime: endAt.toISOString(),
+    displayTime: show({ hour: 'numeric', minute: '2-digit' }),
+    displayDate: show({ weekday: 'short', month: 'short', day: 'numeric' })
   };
 }
 
@@ -134,8 +113,9 @@ export function getScheduleSummaryForDate(db, targetDateStr = 'today') {
   }
 
   const list = events.map((e) => {
-    const sDate = new Date(e.start_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    const eDate = new Date(e.end_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const format = { timeZone: config.timezone, weekday: 'short', hour: 'numeric', minute: '2-digit' };
+    const sDate = new Date(e.start_time).toLocaleString('en-US', format);
+    const eDate = new Date(e.end_time).toLocaleString('en-US', format);
     return `• ${e.summary} (${sDate} - ${eDate})`;
   }).join('\n');
 

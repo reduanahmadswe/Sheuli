@@ -76,11 +76,24 @@ const { setSetting, getContact, getLogs, listFacts, closeDb } = await import('..
 const { default: express } = await import('express');
 const { default: contactsRouter } = await import('../routes/contacts.js');
 const { default: settingsRouter } = await import('../routes/settings.js');
+const { default: chatsRouter } = await import('../routes/chats.js');
+const { default: draftsRouter } = await import('../routes/drafts.js');
+const { default: remindersRouter } = await import('../routes/reminders.js');
+const { default: testChatRouter } = await import('../routes/testChat.js');
+const { default: insightsRouter } = await import('../routes/insights.js');
+const { sendDueReminders } = await import('../reminderJob.js');
+const { listDrafts, listReminders, addReminder, getDailyCost, getDb } = await import('../db.js');
+const { parseNaturalLanguageEvent } = await import('../services/googleCalendar.js');
 
 const app = express();
 app.use(express.json());
 app.use('/api/contacts', contactsRouter);
 app.use('/api/settings', settingsRouter);
+app.use('/api/chats', chatsRouter);
+app.use('/api/drafts', draftsRouter);
+app.use('/api/reminders', remindersRouter);
+app.use('/api/test-chat', testChatRouter);
+app.use('/api/insights', insightsRouter);
 const api = http.createServer(app);
 await new Promise((resolve) => api.listen(0, '127.0.0.1', resolve));
 
@@ -357,6 +370,148 @@ const cases = {
     assert.equal((await call('DELETE', `/contacts/boss@c.us/memory/${fact.id}`)).status, 404);
     assert.equal((await call('DELETE', `/contacts/memory@c.us/memory/${fact.id}`)).status, 200);
     assert.deepEqual(listFacts('memory@c.us'), []);
+  },
+
+  'in approval mode a draft waits and nothing is sent': async () => {
+    await call('PUT', '/settings', { memoryEnabled: false, draftMode: true });
+    await exchange('draft@c.us', 'price koto?');
+    assert.equal(sentTo('draft@c.us').length, 0);
+    const [draft] = (await call('GET', '/drafts')).body;
+    assert.equal(draft.contact_id, 'draft@c.us');
+    assert.equal(draft.incoming, 'price koto?');
+    assert.ok(statuses('draft@c.us').includes('drafted'));
+
+    await exchange('draft@c.us', 'ok');
+    assert.deepEqual(reactionsTo('draft@c.us'), [], 'reacted without approval');
+  },
+
+  'a newer message replaces the draft': async () => {
+    const [old] = listDrafts();
+    await exchange('draft@c.us', 'ar delivery kobe?');
+    assert.equal(listDrafts().length, 1);
+    assert.notEqual(listDrafts()[0].id, old.id);
+  },
+
+  'an approved draft is sent once, with the owner’s edits': async () => {
+    const [draft] = listDrafts();
+    assert.equal((await call('POST', `/drafts/${draft.id}/send`, { text: '   ' })).status, 400);
+    assert.equal((await call('POST', `/drafts/${draft.id}/send`, { text: 'edited answer' })).status, 200);
+    assert.equal((await call('POST', `/drafts/${draft.id}/send`, {})).status, 404);
+    assert.deepEqual(sentTo('draft@c.us').map((s) => s.content), ['edited answer']);
+    assert.ok(statuses('draft@c.us').includes('replied'));
+    assert.ok(!statuses('draft@c.us').includes('owner'));
+  },
+
+  'a draft can be thrown away, and dies when the owner replies': async () => {
+    await exchange('draft@c.us', 'aro ekta kotha');
+    assert.equal((await call('DELETE', `/drafts/${listDrafts()[0].id}`)).status, 200);
+    assert.equal(listDrafts().length, 0);
+
+    await exchange('draft2@c.us', 'hello?');
+    assert.equal(listDrafts().length, 1);
+    whatsapp.ownerTypes('draft2@c.us', 'I will answer');
+    await pause(200);
+    assert.equal(listDrafts().length, 0);
+    await call('PUT', '/settings', { draftMode: false });
+  },
+
+  'writing from the dashboard counts as the owner replying': async () => {
+    await exchange('dash@c.us', 'are you there');
+    const before = sentTo('dash@c.us').length;
+    assert.equal((await call('POST', '/chats/dash@c.us/send', { text: 'yes, here' })).status, 200);
+    await pause(200);
+    assert.equal(sentTo('dash@c.us').length, before + 1);
+    assert.equal(statuses('dash@c.us').filter((s) => s === 'owner').length, 1);
+    assert.ok(getContact('dash@c.us').owner_replied_at);
+  },
+
+  'the dashboard cannot write to strangers, groups or with nothing': async () => {
+    assert.equal((await call('POST', '/chats/nobody@c.us/send', { text: 'hi' })).status, 404);
+    assert.equal((await call('POST', '/chats/family@g.us/send', { text: 'hi' })).status, 404);
+    assert.equal((await call('POST', '/chats/dash@c.us/send', { text: '' })).status, 400);
+    assert.equal((await call('POST', '/chats/dash@c.us/send', { text: 'x'.repeat(2001) })).status, 400);
+  },
+
+  'a test chat answers without sending or saving anything': async () => {
+    await call('PUT', '/settings', { knowledge: 'Website design starts at 8000 taka.' });
+    const sentBefore = fake.sent.length;
+    const rowsBefore = getDb().prepare('SELECT COUNT(*) AS c FROM messages').get().c;
+    const result = await call('POST', '/test-chat', {
+      message: 'website koto?',
+      history: [{ from: 'you', text: 'hi' }, { from: 'assistant', text: 'hello' }]
+    });
+    assert.equal(result.status, 200);
+    assert.match(result.body.reply, /^reply/);
+    assert.match(promptText(), /starts at 8000 taka/);
+    assert.match(promptText(), /do not guess prices/);
+    assert.equal(fake.sent.length, sentBefore);
+    assert.equal(getDb().prepare('SELECT COUNT(*) AS c FROM messages').get().c, rowsBefore);
+    assert.equal((await call('POST', '/test-chat', { message: 'again' })).status, 429, 'no throttle');
+    assert.equal((await call('POST', '/test-chat', { message: '' })).status, 400);
+  },
+
+  'a time a contact asks about becomes one reminder': async () => {
+    await call('PUT', '/settings', { remindersEnabled: true });
+    await exchange('remind@c.us', 'kal 5 tay call dio');
+    await exchange('remind@c.us', 'mone rekho, kal 5 tay call dio');
+    const [reminder, ...rest] = (await call('GET', '/reminders')).body;
+    assert.equal(rest.length, 0);
+    assert.equal(reminder.contact_id, 'remind@c.us');
+    assert.equal((await call('DELETE', `/reminders/${reminder.id}`)).status, 200);
+    await call('PUT', '/settings', { remindersEnabled: false });
+    await exchange('remind@c.us', 'porshu 6 tay call dio');
+    assert.equal(listReminders().length, 0);
+  },
+
+  '/remind sets one, and it reaches the owner when due': async () => {
+    whatsapp.ownerTypes('owner@c.us', '/remind 30 minute por pani khao');
+    await pause(200);
+    assert.match(sentTo('owner@c.us').at(-1).content, /Reminder set for/);
+    assert.equal(listReminders().length, 1);
+
+    const before = sentTo('owner@c.us').length;
+    await sendDueReminders(new Date());
+    assert.equal(sentTo('owner@c.us').length, before, 'sent early');
+    await sendDueReminders(new Date(Date.now() + 31 * 60000));
+    await sendDueReminders(new Date(Date.now() + 32 * 60000));
+    assert.equal(sentTo('owner@c.us').length, before + 1);
+    assert.match(sentTo('owner@c.us').at(-1).content, /^\*Reminder\*[\s\S]*pani khao/);
+
+    whatsapp.ownerTypes('owner@c.us', '/remind pani khao');
+    await pause(200);
+    assert.match(sentTo('owner@c.us').at(-1).content, /^When\?/);
+  },
+
+  'a reminder that is a day late is dropped, not sent': async () => {
+    addReminder({ contactId: 'self', text: 'old', dueAt: new Date(Date.now() - 25 * 3600000) });
+    const before = sentTo('owner@c.us').length;
+    await sendDueReminders(new Date());
+    assert.equal(sentTo('owner@c.us').length, before);
+    assert.equal(listReminders().length, 0);
+  },
+
+  '/schedule reads times in the owner’s timezone': () => {
+    const event = parseNaturalLanguageEvent('/schedule dentist tomorrow 5pm', new Date('2026-11-30T08:00:00Z'), 'Asia/Dhaka');
+    assert.equal(event.startTime, '2026-12-01T11:00:00.000Z');
+    assert.equal(event.summary, 'Dentist');
+    assert.equal(event.displayTime, '5:00 PM');
+    const named = parseNaturalLanguageEvent('AI HELPER, schedule team meeting at 8pm', new Date('2026-11-30T08:00:00Z'), 'Asia/Dhaka');
+    assert.equal(named.summary, 'Team meeting');
+  },
+
+  'insights count messages, replies, people and cost': async () => {
+    const { status, body } = await call('GET', '/insights?days=7');
+    assert.equal(status, 200);
+    assert.equal(body.perDay.length, 7);
+    assert.equal(body.perHour.length, 24);
+    const today = getDb().prepare("SELECT SUM(direction='in' AND status='received') AS r, SUM(status='replied') AS s FROM messages").get();
+    assert.equal(body.totals.received, today.r);
+    assert.equal(body.totals.replied, today.s);
+    assert.equal(body.perDay.at(-1).received, today.r, 'today is not the last day');
+    assert.equal(body.perHour.reduce((sum, h) => sum + h.count, 0), today.r);
+    assert.ok(body.topContacts.length > 0 && body.topContacts.length <= 8);
+    assert.equal((await call('GET', '/insights?days=9999')).body.days, 30);
+    assert.ok(getDailyCost('2000-01-01'));
   },
 
   'messages to groups are ignored': async () => {

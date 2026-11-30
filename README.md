@@ -191,6 +191,13 @@ The first time AI HELPER starts, she has no saved WhatsApp session yet, so she'l
 - **Knowing when to stop**: "ok", "thanks" or "bye" after an answer gets a reaction instead of a reply, and a long
   reply is sent as two messages. Settings → "Remember things about contacts" (off by default, uses a little extra
   credit) lets it note useful facts, which you can read and delete.
+- **Approve first** (Settings): replies are written as drafts; send, edit or discard them under Live Messages, where
+  you can also write to a contact yourself.
+- **Information to share** (Profile): prices, address, FAQ the assistant may answer from. **Test your assistant** on
+  the same page tries a reply without sending anything.
+- **Reminders**: `/remind kal 5 tay call` in "Message Yourself", or turn on "Make reminders" so times that contacts
+  mention are remembered. Times (including `/schedule`) are read in `TIMEZONE`.
+- **Insights** (Logs page): messages per day and hour, top contacts and AI cost.
 - **Schedule mode** (Settings page): enable an automatic nightly window (e.g. 00:00–08:00) in
   your timezone — AI HELPER turns herself on during that window even if the master switch is off.
 - **Contacts page**: blacklist people AI HELPER should never answer, or (with whitelist mode on in
