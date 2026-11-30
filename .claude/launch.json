@@ -2,6 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "sheuli-gateway",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["start"],
+      "port": 3000
+    },
+    {
       "name": "sheuli-backend",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],

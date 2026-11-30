@@ -5,6 +5,8 @@ frontend/dist/
 data/
 backups/
 logs/
+master/
+tenants/
 .wwebjs_auth/
 .wwebjs_cache/
 *.log
