@@ -264,6 +264,8 @@ Railway builds from the `Dockerfile` (Node 20 + Chromium). Keep the GitHub repo 
 - **QR code never appears / Puppeteer crashes**: almost always a missing Chromium
   dependency — check the server log for the
   specific missing browser or library.
+- **A new session on Windows is logged out (`LOGOUT`) before any QR code**: the session folder path is too long for
+  Chrome's storage. Move the project, or set `STORAGE_DIR` to a short path such as `C:\aih`.
 - **Phone shows linked, but dashboard is stuck on "Waiting for QR scan" or `ready` times out**: by default AI HELPER
   does not pin a WhatsApp Web version — whatsapp-web.js serves the live/current page, which is what stays
   compatible as WhatsApp updates its web frontend. If `ready` does not fire within 90 seconds after

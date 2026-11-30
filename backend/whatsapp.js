@@ -1351,6 +1351,15 @@ async function doInitWhatsApp(io) {
 
   cleanAllLockfiles(config.sessionAuthDir);
 
+  // Chrome nests its storage deeply. Past Windows' path limit it cannot open
+  // it, and WhatsApp then logs a new session out before showing a QR code.
+  if (process.platform === 'win32' && config.sessionAuthDir.length > 100) {
+    logger.warn(
+      { path: config.sessionAuthDir, length: config.sessionAuthDir.length },
+      'The WhatsApp session folder path is very long; if no QR code appears, move the app or STORAGE_DIR to a shorter path'
+    );
+  }
+
   const executablePath = await getBrowserExecutablePath();
   const puppeteerOptions = {
     headless: true,
