@@ -854,5 +854,12 @@ export default {
   "Purpose": "উদ্দেশ্য",
   "Kept for": "কতদিন থাকে",
   "What Sheuli stores, why, who else sees it, and how you stay in control.": "শিউলি কী রাখে, কেন, আর কে দেখে — এবং নিয়ন্ত্রণ কীভাবে আপনার হাতে থাকে।",
-  "The rules for using Sheuli, in plain words.": "শিউলি ব্যবহারের নিয়ম, সহজ ভাষায়।"
+  "The rules for using Sheuli, in plain words.": "শিউলি ব্যবহারের নিয়ম, সহজ ভাষায়।",
+
+  // Hero
+  "When you can’t reply, Sheuli does.": "আপনি যখন পারছেন না, শিউলি উত্তর দেয়।",
+  "Sheuli answers your personal WhatsApp in Bangla, Banglish or English, the way you would. It reads photos and listens to voice notes too.": "শিউলি আপনার WhatsApp-এর উত্তর দেয় বাংলা, বাংলিশ বা ইংরেজিতে, ঠিক আপনি যেভাবে দিতেন। ছবি দেখে, ভয়েস মেসেজও শোনে।",
+  "10,000 free points to start. No card needed.": "শুরুতে ১০,০০০ ফ্রি পয়েন্ট। কার্ড লাগবে না।",
+  "Rahim is asleep. Sheuli is answering his mother.": "রহিম ঘুমাচ্ছে। শিউলি তার আম্মুর মেসেজের উত্তর দিচ্ছে।",
+  "Play again": "আবার দেখুন"
 };
