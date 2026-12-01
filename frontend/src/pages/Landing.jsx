@@ -174,6 +174,35 @@ function Flower({ size, rotate, style }) {
   );
 }
 
+// [left %, size px, fall s, sway s, delay s]
+const FALLING = [
+  [8, 22, 15, 3.4, 0],
+  [22, 16, 12, 2.8, 5.5],
+  [37, 26, 17, 3.8, 2.5],
+  [51, 18, 13, 3.0, 8],
+  [64, 24, 16, 3.6, 4],
+  [79, 16, 11.5, 2.6, 10],
+  [92, 20, 14, 3.2, 6.5]
+];
+
+function FallingShiuli() {
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+      {FALLING.map(([left, size, fall, sway, delay], i) => (
+        <span
+          key={i}
+          className="shiuli-fall absolute top-0"
+          style={{ left: `${left}%`, '--fall': `${fall}s`, '--delay': `${delay}s` }}
+        >
+          <span className="shiuli-sway block" style={{ '--sway': `${sway}s`, '--delay': `${delay}s` }}>
+            <Flower size={size} rotate={0} style={{ position: 'relative' }} />
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function Ground() {
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 sm:h-36" aria-hidden="true">
@@ -298,6 +327,7 @@ export default function Landing() {
         {/* Hero: a night courtyard where shiuli have fallen; the phone shows Sheuli at work */}
         <section className="relative overflow-hidden bg-gradient-to-b from-[#16133B] to-[#1B1847] text-white">
           <Ground />
+          <FallingShiuli />
           <div className="relative mx-auto grid min-h-[calc(100svh-4rem)] max-w-6xl gap-12 px-4 pt-16 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:gap-8 lg:pt-0">
             <div className="self-center lg:pb-16">
               <h1 className="max-w-[12ch] font-display text-[44px] font-normal leading-[1.04] tracking-[-0.02em] sm:text-[60px] lg:text-[68px] lg:tracking-[-0.03em]">

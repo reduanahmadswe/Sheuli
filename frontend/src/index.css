@@ -218,3 +218,39 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgb(var(--saffron) / 0.5);
 }
+
+/* Shiuli falling at night in the landing hero. Two layers: the outer one
+   falls, the inner one sways and turns, like a real flower drifting down.
+   Transform and opacity only. Hidden under reduced motion (the global rule
+   ends the animation at its last, transparent frame). */
+@keyframes shiuli-fall {
+  0% {
+    transform: translate3d(0, -48px, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.95;
+  }
+  86% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(0, calc(100svh - 7rem), 0);
+    opacity: 0;
+  }
+}
+@keyframes shiuli-sway {
+  0% {
+    transform: translateX(-18px) rotate(-30deg);
+  }
+  100% {
+    transform: translateX(18px) rotate(150deg);
+  }
+}
+.shiuli-fall {
+  animation: shiuli-fall var(--fall, 14s) linear var(--delay, 0s) infinite both;
+  will-change: transform, opacity;
+}
+.shiuli-sway {
+  animation: shiuli-sway var(--sway, 3.2s) ease-in-out var(--delay, 0s) infinite alternate;
+}
