@@ -96,11 +96,10 @@ const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.
 // messages are visible, whether Sheuli is writing, and a replay function.
 function useConversation(ref) {
   const total = NIGHT_CHAT.length;
-  const [state, setState] = useState(() => (reducedMotion() ? { shown: total, typing: false, done: true } : { shown: 0, typing: false, done: false }));
+  const [state, setState] = useState({ shown: 0, typing: false, done: false });
   const [run, setRun] = useState(0);
 
   useEffect(() => {
-    if (reducedMotion()) return undefined;
     let timers = [];
     let started = false;
     const start = () => {
@@ -237,12 +236,13 @@ function VoiceNote({ length }) {
 function NightPhone() {
   const ref = useRef(null);
   const { shown, typing, done, replay } = useConversation(ref);
+  const calm = reducedMotion();
 
   return (
     <figure ref={ref} className="relative mx-auto w-[296px] sm:w-[340px]">
       <figcaption className="mb-4 flex items-center justify-between gap-3 px-2 text-sm text-white/70">
         <span>{tr('Rahim is asleep. Sheuli is answering his mother.')}</span>
-        {done && !reducedMotion() && (
+        {done && (
           <button type="button" onClick={replay} className="shrink-0 rounded-md px-2 py-1 text-white/80 underline-offset-4 transition-colors hover:text-white hover:underline">
             {tr('Play again')}
           </button>
@@ -287,7 +287,7 @@ function NightPhone() {
                 <div
                   className={`max-w-[86%] rounded-lg px-2.5 py-1.5 text-[14px] leading-snug shadow-[0_1px_0.5px_rgb(0_0_0_/_0.13)] [grid-area:1/1] ${
                     m.from === 'bot' ? 'rounded-tr-none bg-[#D9FDD3]' : 'rounded-tl-none bg-white'
-                  } ${visible ? 'animate-rise' : 'invisible'}`}
+                  } ${visible ? (calm ? '' : 'animate-rise') : 'invisible'}`}
                 >
                   {m.from === 'bot' && <p className="mb-0.5 text-[11px] font-semibold text-[#B54708]">Sheuli</p>}
                   {m.voice ? <VoiceNote length={m.voice} /> : <p lang="bn">{m.text}</p>}

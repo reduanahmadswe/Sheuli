@@ -254,3 +254,16 @@
 .shiuli-sway {
   animation: shiuli-sway var(--sway, 3.2s) ease-in-out var(--delay, 0s) infinite alternate;
 }
+
+/* The falling shiuli are part of the brand, so they run for every visitor,
+   including people with Reduce motion on (these beat the global rule). */
+@media (prefers-reduced-motion: reduce) {
+  .shiuli-fall {
+    animation-duration: var(--fall, 14s) !important;
+    animation-iteration-count: infinite !important;
+  }
+  .shiuli-sway {
+    animation-duration: var(--sway, 3.2s) !important;
+    animation-iteration-count: infinite !important;
+  }
+}
