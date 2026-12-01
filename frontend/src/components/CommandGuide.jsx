@@ -14,7 +14,7 @@ const STEPS = [
 
 const CHAT = [
   { from: 'you', text: '/on' },
-  { from: 'bot', text: tr('AI HELPER is now ON') },
+  { from: 'bot', text: tr('Sheuli is now ON') },
   { from: 'you', text: '/' },
   {
     from: 'bot',
@@ -25,9 +25,9 @@ const CHAT = [
   { from: 'you', text: '/13' },
   { from: 'bot', text: tr('Mode: Sleep') },
   { from: 'you', text: '/summary' },
-  { from: 'bot', text: tr('AI HELPER Daily Summary — 30 November\n\nমোট: ৩ জন থেকে ৫টা message, আমি ৪টার reply দিয়েছি। …') },
+  { from: 'bot', text: tr('Sheuli Daily Summary — 30 November\n\nমোট: ৩ জন থেকে ৫টা message, আমি ৪টার reply দিয়েছি। …') },
   { from: 'you', text: '/off' },
-  { from: 'bot', text: tr('AI HELPER is now OFF') }
+  { from: 'bot', text: tr('Sheuli is now OFF') }
 ];
 
 const COMMANDS = [
@@ -70,7 +70,7 @@ function SelfChat() {
       <div className="flex items-center gap-3 bg-[rgb(var(--band-from))] px-4 py-3 text-white">
         <Logo size={32} />
         <div>
-          <p className="text-sm font-bold">{tr('You')}</p>
+          <p className="text-sm font-semibold">{tr('You')}</p>
           <p className="text-[11px] text-white/70">{tr('Message yourself')}</p>
         </div>
       </div>
@@ -79,10 +79,10 @@ function SelfChat() {
           <div key={i} className={`flex ${m.from === 'you' ? 'justify-end' : 'justify-start'}`}>
             <div
               className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm shadow-sm ${
-                m.from === 'you' ? 'rounded-br-md bg-accent font-mono font-bold text-white' : 'rounded-bl-md bg-card text-ink'
+                m.from === 'you' ? 'rounded-br-md bg-accent font-mono font-semibold text-white' : 'rounded-bl-md bg-card text-ink'
               }`}
             >
-              {m.from === 'bot' && <p className="mb-0.5 text-[11px] font-bold text-accent-strong">AI HELPER</p>}
+              {m.from === 'bot' && <p className="mb-0.5 text-[11px] font-semibold text-accent-strong">Sheuli</p>}
               <p className="whitespace-pre-line">{m.text}</p>
             </div>
           </div>
@@ -99,7 +99,7 @@ export default function CommandGuide() {
   return (
     <section id="guide" className="scroll-mt-20 px-4 py-16 sm:px-6">
       <div className="mx-auto max-w-6xl">
-        <h2 className="text-3xl font-extrabold tracking-tight text-brand">{tr('Control it from your own WhatsApp')}</h2>
+        <h2 className="text-3xl font-semibold tracking-tight text-brand">{tr('Control it from your own WhatsApp')}</h2>
         <p className="mt-2 max-w-2xl text-muted">
           {tr('No need to open the website. Message yourself to turn your assistant on or off, change its mode or ask for a summary.')}
         </p>
@@ -107,10 +107,10 @@ export default function CommandGuide() {
         <ol className="mt-8 grid gap-4 md:grid-cols-3">
           {STEPS.map((s, i) => (
             <li key={s.title} className="card p-5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-sm font-bold text-white">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-soft text-sm font-semibold tabular-nums text-ink">
                 {i + 1}
               </span>
-              <h3 className="mt-3 font-bold text-ink">{s.title}</h3>
+              <h3 className="mt-3 font-semibold text-ink">{s.title}</h3>
               <p className="mt-1.5 text-sm text-muted">{s.text}</p>
             </li>
           ))}
@@ -121,12 +121,12 @@ export default function CommandGuide() {
 
           <div className="min-w-0 space-y-4">
             <div className="card p-5 sm:p-6">
-              <h3 className="text-lg font-bold text-ink">{tr('Commands')}</h3>
+              <h3 className="text-lg font-semibold text-ink">{tr('Commands')}</h3>
               <dl className="mt-3 divide-y divide-line">
                 {COMMANDS.map((c) => (
                   <div key={c.command} className="grid gap-1 py-3 sm:grid-cols-[13.5rem_1fr] sm:gap-3 lg:grid-cols-1 xl:grid-cols-[13.5rem_1fr]">
                     <dt>
-                      <code className="whitespace-pre-wrap rounded-lg bg-soft px-2 py-1 text-sm font-bold text-accent-strong">
+                      <code className="whitespace-pre-wrap rounded-lg bg-soft px-2 py-1 text-sm font-semibold text-accent-strong">
                         {c.command}
                       </code>
                     </dt>
@@ -137,7 +137,7 @@ export default function CommandGuide() {
             </div>
 
             <div className="card p-5 sm:p-6">
-              <h3 className="flex items-center gap-2 text-lg font-bold text-ink">
+              <h3 className="flex items-center gap-2 text-lg font-semibold text-ink">
                 <LuInfo className="h-5 w-5 text-accent-strong" aria-hidden="true" />{' '}{tr('Good to know')}
               </h3>
               <ul className="mt-3 space-y-2.5">
@@ -150,14 +150,14 @@ export default function CommandGuide() {
             </div>
 
             <details className="card group p-5 sm:p-6">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-bold text-ink [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold text-ink [&::-webkit-details-marker]:hidden">
                 {tr('See all 42 modes and their numbers')}
                 <LuChevronDown className="h-5 w-5 shrink-0 transition group-open:rotate-180" aria-hidden="true" />
               </summary>
               <div className="mt-4 space-y-4">
                 {MODE_GROUPS.map((group) => (
                   <div key={group.title}>
-                    <h4 className="text-xs font-bold uppercase tracking-wide text-muted">{group.title}</h4>
+                    <h4 className="text-xs font-semibold text-muted">{group.title}</h4>
                     <ul className="mt-2 flex flex-wrap gap-2">
                       {group.modes.map((name, i) => (
                         <li key={name} className="rounded-full border border-line px-3 py-1 text-xs text-ink">

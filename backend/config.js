@@ -10,7 +10,7 @@ dotenv.config({ path: path.join(rootDir, '.env') });
 function required(name, value) {
   if (!value) {
     // eslint-disable-next-line no-console
-    console.warn(`[AI HELPER] Warning: environment variable ${name} is not set.`);
+    console.warn(`[Sheuli] Warning: environment variable ${name} is not set.`);
   }
   return value;
 }
@@ -83,7 +83,7 @@ export const config = {
     dailySummaryEnabled: true,
     dailySummaryTime: '08:00',
     dailySummarySkipIfEmpty: false,
-    assistantName: 'AI HELPER',
+    assistantName: 'Sheuli',
     religion: 'islam', // 'islam' | 'hindu' | 'christian' | 'buddhist' | 'other'
     customRules: [], // [{ trigger, reply }] the owner's own answers
     customInstructions: '',

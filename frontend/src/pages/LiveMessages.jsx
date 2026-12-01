@@ -75,7 +75,7 @@ function ChatListItem({ chat, active, onClick }) {
     <button
       onClick={onClick}
       className={`flex w-full items-center gap-3 border-b border-line px-4 py-3 text-left transition-colors ${
-        active ? 'bg-accent/10' : 'hover:bg-soft'
+        active ? 'bg-saffron/10' : 'hover:bg-soft'
       }`}
     >
       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-soft text-sm font-semibold text-accent-strong ring-1 ring-line">
@@ -286,13 +286,13 @@ export default function LiveMessages() {
 
       {drafts.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-muted">{tr('Waiting for approval:')}</span>
+          <span className="text-xs font-semibold text-muted">{tr('Waiting for approval:')}</span>
           {drafts.map((d) => (
             <button
               key={d.id}
               type="button"
               onClick={() => openChat(d.contact_id)}
-              className="rounded-full border border-accent/50 bg-accent/10 px-3 py-1 text-xs font-bold text-accent-strong"
+              className="rounded-full border border-accent/50 bg-saffron/10 px-3 py-1 text-xs font-semibold text-accent-strong"
             >
               {d.contact_name || getDisplayName(null, null, d.contact_id)}
             </button>

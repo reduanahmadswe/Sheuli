@@ -387,7 +387,7 @@ async function handleSelfCommand(message, body) {
   const settings = getAllSettings();
 
   // FEATURE 2: while schedule mode is in control, /on and /off don't toggle
-  // anything — the schedule is the single source of truth for when AI HELPER replies.
+  // anything — the schedule is the single source of truth for when Sheuli replies.
   if (settings.mode === 'schedule') {
     await message.reply(
       `${settings.assistantName} is in schedule mode (${settings.scheduleStart}–${settings.scheduleEnd}). ` +
@@ -628,7 +628,7 @@ async function handleIncomingMessage(message) {
 
   // ── SAFETY: Ignore old/historical offline messages ───────────────────────
   // WhatsApp Web syncs unread/offline messages when connecting. We only reply to
-  // fresh messages arriving live while AI HELPER is running.
+  // fresh messages arriving live while Sheuli is running.
   const nowSec = Math.floor(Date.now() / 1000);
   const msgSec = message.timestamp || 0;
   if (msgSec > 0) {
@@ -748,7 +748,7 @@ async function handleIncomingMessage(message) {
         const caption = (message.body || '').trim();
         const seen = await describeImage(media, caption);
         if (seen) {
-          recordApiCost(seen.model, seen.promptTokens, seen.completionTokens, 'image').catch(() => {});
+          recordApiCost(seen.model, seen.promptTokens, seen.completionTokens, 'image', seen.cachedTokens).catch(() => {});
           incomingBody = `[Image: ${seen.description}]${caption ? ` ${caption}` : ''}`;
         }
       }
@@ -969,7 +969,7 @@ async function replyToContact({
 
   if (settings.draftMode) {
     try {
-      const { reply, model, promptTokens, completionTokens } = await generateReply({
+      const { reply, model, promptTokens, cachedTokens, completionTokens } = await generateReply({
         contactId: chatId,
         incomingBody,
         history,
@@ -979,7 +979,7 @@ async function replyToContact({
         modeContext: activityContext,
         scheduleContext
       });
-      recordApiCost(model, promptTokens, completionTokens).catch((err) => {
+      recordApiCost(model, promptTokens, completionTokens, 'chat', cachedTokens).catch((err) => {
         logger.warn({ err: err?.message || err }, 'Failed to record API cost');
       });
       if (ownerIsChatting(chatId)) {
@@ -1006,7 +1006,7 @@ async function replyToContact({
   const stopTyping = await startTyping(chatId, shouldSendVoiceReply ? 'recording' : 'typing');
 
   try {
-    const { reply, model, promptTokens, completionTokens } = await generateReply({
+    const { reply, model, promptTokens, cachedTokens, completionTokens } = await generateReply({
       contactId: chatId,
       incomingBody,
       history,
@@ -1017,7 +1017,7 @@ async function replyToContact({
       scheduleContext
     });
 
-    recordApiCost(model, promptTokens, completionTokens).catch((err) => {
+    recordApiCost(model, promptTokens, completionTokens, 'chat', cachedTokens).catch((err) => {
       logger.warn({ err: err?.message || err }, 'Failed to record API cost');
     });
 
@@ -1038,8 +1038,8 @@ async function replyToContact({
         const voiceName = settings.ttsVoice || 'nova';
         const audioReply = await generateVoiceReplyAudio(reply, voiceName);
         if (audioReply) {
-          // tts-1-hd: $30 per 1M characters.
-          recordExtraCost((reply.length * 30) / 1_000_000, 'tts').catch(() => {});
+          // tts-1: $15 per 1M characters.
+          recordExtraCost((reply.length * 15) / 1_000_000, 'tts').catch(() => {});
           const media = new MessageMedia(audioReply.mimetype, audioReply.base64, 'reply.ogg');
           await assistantSends.track({ voice: true }, () => client.sendMessage(chatId, media, { sendAudioAsVoice: true }));
           sentSuccess = true;
@@ -1479,11 +1479,11 @@ function startAuthenticatedWatchdog() {
     authRetryCount++;
     logger.warn(
       { attempt: authRetryCount },
-      'AI HELPER authenticated but `ready` did not fire within timeout — resetting and re-initializing...'
+      'Sheuli authenticated but `ready` did not fire within timeout — resetting and re-initializing...'
     );
 
     if (authRetryCount === 3) {
-      logger.warn('AI HELPER authenticated but never became ready after 3 attempts — may need attention');
+      logger.warn('Sheuli authenticated but never became ready after 3 attempts — may need attention');
     }
 
     try {

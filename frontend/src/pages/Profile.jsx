@@ -23,8 +23,7 @@ const EXAMPLE_RULES = [
 ];
 
 const MAX_RULES = 30;
-const FIELD =
-  'w-full rounded-xl border border-line bg-soft px-3 py-2.5 text-sm text-ink outline-none ring-accent/50 focus:ring-2';
+const FIELD = 'input';
 
 function Card({ title, hint, children }) {
   return (
@@ -83,18 +82,18 @@ function AccountCard({ flash }) {
     <Card title={tr('My account & credit')} hint={user.email}>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl bg-soft p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">{tr('Credit left')}</p>
-          <p className={`mt-1 text-2xl font-extrabold ${user.balance <= 0 ? 'text-red-600 dark:text-red-300' : 'text-brand'}`}>
+          <p className="text-xs font-semibold text-muted">{tr('Credit left')}</p>
+          <p className={`mt-1 text-2xl font-semibold ${user.balance <= 0 ? 'text-red-600 dark:text-red-300' : 'text-brand'}`}>
             {formatUsd(user.balance)}
           </p>
         </div>
         <div className="rounded-2xl bg-soft p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">{tr('Used')}</p>
-          <p className="mt-1 text-2xl font-extrabold text-ink">{formatUsd(user.used)}</p>
+          <p className="text-xs font-semibold text-muted">{tr('Used')}</p>
+          <p className="mt-1 text-2xl font-semibold text-ink">{formatUsd(user.used)}</p>
         </div>
         <div className="rounded-2xl bg-soft p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">{tr('Total credit')}</p>
-          <p className="mt-1 text-2xl font-extrabold text-ink">{formatUsd(user.credit)}</p>
+          <p className="text-xs font-semibold text-muted">{tr('Total credit')}</p>
+          <p className="mt-1 text-2xl font-semibold text-ink">{formatUsd(user.credit)}</p>
         </div>
       </div>
 
@@ -125,7 +124,7 @@ function AccountCard({ flash }) {
         <button
           type="submit"
           disabled={!current || next.length < 6}
-          className="rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white hover:bg-accent-hover disabled:opacity-50"
+          className="rounded-[10px] bg-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
         >
           {tr('Change password')}
         </button>
@@ -235,10 +234,10 @@ export default function Profile() {
                 aria-pressed={selected}
                 onClick={() => !selected && save({ religion: r.value })}
                 className={`rounded-2xl border p-4 text-left transition ${
-                  selected ? 'border-accent bg-accent/10' : 'border-line bg-card hover:border-accent/50'
+                  selected ? 'border-saffron bg-saffron/10' : 'border-line bg-card hover:border-saffron/50'
                 }`}
               >
-                <span className="flex items-center justify-between gap-2 text-sm font-bold text-ink">
+                <span className="flex items-center justify-between gap-2 text-sm font-semibold text-ink">
                   {r.label}
                   {selected && <LuCheck className="h-4 w-4 text-accent-strong" aria-hidden="true" />}
                 </span>
@@ -263,7 +262,7 @@ export default function Profile() {
                     key={ex.trigger}
                     type="button"
                     onClick={() => addRule(ex)}
-                    className="flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent/50"
+                    className="flex items-center gap-1.5 rounded-[10px] border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink hover:border-saffron/50"
                   >
                     <LuSparkles className="h-3.5 w-3.5 text-accent-strong" aria-hidden="true" />
                     “{ex.trigger}” → “{ex.reply}”
@@ -311,7 +310,7 @@ export default function Profile() {
               type="button"
               onClick={() => addRule()}
               disabled={rules.length >= MAX_RULES}
-              className="flex items-center gap-1.5 rounded-full border border-line px-4 py-2 text-sm font-semibold text-ink transition hover:border-accent/50 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-[10px] border border-line px-4 py-2 text-sm font-semibold text-ink transition hover:border-saffron/50 disabled:opacity-50"
             >
               <LuPlus className="h-4 w-4" />{' '}{tr('Add answer')}
             </button>
@@ -319,7 +318,7 @@ export default function Profile() {
               type="button"
               disabled={!rulesChanged}
               onClick={() => save({ customRules: cleanedRules })}
-              className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-white shadow-glow-sm transition hover:bg-accent-hover disabled:opacity-50"
+              className="rounded-[10px] bg-accent px-5 py-2 text-sm font-semibold text-white transition hover:bg-accent-hover disabled:opacity-50"
             >
               {tr('Save answers')}
             </button>
@@ -348,7 +347,7 @@ export default function Profile() {
             type="button"
             disabled={knowledge.trim() === (settings.knowledge || '')}
             onClick={() => save({ knowledge })}
-            className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-white shadow-glow-sm transition hover:bg-accent-hover disabled:opacity-50"
+            className="rounded-[10px] bg-accent px-5 py-2 text-sm font-semibold text-white transition hover:bg-accent-hover disabled:opacity-50"
           >
             {tr('Save information')}
           </button>
@@ -375,7 +374,7 @@ export default function Profile() {
             type="button"
             disabled={!samplesChanged}
             onClick={() => save({ styleSamples: sampleList })}
-            className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-white shadow-glow-sm transition hover:bg-accent-hover disabled:opacity-50"
+            className="rounded-[10px] bg-accent px-5 py-2 text-sm font-semibold text-white transition hover:bg-accent-hover disabled:opacity-50"
           >
             {tr('Save style')}
           </button>
@@ -400,7 +399,7 @@ export default function Profile() {
             type="button"
             disabled={!instructionsChanged}
             onClick={() => save({ customInstructions: instructions })}
-            className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-white shadow-glow-sm transition hover:bg-accent-hover disabled:opacity-50"
+            className="rounded-[10px] bg-accent px-5 py-2 text-sm font-semibold text-white transition hover:bg-accent-hover disabled:opacity-50"
           >
             {tr('Save instructions')}
           </button>

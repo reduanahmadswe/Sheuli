@@ -495,7 +495,7 @@ const cases = {
     assert.equal(event.startTime, '2026-12-01T11:00:00.000Z');
     assert.equal(event.summary, 'Dentist');
     assert.equal(event.displayTime, '5:00 PM');
-    const named = parseNaturalLanguageEvent('AI HELPER, schedule team meeting at 8pm', new Date('2026-11-30T08:00:00Z'), 'Asia/Dhaka');
+    const named = parseNaturalLanguageEvent('Sheuli, schedule team meeting at 8pm', new Date('2026-11-30T08:00:00Z'), 'Asia/Dhaka');
     assert.equal(named.summary, 'Team meeting');
   },
 

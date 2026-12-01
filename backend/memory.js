@@ -8,6 +8,7 @@ import { hasCredit } from './credits.js';
 import { isCostLimitReached, recordApiCost } from './costGuard.js';
 import { getAllSettings, getContact, getMessagesToRemember, listFacts, addFacts, setMemorySeen } from './db.js';
 import { parseFacts } from './personal.js';
+import { cachedTokensOf } from './models.js';
 
 const MIN_NEW_MESSAGES = 4;
 const busy = new Set();
@@ -42,7 +43,7 @@ export async function learnFromChat(contactId) {
       ]
     });
     const usage = completion.usage || {};
-    await recordApiCost(config.defaults.model, usage.prompt_tokens || 0, usage.completion_tokens || 0, 'memory');
+    await recordApiCost(config.defaults.model, usage.prompt_tokens || 0, usage.completion_tokens || 0, 'memory', cachedTokensOf(usage));
 
     const facts = parseFacts(completion.choices?.[0]?.message?.content, known);
     // The owner may have cleared this contact's memory while we were waiting.

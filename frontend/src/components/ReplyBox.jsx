@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import { tr } from '../lib/i18n.js';
 
-const FIELD =
-  'w-full resize-none rounded-xl border border-line bg-soft px-3 py-2 text-sm text-ink outline-none ring-accent/50 focus:ring-2';
+const FIELD = 'input resize-none';
 
 // Under a conversation: the draft waiting for approval, if any, and a box to
 // write to this contact yourself. Mounted fresh for each contact.
@@ -40,8 +39,8 @@ export default function ReplyBox({ contactId, draft }) {
   return (
     <div className="space-y-2 border-t border-line p-3">
       {draft && (
-        <div className="rounded-2xl border border-accent/50 bg-accent/10 p-3">
-          <p className="text-xs font-bold text-accent-strong">{tr('Draft reply — not sent yet')}</p>
+        <div className="rounded-2xl border border-accent/50 bg-saffron/10 p-3">
+          <p className="text-xs font-semibold text-accent-strong">{tr('Draft reply — not sent yet')}</p>
           <textarea
             value={draftText}
             maxLength={2000}
@@ -55,7 +54,7 @@ export default function ReplyBox({ contactId, draft }) {
               type="button"
               disabled={busy}
               onClick={() => run(() => api.delete(`/drafts/${draft.id}`))}
-              className="rounded-full border border-line bg-card px-4 py-1.5 text-xs font-bold text-ink disabled:opacity-50"
+              className="rounded-full border border-line bg-card px-4 py-1.5 text-xs font-semibold text-ink disabled:opacity-50"
             >
               {tr('Discard')}
             </button>
@@ -63,7 +62,7 @@ export default function ReplyBox({ contactId, draft }) {
               type="button"
               disabled={busy || !draftText.trim()}
               onClick={() => run(() => api.post(`/drafts/${draft.id}/send`, { text: draftText }))}
-              className="rounded-full bg-accent px-4 py-1.5 text-xs font-bold text-white hover:bg-accent-hover disabled:opacity-50"
+              className="rounded-[10px] bg-accent px-4 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
             >
               {tr('Send draft')}
             </button>
@@ -89,7 +88,7 @@ export default function ReplyBox({ contactId, draft }) {
         <button
           type="submit"
           disabled={busy || !text.trim()}
-          className="shrink-0 rounded-full bg-accent px-4 py-2 text-sm font-bold text-white hover:bg-accent-hover disabled:opacity-50"
+          className="shrink-0 rounded-[10px] bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
         >
           {tr('Send')}
         </button>

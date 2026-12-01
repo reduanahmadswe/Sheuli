@@ -10,7 +10,7 @@ export default function ThemeToggle({ className = '' }) {
   const toggle = () => {
     const next = !dark;
     document.documentElement.classList.toggle('dark', next);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next ? '#000000' : '#ffffff');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next ? '#000000' : '#FFFBF5');
     try {
       localStorage.setItem('sheuli-theme', next ? 'dark' : 'light');
     } catch {
@@ -27,7 +27,7 @@ export default function ThemeToggle({ className = '' }) {
       onClick={toggle}
       aria-label={label}
       title={label}
-      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-card text-lg transition hover:border-accent/50 ${className}`}
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-card text-lg text-ink transition hover:border-saffron/50 hover:bg-soft sm:h-10 sm:w-10 ${className}`}
     >
       {dark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
     </button>

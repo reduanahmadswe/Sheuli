@@ -109,7 +109,7 @@ export default function Contacts() {
       <div className="overflow-x-auto rounded-2xl border border-line bg-card shadow-card">
         <table className="stack-table w-full text-left text-sm sm:min-w-[640px]">
           <thead>
-            <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
+            <tr className="border-b border-line text-xs text-muted">
               <th className="px-4 py-3">{tr('Contact')}</th>
               <th className="px-4 py-3">{tr('Messages')}</th>
               <th className="px-4 py-3">{tr('Last message')}</th>

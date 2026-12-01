@@ -7,7 +7,8 @@ import {
   unreadableContext,
   quietReaction,
   splitReply,
-  parseFacts
+  parseFacts,
+  matchCustomRule
 } from '../personal.js';
 
 const emoji = (body) => quietReaction(body)?.emoji ?? null;
@@ -89,6 +90,16 @@ const cases = {
     assert.deepEqual(parseFacts('not json'), []);
     assert.deepEqual(parseFacts('{"facts": "x"}'), []);
     assert.deepEqual(parseFacts('{"facts": ["Has exams", 4, "has exams", "Lives in Sylhet"]}', ['Lives in sylhet']), ['Has exams']);
+  },
+
+  "an exact trigger gets the owner's answer, anything looser does not": () => {
+    const rules = [{ trigger: 'Price koto?', reply: '500 taka' }, { trigger: 'ঠিকানা কী', reply: 'Mirpur 10' }, { trigger: 'x', reply: '' }];
+    for (const body of ['price koto', 'PRICE KOTO?', ' price  koto ?? 🙂', 'price koto!']) assert.equal(matchCustomRule(body, rules), '500 taka', body);
+    assert.equal(matchCustomRule('ঠিকানা কী?', rules), 'Mirpur 10');
+    for (const body of ['price koto bhai', 'ar price koto?', 'price koto\nkal ashbo', 'x', '', null]) {
+      assert.equal(matchCustomRule(body, rules), null, String(body));
+    }
+    assert.equal(matchCustomRule('price koto', null), null);
   }
 };
 

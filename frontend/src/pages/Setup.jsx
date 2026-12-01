@@ -5,9 +5,8 @@ import PhoneApp from '../components/PhoneApp.jsx';
 import { setAssistantName } from '../lib/identity.js';
 import { tr } from '../lib/i18n.js';
 
-const FIELD =
-  'w-full rounded-xl border border-line bg-soft px-3 py-2.5 text-sm text-ink outline-none ring-accent/50 focus:ring-2';
-const PRIMARY = 'rounded-full bg-accent px-6 py-2.5 text-sm font-bold text-white hover:bg-accent-hover disabled:opacity-50';
+const FIELD = 'input';
+const PRIMARY = 'btn-primary px-6';
 
 const GREETINGS = [
   { value: 'islam', label: tr('Islam'), example: tr('Assalamu Alaikum') },
@@ -50,7 +49,7 @@ function LinkStep({ onLinked }) {
 
   if (linked) {
     return (
-      <p className="flex items-center justify-center gap-2 py-8 text-lg font-bold text-ink">
+      <p className="flex items-center justify-center gap-2 py-8 text-lg font-semibold text-ink">
         <LuCheck className="h-6 w-6 text-emerald-600" aria-hidden="true" />{' '}{tr('WhatsApp is linked')}
       </p>
     );
@@ -156,10 +155,10 @@ export default function Setup({ settings, onDone }) {
                 aria-pressed={religion === g.value}
                 onClick={() => setReligion(g.value)}
                 className={`rounded-2xl border p-3 text-left ${
-                  religion === g.value ? 'border-accent bg-accent/10' : 'border-line hover:border-accent/50'
+                  religion === g.value ? 'border-saffron bg-saffron/10' : 'border-line hover:border-saffron/50'
                 }`}
               >
-                <span className="block text-sm font-bold text-ink">{g.label}</span>
+                <span className="block text-sm font-semibold text-ink">{g.label}</span>
                 <span className="block text-xs text-muted">{g.example}</span>
               </button>
             ))}
@@ -197,7 +196,7 @@ export default function Setup({ settings, onDone }) {
                 type="button"
                 disabled={busy}
                 onClick={() => finish(false)}
-                className="rounded-full border border-line px-5 py-2.5 text-sm font-bold text-ink disabled:opacity-50"
+                className="rounded-full border border-line px-5 py-2.5 text-sm font-semibold text-ink disabled:opacity-50"
               >
                 {tr('Not now')}
               </button>

@@ -157,10 +157,10 @@ const LEGACY_RATE_LIMIT_PER_HOUR = '3';
 // FIX 4: on a brand-new database (e.g. a fresh Railway Volume with nothing on
 // it yet), the settings table starts completely empty. getSetting()'s
 // fallback already makes the app behave correctly either way, but that makes
-// it genuinely hard to tell, from the outside, "is AI HELPER using the default
+// it genuinely hard to tell, from the outside, "is Sheuli using the default
 // because nothing's been set, or did something just reset my config?". So on
 // first run, explicitly persist (not just fall back to) the settings that
-// most determine whether AI HELPER does anything at all, and log exactly what
+// most determine whether Sheuli does anything at all, and log exactly what
 // got seeded — nothing is seeded silently.
 {
   const FIRST_RUN_DEFAULTS = {

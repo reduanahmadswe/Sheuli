@@ -3,8 +3,7 @@ import api from '../lib/api.js';
 import { getDisplayName } from '../lib/formatContact.js';
 import { tr } from '../lib/i18n.js';
 
-const FIELD =
-  'w-full rounded-xl border border-line bg-soft px-3 py-2.5 text-sm text-ink outline-none ring-accent/50 focus:ring-2';
+const FIELD = 'input';
 
 // Try the assistant here: nothing is sent to WhatsApp.
 export default function TestChat() {
@@ -102,7 +101,7 @@ export default function TestChat() {
         <button
           type="submit"
           disabled={busy || !text.trim()}
-          className="shrink-0 rounded-full bg-accent px-5 text-sm font-bold text-white hover:bg-accent-hover disabled:opacity-50"
+          className="shrink-0 rounded-[10px] bg-accent px-5 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
         >
           {tr('Try')}
         </button>

@@ -13,6 +13,11 @@ import Logs from './pages/Logs.jsx';
 import Profile from './pages/Profile.jsx';
 import Admin from './pages/Admin.jsx';
 import Landing from './pages/Landing.jsx';
+import Faq from './pages/Faq.jsx';
+import BuyCredit from './pages/BuyCredit.jsx';
+import Terms from './pages/legal/Terms.jsx';
+import Privacy from './pages/legal/Privacy.jsx';
+import Cookies from './pages/legal/Cookies.jsx';
 
 function LoadingScreen() {
   return (
@@ -49,13 +54,18 @@ export default function App() {
   const { user } = useAccount();
   const admin = isSuperAdmin(user);
   useEffect(() => {
-    document.title = admin ? 'AI HELPER — Super admin' : `${assistant} — WhatsApp AI Assistant`;
+    document.title = admin ? 'Sheuli — Super admin' : `${assistant} — WhatsApp AI Assistant`;
   }, [assistant, admin]);
 
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Navigate to="/login?mode=signup" replace />} />
+      <Route path="/faq" element={<Faq />} />
+      <Route path="/terms" element={<Terms />} />
+      <Route path="/privacy" element={<Privacy />} />
+      <Route path="/cookies" element={<Cookies />} />
+      <Route path="/pricing" element={<Navigate to="/#pricing" replace />} />
       <Route path="/" element={<HomeRoute />} />
       <Route
         path="/messages"
@@ -86,6 +96,14 @@ export default function App() {
         element={
           <ProtectedRoute>
             <Settings />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/billing"
+        element={
+          <ProtectedRoute>
+            <BuyCredit />
           </ProtectedRoute>
         }
       />

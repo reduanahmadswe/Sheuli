@@ -41,6 +41,31 @@ import {
   publicUser
 } from './master.js';
 import { isSuperAdmin, canHaveBot, isProtectedAccount, roleChangeError } from './roles.js';
+import {
+  ensureBillingSchema,
+  seedBillingDefaults,
+  PRICING,
+  POINTS_PER_USD,
+  listMethods,
+  getMethod,
+  validateMethod,
+  createMethod,
+  updateMethod,
+  deleteMethod,
+  setMethodQr,
+  listPackages,
+  validatePackage,
+  createPackage,
+  updatePackage,
+  deletePackage,
+  getPackage,
+  createTopupRequest,
+  listUserRequests,
+  listRequests,
+  countPending,
+  reviewRequest,
+  adminStats
+} from './billing.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -61,11 +86,15 @@ const ALLOW_SIGNUP = env.ALLOW_SIGNUP !== 'false';
 // New random secret on every gateway start; bots get it when spawned.
 const INTERNAL_SECRET = crypto.randomBytes(32).toString('hex');
 const COOKIE = 'aih_uid';
-const ASSISTANT_NAME = 'AI HELPER';
+const ASSISTANT_NAME = 'Sheuli';
 const ENV_ADMIN_EMAIL = (env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
 const NO_BOT_FOR_ADMIN = 'Super admin accounts have no WhatsApp assistant.';
 
 openMasterDb(MASTER_DB_PATH);
+// Payment QR images uploaded by the super admin.
+const QR_DIR = path.join(STORAGE_DIR, 'master', 'payment-qr');
+ensureBillingSchema();
+seedBillingDefaults(QR_DIR);
 
 // ── Super admin seed ─────────────────────────────────────────────────────
 
@@ -386,6 +415,58 @@ account.post('/restart-bot', async (req, res) => {
 
 app.use('/api/account', account);
 
+// ── Buying credit (bKash, Nagad, Rocket, bank; approved by a super admin) ──
+const billing = express.Router();
+billing.use(json, requireUser);
+const topupLimited = makeLimiter(10, 60 * 60_000);
+
+billing.get('/', (req, res) => {
+  res.json({
+    methods: listMethods(),
+    packages: listPackages(),
+    requests: listUserRequests(req.user.id),
+    balance: publicUser(req.user).balance,
+    pricing: { ...PRICING, pointsPerUsd: POINTS_PER_USD }
+  });
+});
+
+billing.post('/requests', (req, res) => {
+  if (isSuperAdmin(req.user)) return res.status(400).json({ error: 'Super admin accounts do not use credit.' });
+  if (topupLimited(`u${req.user.id}`)) return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
+  const result = createTopupRequest(req.user.id, req.body || {});
+  if (result.error) return res.status(400).json({ error: result.error });
+  log.info({ userId: req.user.id, requestId: result.request.id }, 'Top-up requested');
+  res.status(201).json({ request: result.request });
+});
+
+billing.get('/qr/:id', (req, res) => {
+  const method = getMethod(Number(req.params.id));
+  if (!method || !method.qr_file || (!method.enabled && !isSuperAdmin(req.user))) return res.status(404).end();
+  res.set('Cache-Control', 'private, max-age=300');
+  res.sendFile(path.join(QR_DIR, path.basename(method.qr_file)));
+});
+
+app.use('/api/billing', billing);
+
+// The QR upload carries an image, so it gets a bigger body limit than the
+// rest of the admin API (registered before the admin router's 100kb parser).
+const QR_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+app.post('/api/admin/billing/methods/:id/qr', express.json({ limit: '2mb' }), requireSuperAdmin, (req, res) => {
+  const method = getMethod(Number(req.params.id));
+  if (!method) return res.status(404).json({ error: 'Payment method not found' });
+  const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.image || ''));
+  if (!match) return res.status(400).json({ error: 'Upload a PNG, JPG or WebP image.' });
+  const bytes = Buffer.from(match[2], 'base64');
+  if (bytes.length > 1024 * 1024) return res.status(400).json({ error: 'The image must be 1 MB or smaller.' });
+  fs.mkdirSync(QR_DIR, { recursive: true });
+  const file = `method-${method.id}-${crypto.randomBytes(6).toString('hex')}.${QR_TYPES[match[1]]}`;
+  fs.writeFileSync(path.join(QR_DIR, file), bytes);
+  if (method.qr_file) fs.rmSync(path.join(QR_DIR, path.basename(method.qr_file)), { force: true });
+  setMethodQr(method.id, file);
+  res.json({ method: listMethods({ admin: true }).find((m) => m.id === method.id) });
+});
+
+
 // ── Super admin ──
 const admin = express.Router();
 admin.use(json, requireSuperAdmin);
@@ -411,6 +492,7 @@ admin.get('/users', (req, res) => {
       admins: users.length - customers.length,
       bots: runningCount(),
       maxBots: MAX_BOTS,
+      pendingTopups: countPending(),
       ...totals
     }
   });
@@ -482,6 +564,80 @@ admin.post('/users/:id/restart-bot', async (req, res) => {
   res.json({ bot: botStatus(user.id) });
 });
 
+
+admin.get('/stats', (req, res) => {
+  const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  res.json(adminStats(days));
+});
+
+admin.get('/billing', (req, res) => {
+  res.json({
+    methods: listMethods({ admin: true }),
+    packages: listPackages({ admin: true }),
+    requests: listRequests({ status: String(req.query.status || ''), limit: 200 }),
+    pending: countPending(),
+    pricing: { ...PRICING, pointsPerUsd: POINTS_PER_USD }
+  });
+});
+
+admin.post('/billing/methods', (req, res) => {
+  const { value, error } = validateMethod(req.body);
+  if (error) return res.status(400).json({ error });
+  res.status(201).json({ method: createMethod(value) });
+});
+
+admin.put('/billing/methods/:id', (req, res) => {
+  if (!getMethod(Number(req.params.id))) return res.status(404).json({ error: 'Payment method not found' });
+  const { value, error } = validateMethod(req.body);
+  if (error) return res.status(400).json({ error });
+  res.json({ method: updateMethod(Number(req.params.id), value) });
+});
+
+admin.delete('/billing/methods/:id', (req, res) => {
+  const method = getMethod(Number(req.params.id));
+  if (!method) return res.status(404).json({ error: 'Payment method not found' });
+  if (method.qr_file) fs.rmSync(path.join(QR_DIR, path.basename(method.qr_file)), { force: true });
+  deleteMethod(method.id);
+  res.json({ ok: true });
+});
+
+admin.delete('/billing/methods/:id/qr', (req, res) => {
+  const method = getMethod(Number(req.params.id));
+  if (!method) return res.status(404).json({ error: 'Payment method not found' });
+  if (method.qr_file) fs.rmSync(path.join(QR_DIR, path.basename(method.qr_file)), { force: true });
+  setMethodQr(method.id, null);
+  res.json({ ok: true });
+});
+
+admin.post('/billing/packages', (req, res) => {
+  const { value, error } = validatePackage(req.body);
+  if (error) return res.status(400).json({ error });
+  res.status(201).json({ package: createPackage(value) });
+});
+
+admin.put('/billing/packages/:id', (req, res) => {
+  if (!getPackage(Number(req.params.id))) return res.status(404).json({ error: 'Package not found' });
+  const { value, error } = validatePackage(req.body);
+  if (error) return res.status(400).json({ error });
+  res.json({ package: updatePackage(Number(req.params.id), value) });
+});
+
+admin.delete('/billing/packages/:id', (req, res) => {
+  if (!getPackage(Number(req.params.id))) return res.status(404).json({ error: 'Package not found' });
+  deletePackage(Number(req.params.id));
+  res.json({ ok: true });
+});
+
+admin.post('/billing/requests/:id/:action(approve|reject)', (req, res) => {
+  const approve = req.params.action === 'approve';
+  const note = String(req.body?.note || '');
+  if (!approve && !note.trim()) return res.status(400).json({ error: 'Write a short reason so the user knows why.' });
+  const result = reviewRequest(Number(req.params.id), { approve, adminId: req.user.id, note });
+  if (result.error) return res.status(400).json({ error: result.error });
+  log.info({ requestId: result.request.id, status: result.request.status, by: req.user.id }, 'Top-up reviewed');
+  res.json({ request: result.request });
+});
+
 app.use('/api/admin', admin);
 
 // ── Forward everything else to the user's own bot ──
@@ -537,7 +693,7 @@ app.use((err, req, res, next) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  log.info({ port: PORT, maxBots: MAX_BOTS, freeCredit: FREE_CREDIT }, 'AI HELPER gateway listening');
+  log.info({ port: PORT, maxBots: MAX_BOTS, freeCredit: FREE_CREDIT }, 'Sheuli gateway listening');
 });
 
 async function shutdown(signal) {

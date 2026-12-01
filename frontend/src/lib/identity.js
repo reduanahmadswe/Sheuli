@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 // The assistant's name, shared by every page. Filled from the server.
-let assistantName = 'AI HELPER';
+let assistantName = 'Sheuli';
 const listeners = new Set();
 
 export function setAssistantName(name) {

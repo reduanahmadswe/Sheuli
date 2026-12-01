@@ -17,7 +17,7 @@ export default function LanguageToggle({ className = '', signedIn = false }) {
       onClick={change}
       lang={next}
       aria-label={next === 'bn' ? 'বাংলায় দেখুন' : 'View in English'}
-      className={`flex h-10 shrink-0 items-center justify-center rounded-full border border-line bg-card px-3 text-sm font-bold text-ink transition hover:border-accent/50 ${className}`}
+      className={`flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-[10px] border border-line bg-card px-3 text-sm font-semibold text-ink transition hover:border-saffron/50 hover:bg-soft sm:h-10 ${className}`}
     >
       {next === 'bn' ? 'বাং' : 'EN'}
     </button>

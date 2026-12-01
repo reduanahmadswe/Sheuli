@@ -16,6 +16,7 @@ export default {
         ink: token('ink'),
         muted: token('muted'),
         brand: token('brand'),
+        saffron: token('saffron'),
         accent: {
           DEFAULT: token('accent'),
           strong: token('accent-strong'),
@@ -24,18 +25,37 @@ export default {
       },
       fontFamily: {
         sans: ['"Plus Jakarta Sans"', '"Noto Sans Bengali"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        // Large headlines only, never labels or buttons.
+        display: ['Newsreader', '"Noto Serif Bengali"', 'ui-serif', 'Georgia', 'serif'],
         bengali: ['"Noto Sans Bengali"', 'ui-sans-serif', 'sans-serif']
       },
       boxShadow: {
-        card: '0 8px 30px rgb(var(--shadow) / 0.07)',
-        glow: '0 10px 28px rgb(var(--accent) / 0.30)',
-        'glow-sm': '0 6px 16px rgb(var(--accent) / 0.20)'
+        card: '0 1px 2px rgb(0 0 0 / 0.04)',
+        lift: '0 8px 24px rgb(0 0 0 / 0.08)',
+        // Kept as names so old classes stay valid; no coloured glow.
+        glow: 'none',
+        'glow-sm': 'none'
+      },
+      transitionTimingFunction: {
+        DEFAULT: 'cubic-bezier(0.22, 1, 0.36, 1)'
+      },
+      transitionDuration: {
+        DEFAULT: '160ms'
       },
       keyframes: {
         bloom: {
           '0%': { transform: 'scale(0.85)', opacity: '0.6' },
           '50%': { transform: 'scale(1.05)', opacity: '1' },
           '100%': { transform: 'scale(1)', opacity: '1' }
+        },
+        rise: {
+          '0%': { transform: 'translateY(8px)', opacity: '0' },
+          '100%': { transform: 'translateY(0)', opacity: '1' }
+        },
+        fall: {
+          '0%': { transform: 'translateY(-10vh) rotate(0deg)', opacity: '0' },
+          '10%': { opacity: '1' },
+          '100%': { transform: 'translateY(110vh) rotate(540deg)', opacity: '0' }
         },
         twinkle: {
           '0%, 100%': { opacity: '0.2' },
@@ -44,7 +64,9 @@ export default {
       },
       animation: {
         bloom: 'bloom 2.4s ease-in-out infinite',
-        twinkle: 'twinkle 3s ease-in-out infinite'
+        twinkle: 'twinkle 3s ease-in-out infinite',
+        rise: 'rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both',
+        fall: 'fall 14s linear infinite'
       }
     }
   },

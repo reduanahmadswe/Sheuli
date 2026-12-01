@@ -11,8 +11,7 @@ const RELATIONSHIPS = [
   { value: 'stranger', label: tr('Don’t know them — careful') }
 ];
 
-const FIELD =
-  'w-full rounded-xl border border-line bg-soft px-3 py-2.5 text-sm text-ink outline-none ring-accent/50 focus:ring-2';
+const FIELD = 'input';
 
 // How the assistant should treat one contact, and what it remembers about them.
 export default function ContactDetails({ contactId, name, onClose }) {
@@ -101,14 +100,14 @@ export default function ContactDetails({ contactId, name, onClose }) {
             <span role="status" className="text-xs text-muted">
               {status}
             </span>
-            <button type="submit" className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-white hover:bg-accent-hover">
+            <button type="submit" className="rounded-[10px] bg-accent px-5 py-2 text-sm font-semibold text-white hover:bg-accent-hover">
               {tr('Save')}
             </button>
           </div>
         </form>
 
         <div className="mt-5 border-t border-line pt-4">
-          <h3 className="text-sm font-bold text-ink">{tr('What the assistant remembers')}</h3>
+          <h3 className="text-sm font-semibold text-ink">{tr('What the assistant remembers')}</h3>
           {facts.length === 0 ? (
             <p className="mt-2 text-xs text-muted">
               {tr('Nothing yet. Notes are made only when “Remember things about contacts” is on in Settings.')}

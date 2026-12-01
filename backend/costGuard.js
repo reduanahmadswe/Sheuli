@@ -31,9 +31,9 @@ export function isCostLimitReached() {
 // from the API response. Marks limit_alert_sent the moment the running total
 // first crosses the limit for the day (limit_alert_sent guards against repeat
 // flags).
-export async function recordApiCost(model, promptTokens, completionTokens, kind = 'chat') {
+export async function recordApiCost(model, promptTokens, completionTokens, kind = 'chat', cachedTokens = 0) {
   const dateKey = getZonedDateKey(new Date(), config.timezone);
-  const cost = computeCost(model, promptTokens, completionTokens);
+  const cost = computeCost(model, promptTokens, completionTokens, cachedTokens);
   chargeCredit(cost, kind);
   const row = addDailyCost(dateKey, promptTokens || 0, completionTokens || 0, cost);
 

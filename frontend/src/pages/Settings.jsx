@@ -6,6 +6,7 @@ import api from '../lib/api.js';
 import getSocket from '../lib/socket.js';
 import { useAssistantName } from '../lib/identity.js';
 import { tr, dateLocale } from '../lib/i18n.js';
+import { formatPoints } from '../lib/account.js';
 
 // Every change on this page saves by itself; a small "Saved" note confirms it.
 
@@ -66,8 +67,7 @@ function formatDiagnosticTime(iso) {
   });
 }
 
-const FIELD =
-  'w-full rounded-xl border border-line bg-soft px-3 py-2.5 text-sm text-ink outline-none ring-accent/50 focus:ring-2';
+const FIELD = 'input';
 
 function Card({ title, hint, children }) {
   return (
@@ -117,12 +117,12 @@ function Choice({ selected, onClick, title, text }) {
       onClick={onClick}
       aria-pressed={selected}
       className={`rounded-2xl border p-4 text-left transition ${
-        selected ? 'border-accent bg-accent/10' : 'border-line bg-card hover:border-accent/50'
+        selected ? 'border-saffron bg-saffron/10' : 'border-line bg-card hover:border-saffron/50'
       }`}
     >
-      <span className="flex items-center justify-between gap-2 text-sm font-bold text-ink">
+      <span className="flex items-center justify-between gap-2 text-sm font-semibold text-ink">
         {title}
-        {selected && <LuCheck className="shrink-0 text-accent" aria-hidden="true" />}
+        {selected && <LuCheck className="shrink-0 text-accent-strong" aria-hidden="true" />}
       </span>
       <span className="mt-1 block text-xs text-muted">{text}</span>
     </button>
@@ -335,7 +335,7 @@ export default function Settings() {
         <>
           <Card title={tr('Names')}>
             <Row label={tr('Assistant name')} hint={tr('What your assistant calls itself.')}>
-              <NameField value={settings.assistantName} placeholder="AI HELPER" onSave={(v) => save({ assistantName: v })} />
+              <NameField value={settings.assistantName} placeholder="Sheuli" onSave={(v) => save({ assistantName: v })} />
             </Row>
             <Row label={tr('Your name')} hint={tr('Empty means your WhatsApp account name.')}>
               <NameField value={settings.ownerName} placeholder={settings.effectiveOwnerName} onSave={(v) => save({ ownerName: v })} />
@@ -393,7 +393,7 @@ export default function Settings() {
                         onClick={() => toggleDay(day)}
                         aria-pressed={on}
                         className={`rounded-lg border py-2 text-xs font-semibold ${
-                          on ? 'border-accent bg-accent/10 text-accent-strong' : 'border-line text-muted'
+                          on ? 'border-saffron bg-saffron/10 text-accent-strong' : 'border-line text-muted'
                         }`}
                       >
                         {day}
@@ -522,7 +522,7 @@ export default function Settings() {
               >
                 {costLimits.map((n) => (
                   <option key={n} value={n}>
-                    ${n.toFixed(2)}{' '}{tr('per day')}
+                    {formatPoints(n)}{' '}{tr('per day')}
                   </option>
                 ))}
               </select>
@@ -623,7 +623,7 @@ export default function Settings() {
           </Card>
 
           <details className="card p-4 sm:p-6">
-            <summary className="cursor-pointer text-sm font-bold text-brand">{tr('Technical details (for troubleshooting)')}</summary>
+            <summary className="cursor-pointer text-sm font-semibold text-brand">{tr('Technical details (for troubleshooting)')}</summary>
             {diagnostics ? (
               <div className="mt-3 divide-y divide-line">
                 <InfoRow label={tr('WhatsApp')} value={tr(diagnostics.whatsapp.state)} good={connected} />
@@ -635,7 +635,7 @@ export default function Settings() {
                 />
                 <InfoRow
                   label={tr('Today\'s cost')}
-                  value={`$${diagnostics.cost.todayEstimated.toFixed(4)} / $${diagnostics.cost.dailyLimit.toFixed(2)}`}
+                  value={`${formatPoints(diagnostics.cost.todayEstimated)} / ${formatPoints(diagnostics.cost.dailyLimit)}`}
                 />
                 <InfoRow label={tr('Last message received')} value={formatDiagnosticTime(diagnostics.lastIncomingAt)} />
                 <InfoRow label={tr('Last reply sent')} value={formatDiagnosticTime(diagnostics.lastReplyAt)} />
@@ -665,7 +665,7 @@ export default function Settings() {
       {showLogoutModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-line bg-card p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-ink">{tr('Log out WhatsApp?')}</h3>
+            <h3 className="text-lg font-semibold text-ink">{tr('Log out WhatsApp?')}</h3>
             <p className="mt-3 text-sm leading-relaxed text-muted">
               {tr('{assistant} will stop replying until you scan a new QR code. Your chat history and settings stay.', { assistant })}
             </p>

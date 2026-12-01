@@ -2,25 +2,32 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Sheuli design tokens. The brand comes from the night jasmine (শিউলি): white
+ * petals, a saffron centre, a night sky. Colours are "R G B" so Tailwind can
+ * add opacity (see tailwind.config.js). Every text/background pair used below
+ * is checked for at least 4.5:1 contrast.
+ */
 @layer base {
   :root {
     color-scheme: light;
-    --page: 248 250 255;
+    --page: 255 251 245; /* petal cream */
     --card: 255 255 255;
-    --soft: 241 245 253;
-    --line: 223 230 242;
-    --ink: 15 23 42;
-    --muted: 88 101 128;
-    --brand: 11 52 128;
-    --accent: 249 115 22;
-    --accent-strong: 194 65 12;
-    --accent-hover: 234 88 12;
-    --shadow: 30 58 138;
-    --band-from: 6 43 110;
-    --band-to: 13 33 74;
+    --soft: 251 244 235;
+    --line: 234 227 218;
+    --ink: 28 25 23;
+    --muted: 100 96 125; /* 5.7:1 on page */
+    --brand: 30 27 75; /* night indigo, headings and logo */
+    --accent: 194 65 12; /* deep saffron: buttons (white text 5.2:1) */
+    --accent-strong: 154 52 18; /* saffron text and links (7.3:1) */
+    --accent-hover: 154 52 18;
+    --saffron: 249 115 22; /* decoration only, never text on light */
+    --shadow: 30 27 75;
+    --band-from: 30 27 75;
+    --band-to: 21 18 58;
   }
 
-  /* Dark mode is true black with neutral greys — no navy. */
+  /* Dark mode is true black with neutral greys. */
   .dark {
     color-scheme: dark;
     --page: 0 0 0;
@@ -30,16 +37,53 @@
     --ink: 245 245 245;
     --muted: 163 163 163;
     --brand: 255 255 255;
-    --accent-strong: 253 164 90;
-    --accent-hover: 251 146 60;
+    --accent: 194 65 12;
+    --accent-strong: 253 186 116;
+    --accent-hover: 234 88 12;
+    --saffron: 251 146 60;
     --shadow: 0 0 0;
-    --band-from: 18 18 18;
+    --band-from: 20 18 44;
     --band-to: 8 8 8;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
   }
 
   body {
     @apply bg-page font-sans text-ink antialiased;
     min-height: 100vh;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  button,
+  [role='button'],
+  summary,
+  label[for],
+  select {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  /* One clear keyboard focus ring everywhere, never shown for mouse clicks. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--saffron));
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  ::selection {
+    background: rgb(var(--saffron) / 0.25);
   }
 
   /* Keeps iOS from zooming the page when a field is focused. */
@@ -50,31 +94,76 @@
       font-size: 16px !important;
     }
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 @layer components {
+  /* Headlines use the display serif at regular weights; hierarchy comes from size. */
   .page-title {
-    @apply text-2xl font-extrabold tracking-tight text-brand sm:text-3xl;
+    @apply font-display text-[28px] font-medium leading-tight tracking-[-0.01em] text-brand sm:text-[34px];
   }
 
+  /* The saffron stem: Sheuli's one signature mark, on section titles and the active nav row. */
   .section-title {
-    @apply border-l-4 border-accent pl-3 text-lg font-bold text-brand;
+    @apply flex items-center gap-2 text-base font-semibold text-brand;
+  }
+  .section-title::before {
+    content: '';
+    @apply h-4 w-1 shrink-0 rounded-full bg-saffron;
+  }
+
+  .eyebrow {
+    @apply inline-flex items-center gap-1.5 text-sm font-medium text-accent-strong;
   }
 
   .card {
     @apply rounded-2xl border border-line bg-card shadow-card;
   }
 
-  /* Soft blue-to-peach wash used behind page headers. */
-  .hero {
-    @apply rounded-3xl border border-line shadow-card;
-    background: linear-gradient(120deg, rgb(var(--card)) 35%, rgb(var(--soft)) 65%, rgb(var(--accent) / 0.12));
+  .card-hover {
+    @apply transition-colors hover:border-ink/20;
   }
 
-  /* Deep navy band (near-black in dark mode); always has white text. */
+  /* Buttons: 44px tall on touch screens, 40px on desktop, control radius 10. */
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-4 text-sm font-semibold transition-[color,background-color,border-color,transform] disabled:pointer-events-none disabled:opacity-50 sm:min-h-[40px];
+  }
+  .btn-primary {
+    @apply btn bg-accent text-white hover:bg-accent-hover active:scale-[0.98];
+  }
+  .btn-secondary {
+    @apply btn border border-line bg-card text-ink hover:bg-soft active:scale-[0.98];
+  }
+  .btn-ghost {
+    @apply btn text-muted hover:bg-soft hover:text-ink;
+  }
+
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-ink;
+  }
+  .input {
+    @apply w-full rounded-[10px] border border-line bg-card px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted focus:border-ink/40;
+  }
+
+  /* Page header panel: a plain raised surface. */
+  .hero {
+    @apply relative overflow-hidden rounded-[20px] border border-line bg-card shadow-card;
+  }
+
+  /* Night-ink panel, always with white text. A tone shift inside one hue only. */
   .band {
-    @apply rounded-3xl text-white shadow-card dark:border dark:border-line;
-    background: linear-gradient(120deg, rgb(var(--band-from)), rgb(var(--band-to)));
+    @apply relative overflow-hidden rounded-[20px] text-white dark:border dark:border-line;
+    background: linear-gradient(180deg, rgb(var(--band-from)), rgb(var(--band-to)));
   }
 
   /* Tables turn into stacked cards on phones; cells name themselves with data-label. */
@@ -105,9 +194,8 @@
     .stack-table td[data-label]::before {
       content: attr(data-label);
       flex-shrink: 0;
-      font-size: 0.7rem;
-      font-weight: 700;
-      text-transform: uppercase;
+      font-size: 0.75rem;
+      font-weight: 500;
       color: rgb(var(--muted));
     }
     .stack-table td[colspan] {
@@ -128,5 +216,5 @@
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgb(var(--accent) / 0.5);
+  background: rgb(var(--saffron) / 0.5);
 }

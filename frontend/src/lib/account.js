@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { tr } from './i18n.js';
 
 // The logged-in account (credit balance, role) and the state of their bot,
 // shared by every page. Filled from /api/auth/me.
@@ -24,7 +25,23 @@ export function isSuperAdmin(user) {
   return user?.role === 'superadmin';
 }
 
-export function formatUsd(n) {
-  const value = Number(n || 0);
-  return `$${value < 1 ? value.toFixed(3) : value.toFixed(2)}`;
+// People see credit as points, never dollars. Inside, the server keeps USD
+// (what AI costs are priced in): 1 USD = 10,000 points (backend/billing.js).
+export const POINTS_PER_USD = 10000;
+
+export function toPoints(usd) {
+  return Number(usd || 0) * POINTS_PER_USD;
 }
+
+// "12,345 points"; small amounts, like one reply, keep one decimal.
+export function formatPoints(usd, { unit = true } = {}) {
+  const points = toPoints(usd);
+  const shown =
+    Math.abs(points) < 10 && points !== 0
+      ? points.toLocaleString('en-IN', { maximumFractionDigits: 1 })
+      : Math.round(points).toLocaleString('en-IN');
+  return unit ? `${shown} ${tr('points')}` : shown;
+}
+
+// Kept so every place that showed money now shows points.
+export const formatUsd = formatPoints;

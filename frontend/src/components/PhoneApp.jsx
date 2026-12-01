@@ -5,8 +5,7 @@ import { useCanInstall, promptInstall, isInstalled, isIos } from '../lib/install
 import { pushSupported, pushEnabled, enablePush, disablePush } from '../lib/push.js';
 import { tr } from '../lib/i18n.js';
 
-const BUTTON =
-  'flex items-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-bold text-ink hover:border-accent/50 disabled:opacity-50';
+const BUTTON = 'btn-secondary';
 
 // Installing the site like an app, and notifications on this device.
 export default function PhoneApp() {

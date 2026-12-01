@@ -9,6 +9,7 @@ import config from './config.js';
 import logger from './logger.js';
 import { openai } from './ai.js';
 import { recordApiCost } from './costGuard.js';
+import { cachedTokensOf } from './models.js';
 import { hasCredit } from './credits.js';
 import { sendSelfMessage } from './whatsapp.js';
 import { getZonedDateKey, toSqliteUtc } from './schedule.js';
@@ -48,7 +49,7 @@ function formatZonedTime(sqliteUtcStr, timezone) {
 }
 
 // Groups the flat (contact, message) rows by contact and pairs each incoming
-// message with whether the very next message from that contact was AI HELPER's
+// message with whether the very next message from that contact was Sheuli's
 // reply — a simple, reliable "was this replied to" heuristic given how
 // messages are logged (in, then out, in order).
 function buildTranscript(rows, timezone) {
@@ -112,7 +113,7 @@ function chunkContactBlocks(contactBlocks, limit = CHUNK_CHAR_LIMIT) {
 // Both summary stages always use config.defaults.model, not the user's choice.
 async function trackUsage(usage) {
   try {
-    await recordApiCost(config.defaults.model, usage?.prompt_tokens || 0, usage?.completion_tokens || 0, 'summary');
+    await recordApiCost(config.defaults.model, usage?.prompt_tokens || 0, usage?.completion_tokens || 0, 'summary', cachedTokensOf(usage));
   } catch (err) {
     logger.warn({ err: err?.message || err }, 'Failed to record daily-summary API cost');
   }

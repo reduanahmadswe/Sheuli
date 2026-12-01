@@ -53,6 +53,11 @@ function requireDb() {
   return db;
 }
 
+// For modules that keep their own tables in the master DB (billing.js).
+export function getMasterDb() {
+  return requireDb();
+}
+
 // ── Passwords (scrypt, no extra dependency) ─────────────────────────────
 
 export function hashPassword(password) {

@@ -49,7 +49,7 @@ export default function Reminders() {
               ? tr('1 reply is waiting for your approval')
               : tr('{n} replies are waiting for your approval', { n: drafts.length })}
           </span>
-          <span className="text-sm font-bold text-accent-strong">{tr('Review')}</span>
+          <span className="text-sm font-semibold text-accent-strong">{tr('Review')}</span>
         </Link>
       )}
 

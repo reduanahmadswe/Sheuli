@@ -175,3 +175,24 @@ export function parseFacts(answer, known = []) {
   }
   return result.slice(0, 3);
 }
+
+// ── Owner's own answers ─────────────────────────────────────────────────
+
+function normalizeTrigger(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{FE0F}\u{200D}]/gu, ' ')
+    .replace(/[.,!?？।~"'“”‘’()-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// When the whole message is exactly one of the owner's triggers (ignoring
+// case, punctuation and emoji), its answer can be sent without an AI call.
+// Anything looser is left to the model, which sees the same rules.
+export function matchCustomRule(body, rules = []) {
+  const text = normalizeTrigger(body);
+  if (!text || !Array.isArray(rules)) return null;
+  const rule = rules.find((r) => r?.trigger && r?.reply && normalizeTrigger(r.trigger) === text);
+  return rule ? String(rule.reply).trim() || null : null;
+}

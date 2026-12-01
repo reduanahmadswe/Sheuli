@@ -1,7 +1,7 @@
 // Service worker: makes the site installable, shows an offline page and turns
 // push messages into notifications. Account data (/api) is never cached.
-const CACHE = 'ai-helper-v1';
-const SHELL = ['/offline.html', '/icons/icon-192.png'];
+const CACHE = 'sheuli-v2';
+const SHELL = ['/offline.html', '/icons/icon-192.png', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
@@ -59,10 +59,10 @@ self.addEventListener('push', (event) => {
       } catch {
         // Fall back to the general notification below.
       }
-      await self.registration.showNotification(note?.title || 'AI HELPER', {
+      await self.registration.showNotification(note?.title || 'Sheuli', {
         body: note?.body || 'Something new is waiting. Open to see it.',
         icon: '/icons/icon-192.png',
-        tag: note?.tag || 'ai-helper',
+        tag: note?.tag || 'sheuli',
         data: { url: note?.url || '/' }
       });
     })()

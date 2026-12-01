@@ -5,6 +5,7 @@ import api from '../lib/api.js';
 import getSocket from '../lib/socket.js';
 import Reminders from '../components/Reminders.jsx';
 import { tr, language } from '../lib/i18n.js';
+import { formatPoints } from '../lib/account.js';
 
 const STATUS_LABEL = {
   initializing: { text: tr('Starting up…'), color: 'bg-yellow-400' },
@@ -45,7 +46,7 @@ function StatCard({ icon: Icon, label, value, hint }) {
         <Icon className="h-4 w-4" aria-hidden="true" />
         {label}
       </p>
-      <p className="mt-2 break-all text-2xl font-extrabold sm:text-3xl">{value}</p>
+      <p className="mt-2 break-all text-2xl font-semibold sm:text-3xl">{value}</p>
       {hint && <p className="mt-1 text-xs text-white/60">{hint}</p>}
     </div>
   );
@@ -318,7 +319,7 @@ export default function Overview() {
       {stats.costLimitReached && (
         <div className="rounded-2xl border border-yellow-500/40 bg-yellow-400/10 px-4 py-3 text-sm text-yellow-800 dark:text-yellow-200">
           <LuTriangleAlert className="mr-1 inline" aria-hidden="true" />
-          {tr('Today’s API cost limit ({amount}) has been reached — auto-replies are paused until local midnight. Raise the limit in Settings if you need {assistant} back sooner.', { amount: `$${stats.costLimitDaily.toFixed(2)}`, assistant })}
+          {tr('Today’s API cost limit ({amount}) has been reached — auto-replies are paused until local midnight. Raise the limit in Settings if you need {assistant} back sooner.', { amount: formatPoints(stats.costLimitDaily), assistant })}
         </div>
       )}
 
@@ -330,8 +331,8 @@ export default function Overview() {
           <span className="inline-block rounded-full border border-line bg-card px-3 py-1 text-xs font-semibold text-muted">
             {tr('Personal WhatsApp assistant')}
           </span>
-          <h1 className="mt-4 text-3xl font-extrabold leading-tight tracking-tight text-brand sm:text-4xl lg:text-5xl">
-            {tr('Replies for you,')}{' '}<span className="text-accent">{tr('while you rest')}</span>
+          <h1 className="mt-4 text-3xl font-semibold leading-tight tracking-tight text-brand sm:text-4xl lg:text-5xl">
+            {tr('Replies for you,')}{' '}<span className="text-accent-strong">{tr('while you rest')}</span>
           </h1>
           <p className="mt-3 max-w-xl text-sm text-muted sm:text-base">
             {tr('{assistant} watches your personal chats and answers politely, based on what you are doing right now.', { assistant })}
@@ -339,12 +340,12 @@ export default function Overview() {
         </div>
 
         <div className="card p-5">
-          <p className="text-xs font-bold uppercase tracking-wide text-muted">
+          <p className="text-xs font-semibold text-muted">
             {isScheduleMode ? tr('Schedule') : tr('Master switch')}
           </p>
           <div className="mt-3 flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <p className={`text-xl font-extrabold ${active ? 'text-accent-strong' : 'text-brand'}`}>
+              <p className={`text-xl font-semibold ${active ? 'text-accent-strong' : 'text-brand'}`}>
                 {active ? tr('{assistant} is awake', { assistant }) : tr('{assistant} is resting', { assistant })}
               </p>
               <p className="mt-1 text-xs text-muted">{subtitle}</p>
@@ -357,7 +358,7 @@ export default function Overview() {
               aria-label={tr('Auto-reply')}
               title={isScheduleMode ? tr('Switch to manual mode in Settings to control this toggle') : undefined}
               className={`relative h-8 w-16 shrink-0 rounded-full transition-colors duration-300 disabled:cursor-not-allowed disabled:opacity-50 ${
-                active ? 'bg-accent shadow-glow' : 'bg-line'
+                active ? 'bg-accent' : 'bg-line'
               }`}
             >
               <span
@@ -407,7 +408,7 @@ export default function Overview() {
 
       {/* Today's numbers */}
       <section className="band p-5 sm:p-8">
-        <h2 className="text-xl font-extrabold">{tr('Today at a glance')}</h2>
+        <h2 className="text-xl font-semibold">{tr('Today at a glance')}</h2>
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard icon={LuMessageCircle} label={tr('Messages')} value={stats.messagesReceived} />
           <StatCard icon={LuReply} label={tr('Replies sent')} value={stats.repliesSent} />
@@ -415,8 +416,8 @@ export default function Overview() {
           <StatCard
             icon={LuDollarSign}
             label={tr('API cost')}
-            value={`$${stats.estimatedCostToday.toFixed(4)}`}
-            hint={tr('of {amount} daily limit', { amount: `$${stats.costLimitDaily.toFixed(2)}` })}
+            value={formatPoints(stats.estimatedCostToday)}
+            hint={tr('of {amount} daily limit', { amount: formatPoints(stats.costLimitDaily) })}
           />
         </div>
       </section>
@@ -425,7 +426,7 @@ export default function Overview() {
       <section>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="section-title">{tr('What are you doing?')}</h2>
-          <span className="rounded-full bg-accent/10 px-3 py-1 text-xs font-bold text-accent-strong">
+          <span className="rounded-full bg-saffron/10 px-3 py-1 text-xs font-semibold text-accent-strong">
             {MODE_OPTIONS.find((m) => m.id === activeMode)?.label || activeMode}
             {modeUntil && ` · until ${formatInZone(modeUntil, scheduleStatus.timezone)}`}
           </span>
@@ -473,11 +474,11 @@ export default function Overview() {
                 aria-pressed={selected}
                 className={`flex min-h-[4.75rem] flex-col items-center justify-center gap-1 rounded-2xl border px-1 py-2 text-center text-xs font-semibold transition ${
                   selected
-                    ? 'border-accent bg-accent text-white shadow-glow'
-                    : 'border-line bg-card text-ink hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-card'
+                    ? 'border-accent bg-accent text-white'
+                    : 'border-line bg-card text-ink hover:-translate-y-0.5 hover:border-saffron/50 hover:shadow-card'
                 }`}
               >
-                <item.icon className={`h-6 w-6 ${selected ? '' : 'text-accent'}`} aria-hidden="true" />
+                <item.icon className={`h-6 w-6 ${selected ? '' : 'text-accent-strong'}`} aria-hidden="true" />
                 {item.label}
               </button>
             );

@@ -2,17 +2,18 @@ import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import { getDisplayName } from '../lib/formatContact.js';
 import { tr, dateLocale } from '../lib/i18n.js';
+import { formatPoints } from '../lib/account.js';
 
 const RANGES = [7, 30, 90];
 const dayLabel = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short' });
 const hourLabel = (hour) => `${hour % 12 || 12} ${hour < 12 ? tr('AM') : tr('PM')}`;
-const money = (n) => `$${n.toFixed(n < 0.1 ? 4 : 2)}`;
+const money = (n) => formatPoints(n);
 
 function Stat({ label, value }) {
   return (
     <div className="card p-4">
       <p className="text-xs font-semibold text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-extrabold text-ink">{value}</p>
+      <p className="mt-1 text-2xl font-semibold text-ink">{value}</p>
     </div>
   );
 }
@@ -28,7 +29,7 @@ function BarChart({ title, rows, format = String }) {
   return (
     <figure className="card p-4 sm:p-5">
       <figcaption className="flex items-start justify-between gap-3">
-        <span className="text-sm font-bold text-ink">{title}</span>
+        <span className="text-sm font-semibold text-ink">{title}</span>
         <button type="button" onClick={() => setAsTable(!asTable)} className="text-xs font-semibold text-muted hover:text-ink">
           {asTable ? tr('Show chart') : tr('Show table')}
         </button>
@@ -112,8 +113,8 @@ export default function Insights() {
             type="button"
             aria-pressed={days === n}
             onClick={() => setDays(n)}
-            className={`rounded-full border px-3 py-1.5 text-xs font-bold ${
-              days === n ? 'border-accent bg-accent/10 text-accent-strong' : 'border-line text-muted hover:text-ink'
+            className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
+              days === n ? 'border-saffron bg-saffron/10 text-accent-strong' : 'border-line text-muted hover:text-ink'
             }`}
           >
             {n}{' '}{tr('days')}
@@ -137,7 +138,7 @@ export default function Insights() {
       </div>
 
       <div className="card p-4 sm:p-5">
-        <h3 className="text-sm font-bold text-ink">{tr('Who writes the most')}</h3>
+        <h3 className="text-sm font-semibold text-ink">{tr('Who writes the most')}</h3>
         {data.topContacts.length === 0 ? (
           <p className="mt-3 text-sm text-muted">{tr('Nothing in this period yet.')}</p>
         ) : (

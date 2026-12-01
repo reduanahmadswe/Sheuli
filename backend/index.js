@@ -142,7 +142,7 @@ setInterval(() => {
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
-    logger.error(`Port ${config.port} is already in use by another instance of AI HELPER (or another process). Please close the running instance before starting a new one.`);
+    logger.error(`Port ${config.port} is already in use by another instance of Sheuli (or another process). Please close the running instance before starting a new one.`);
     process.exit(1);
   } else {
     logger.error({ err: err.message, code: err.code }, 'Server listen error');
@@ -156,7 +156,7 @@ server.on('error', (err) => {
 // gateway on the same machine may reach it.
 const listenHost = config.tenantMode ? '127.0.0.1' : '0.0.0.0';
 server.listen(config.port, listenHost, () => {
-  logger.info(`AI HELPER ${config.tenantMode ? `bot for user ${config.tenantId}` : 'dashboard + API'} listening on ${listenHost}:${config.port}`);
+  logger.info(`Sheuli ${config.tenantMode ? `bot for user ${config.tenantId}` : 'dashboard + API'} listening on ${listenHost}:${config.port}`);
   setSocketIo(io);
   startBackgroundJobs();
   initWhatsApp(io).catch((err) => {
@@ -181,7 +181,7 @@ process.on('uncaughtException', (err) => {
 async function gracefulShutdown(signal) {
   // Railway sends SIGTERM on every redeploy/restart — close the WhatsApp
   // client and the DB cleanly so nothing is left mid-write.
-  logger.info(`Received ${signal} — shutting down AI HELPER gracefully...`);
+  logger.info(`Received ${signal} — shutting down Sheuli gracefully...`);
   await destroyClient();
   try {
     closeDb();

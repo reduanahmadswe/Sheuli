@@ -102,6 +102,12 @@ const cases = {
     close(computeCost('gpt-4o', 0, 1_000_000), 10);
   },
 
+  'input served from the prompt cache is charged at the cached rate': () => {
+    close(computeCost('gpt-4o-mini', 1_000_000, 0, 400_000), 0.6 * 0.15 + 0.4 * 0.075);
+    close(computeCost('gpt-4o', 1_000_000, 0, 1_000_000), 1.25);
+    close(computeCost('gpt-4o-mini', 100, 0, 5_000), (100 / 1_000_000) * 0.075);
+  },
+
   'an unpriced model is never charged at a guessed rate': () =>
     assert.throws(() => computeCost('o1-pro', 10, 10), /No price/),
 

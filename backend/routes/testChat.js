@@ -42,7 +42,7 @@ router.post('/', async (req, res) => {
   });
   if (result.fallback) return res.status(502).json({ error: 'The AI could not be reached. Try again.' });
 
-  await recordApiCost(result.model, result.promptTokens, result.completionTokens, 'test');
+  await recordApiCost(result.model, result.promptTokens, result.completionTokens, 'test', result.cachedTokens);
   return res.json({ reply: result.reply });
 });
 

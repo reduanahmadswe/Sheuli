@@ -32,14 +32,14 @@ const STATUS_OPTIONS = [
 const STATUS_STYLE = {
   received: 'bg-line text-muted',
   replied: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  owner: 'bg-accent/15 text-accent-strong',
+  owner: 'bg-saffron/15 text-accent-strong',
   'skipped-owner-active': 'bg-line text-muted',
   reacted: 'bg-line text-muted',
-  drafted: 'bg-accent/15 text-accent-strong',
+  drafted: 'bg-saffron/15 text-accent-strong',
   skipped: 'bg-line text-muted',
   rate_limited: 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-300',
   blacklisted: 'bg-red-500/15 text-red-700 dark:text-red-300',
-  'skipped-outside-schedule': 'bg-accent/15 text-accent-strong',
+  'skipped-outside-schedule': 'bg-saffron/15 text-accent-strong',
   'skipped-cost-limit': 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-300',
   'skipped-no-credit': 'bg-red-500/15 text-red-700 dark:text-red-300',
   'skipped-group': 'bg-line text-muted',
@@ -180,7 +180,7 @@ export default function Logs() {
         <div className="overflow-x-auto rounded-2xl border border-line bg-card shadow-card">
           <table className="stack-table w-full text-left text-sm sm:min-w-[720px]">
             <thead>
-              <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
+              <tr className="border-b border-line text-xs text-muted">
                 <th className="px-4 py-3">{tr('Time')}</th>
                 <th className="px-4 py-3">{tr('Contact')}</th>
                 <th className="px-4 py-3">{tr('Direction')}</th>

@@ -1,9 +1,10 @@
 import OpenAI from 'openai';
 import config from './config.js';
 import { getAllSettings, getContact, listFacts } from './db.js';
-import { styleContext, contactContext, timeContext, unreadableContext, knowledgeContext } from './personal.js';
+import { styleContext, contactContext, timeContext, unreadableContext, knowledgeContext, matchCustomRule } from './personal.js';
 import logger from './logger.js';
 import { buildSystemPrompt, buildFallback } from './prompt.js';
+import { cachedTokensOf } from './models.js';
 
 export const openai = new OpenAI({ apiKey: config.openaiApiKey });
 
@@ -30,77 +31,62 @@ function detectLanguageHint(text) {
   return 'english';
 }
 
-function buildMessages({ owner, systemPrompt, personalContext, history, incomingBody, isFirstReply, languageHint, activityContext, modeContext, scheduleContext }) {
+// History sent with each reply. Replies are 1–2 lines, so the last dozen
+// messages are plenty, and a long forwarded message is cut short.
+export const HISTORY_MESSAGES = 12;
+export const HISTORY_MESSAGE_CHARS = 400;
+
+function clip(text, max) {
+  const s = String(text || '');
+  return s.length > max ? `${s.slice(0, max)}…` : s;
+}
+
+// Order matters for cost: OpenAI bills a repeated prompt start at half price
+// (prompt caching), so everything that stays the same between replies comes
+// first, and everything that changes (time, status, language) comes last in a
+// single short message.
+export function buildMessages({ assistant, owner, systemPrompt, personalContext, timeNote, history, incomingBody, isFirstReply, languageHint, activityContext, modeContext, scheduleContext }) {
   const messages = [{ role: 'system', content: systemPrompt }];
 
   for (const content of personalContext) {
     if (content) messages.push({ role: 'system', content });
   }
 
-  if (scheduleContext) {
-    messages.push({
-      role: 'system',
-      content: `CALENDAR & SCHEDULE INFORMATION:\n${scheduleContext}`
-    });
-  }
-
-  for (const entry of history) {
+  for (const entry of history.slice(-HISTORY_MESSAGES)) {
+    const body = clip(entry.body, HISTORY_MESSAGE_CHARS);
     // The owner's own messages are context, not something the assistant said.
     if (entry.status === 'owner') {
-      messages.push({
-        role: 'system',
-        content: `${owner} personally sent this to the contact: "${entry.body}". Take it into account and never contradict it.`
-      });
+      messages.push({ role: 'system', content: `${owner} personally sent the contact: "${body}". Never contradict it.` });
       continue;
     }
-    messages.push({
-      role: entry.direction === 'in' ? 'user' : 'assistant',
-      content: entry.body
-    });
+    messages.push({ role: entry.direction === 'in' ? 'user' : 'assistant', content: body });
   }
 
+  const notes = [];
+  if (timeNote) notes.push(timeNote);
+  if (scheduleContext) notes.push(`CALENDAR & SCHEDULE:\n${scheduleContext}`);
   const liveContext = activityContext || modeContext;
-  if (liveContext) {
-    messages.push({
-      role: 'system',
-      content: `CURRENT STATUS & PRIORITY INSTRUCTION (MUST FOLLOW FOR THIS REPLY):\n${liveContext}`
-    });
-  }
+  if (liveContext) notes.push(`CURRENT STATUS (MUST FOLLOW FOR THIS REPLY):\n${liveContext}`);
 
-  messages.push({
-    role: 'system',
-    content: isFirstReply
-      ? 'This is the first reply in this conversation. Begin with the greeting from the GREETING RULE, then introduce yourself briefly and answer.'
-      : 'You have already introduced yourself earlier in this conversation. Do NOT repeat the introduction — answer directly.'
-  });
-
-  messages.push({
-    role: 'system',
-    content: `The user's latest message appears to be in: ${languageHint}. Reply in ${languageHint}.`
-  });
-
-  // Several messages may be answered together, so a marker can be on any line.
   if (incomingBody.includes('[Image:')) {
-    messages.push({
-      role: 'system',
-      content: 'The user sent an image. Its short description is given in [Image: ...]. Reply naturally to what the image shows (and the caption, if any). Do not say you cannot see images.'
-    });
+    notes.push('They sent an image, described in [Image: ...]. Reply naturally to it; never say you cannot see images.');
   } else if (incomingBody.includes('[Voice Note Transcribed]:')) {
-    messages.push({
-      role: 'system',
-      content: 'The user sent a voice message. The transcribed text of their voice message is provided. Answer their voice message content directly and naturally.'
-    });
+    notes.push('They sent a voice message, transcribed above. Answer what they said.');
   } else if (incomingBody.includes('[Voice Note Received]')) {
-    messages.push({
-      role: 'system',
-      content: 'The user sent a voice message. Inform them warmly that you received their voice note and ' + owner + ' will listen to it soon.'
-    });
+    notes.push(`They sent a voice message. Say warmly that it arrived and ${owner} will listen to it soon.`);
   }
-
   const unreadable = unreadableContext(incomingBody, owner);
-  if (unreadable) messages.push({ role: 'system', content: unreadable });
+  if (unreadable) notes.push(unreadable);
 
-  messages.push({ role: 'user', content: incomingBody });
+  notes.push(
+    isFirstReply
+      ? `This is your first reply to them: start with the GREETING, then introduce yourself ("I'm ${assistant}, ${owner}'s assistant"), then answer.`
+      : 'You have already introduced yourself: do not do it again, answer directly.'
+  );
+  notes.push(`Their latest message is in ${languageHint}: reply in ${languageHint}.`);
+
+  messages.push({ role: 'system', content: notes.join('\n') });
+  messages.push({ role: 'user', content: clip(incomingBody, 2000) });
   return messages;
 }
 
@@ -119,7 +105,15 @@ export async function generateReply({
   const names = { assistant: settings.assistantName, owner: settings.effectiveOwnerName };
   const contact = getContact(contactId);
 
+  // An exact trigger gets the owner's own answer at no cost. Not on the first
+  // reply, which still needs the greeting and introduction.
+  const ruleReply = isFirstReply ? null : matchCustomRule(incomingBody, settings.customRules);
+  if (ruleReply) {
+    return { reply: ruleReply, model: settings.model, promptTokens: 0, cachedTokens: 0, completionTokens: 0, fallback: false, fromRule: true };
+  }
+
   const messages = buildMessages({
+    assistant: names.assistant,
     owner: names.owner,
     personalContext: [
       knowledgeContext(settings.knowledge, names.owner),
@@ -128,9 +122,9 @@ export async function generateReply({
         relationship: contact?.relationship,
         note: contact?.note,
         facts: settings.memoryEnabled ? listFacts(contactId) : []
-      }),
-      timeContext(new Date(), config.timezone, settings.religion)
+      })
     ],
+    timeNote: timeContext(new Date(), config.timezone, settings.religion),
     systemPrompt: buildSystemPrompt({
       ...names,
       profile: {
@@ -172,6 +166,7 @@ export async function generateReply({
       reply,
       model,
       promptTokens: usage.prompt_tokens || 0,
+      cachedTokens: cachedTokensOf(usage),
       completionTokens: usage.completion_tokens || 0,
       fallback: false
     };
@@ -182,6 +177,7 @@ export async function generateReply({
       reply: buildFallback(names, languageHint, currentActivity?.type === 'mode' ? currentActivity.title : ''),
       model,
       promptTokens: 0,
+      cachedTokens: 0,
       completionTokens: 0,
       fallback: true
     };
@@ -220,6 +216,7 @@ export async function describeImage(media, caption = '') {
     description: description.replace(/\s+/g, ' ').slice(0, 300),
     model: IMAGE_MODEL,
     promptTokens: usage.prompt_tokens || 0,
+    cachedTokens: cachedTokensOf(usage),
     completionTokens: usage.completion_tokens || 0
   };
 }

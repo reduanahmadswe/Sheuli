@@ -67,7 +67,7 @@ export async function generateVoiceReplyAudio(text, voice = 'nova') {
   try {
     // Ogg/Opus is what WhatsApp's own voice notes use.
     const response = await openai.audio.speech.create({
-      model: 'tts-1-hd',
+      model: 'tts-1',
       voice: voice || 'nova',
       input: text,
       response_format: 'opus'
