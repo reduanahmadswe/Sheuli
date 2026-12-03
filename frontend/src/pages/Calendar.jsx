@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { LuPencil, LuTrash2, LuArrowUp, LuRefreshCw } from 'react-icons/lu';
+import { LuPencil, LuTrash2, LuArrowUp, LuRefreshCw, LuPlus, LuChevronLeft, LuChevronRight, LuX } from 'react-icons/lu';
 import api from '../lib/api.js';
 import GoogleButton from '../components/GoogleButton.jsx';
+import { TimeGrid, MonthGrid } from '../components/CalendarGrid.jsx';
+import { addDays, addMonths, dayKey, dayStart, formatKey, visibleDays } from '../lib/calendarDays.js';
 import { googleError, googleUrl } from '../lib/google.js';
 import { inputToIso, isoToInput } from '../lib/zoned.js';
 import { tr, dateLocale } from '../lib/i18n.js';
 
-const RANGES = [
-  ['today', tr('Today'), 1],
-  ['week', tr('This week'), 7],
-  ['month', tr('Upcoming'), 30]
+const VIEWS = [
+  ['day', tr('Day')],
+  ['week', tr('Week')],
+  ['month', tr('Month')]
 ];
+// A phone starts on one day; there is room for a week from tablets up.
+const firstView = () => (window.matchMedia('(max-width: 640px)').matches ? 'day' : 'week');
 const SOURCE_LABEL = { manual: tr('A mode I switched on'), calendar: tr('Calendar events'), schedule: tr('Reply timetable mode') };
 const PRIVACY = [
   ['private', tr('Private'), tr('People only hear a general word, like “in a meeting”.')],
@@ -33,6 +37,26 @@ function Card({ title, hint, action, children }) {
   );
 }
 
+function Dialog({ title, onClose, children }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-line bg-card p-5 shadow-lift">
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <h3 className="min-w-0 break-words text-lg font-semibold text-ink">{title}</h3>
+          <button type="button" onClick={onClose} aria-label={tr('Close')} className="btn-ghost px-2"><LuX className="h-5 w-5" aria-hidden="true" /></button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export default function Calendar() {
   const [params] = useSearchParams();
   const [account, setAccountInfo] = useState(null);
@@ -42,8 +66,11 @@ export default function Calendar() {
   const [timezone, setTimezone] = useState('Asia/Dhaka');
   const [calendars, setCalendars] = useState([]);
   const [modes, setModes] = useState([]);
-  const [range, setRange] = useState('week');
+  const [view, setView] = useState(firstView);
+  const [anchor, setAnchor] = useState(() => dayKey(new Date(), 'Asia/Dhaka'));
   const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [picked, setPicked] = useState(null);
   const [form, setForm] = useState(BLANK);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(() => {
@@ -56,10 +83,9 @@ export default function Calendar() {
     setNotice({ text: err.response?.data?.error ? tr(err.response.data.error) : fallback, error: true });
 
   const loadEvents = useCallback(async () => {
-    const days = RANGES.find((r) => r[0] === range)[2];
-    const now = new Date();
-    const from = range === 'today' ? new Date(new Date().setHours(0, 0, 0, 0)) : now;
-    const to = range === 'today' ? new Date(new Date().setHours(23, 59, 59, 999)) : new Date(now.getTime() + days * 86400000);
+    const days = visibleDays(view, anchor);
+    const from = dayStart(days[0], timezone);
+    const to = dayStart(addDays(days[days.length - 1], 1), timezone);
     const [list, state] = await Promise.all([
       api.get('/calendar/events', { params: { from: from.toISOString(), to: to.toISOString(), q: search || undefined } }),
       api.get('/calendar/availability')
@@ -67,7 +93,7 @@ export default function Calendar() {
     setEvents(list.data.events);
     setTimezone(list.data.timezone);
     setAvailability(state.data);
-  }, [range, search]);
+  }, [view, anchor, search, timezone]);
 
   const loadAll = useCallback(async () => {
     const [acc, set, mode] = await Promise.all([api.get('/account').catch(() => ({ data: null })), api.get('/settings'), api.get('/settings/modes')]);
@@ -116,11 +142,39 @@ export default function Calendar() {
     e.preventDefault();
     const body = { title: form.title, start: inputToIso(form.start, timezone), end: inputToIso(form.end, timezone), calendarId: form.calendarId || undefined };
     const ok = await run(() => (form.id ? api.patch(`/calendar/events/${encodeURIComponent(form.id)}`, body) : api.post('/calendar/events', body)));
-    if (ok) setForm(BLANK);
+    if (ok) closeForm();
   };
+
+  const closeForm = () => {
+    setForm(BLANK);
+    setEditing(false);
+  };
+
+  const newEvent = (day, hour) => {
+    const at = (h) => (h < 24 ? `${day}T${String(h).padStart(2, '0')}:00` : `${addDays(day, 1)}T00:00`);
+    setPicked(null);
+    setNotice(null);
+    setForm({ ...BLANK, start: at(hour), end: at(hour + 1) });
+    setEditing(true);
+  };
+
+  const editEvent = (e) => {
+    setPicked(null);
+    setNotice(null);
+    setForm({ id: e.id, calendarId: e.calendarId, title: e.title, start: isoToInput(e.start, timezone), end: isoToInput(e.end, timezone) });
+    setEditing(true);
+  };
+
+  const openDay = (day) => {
+    setAnchor(day);
+    setView('day');
+  };
+
+  const step = (n) => setAnchor((a) => (view === 'month' ? addMonths(a, n) : addDays(a, view === 'week' ? 7 * n : n)));
 
   const remove = (event) => {
     if (!window.confirm(tr('Delete “{title}”?', { title: event.title || tr('(no title)') }))) return;
+    setPicked(null);
     run(() => api.delete(`/calendar/events/${encodeURIComponent(event.id)}`, { params: { calendarId: event.calendarId } }), tr('Deleted'));
   };
 
@@ -157,15 +211,112 @@ export default function Calendar() {
     save({ modePriority: next });
   };
 
+  const days = visibleDays(view, anchor);
+  const heading =
+    view === 'day'
+      ? formatKey(anchor, dateLocale, { weekday: 'long', day: 'numeric', month: 'long' })
+      : formatKey(view === 'week' ? days[6] : anchor, dateLocale, { month: 'long', year: 'numeric' });
+  const writable = calendars.filter((c) => c.selected && c.writable !== false);
+
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <h1 className="page-title">{tr('Calendar')}</h1>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="page-title">{tr('Calendar')}</h1>
+        <button type="button" onClick={() => newEvent(view === 'day' ? anchor : dayKey(new Date(), timezone), 10)} className="btn-primary px-5">
+          <LuPlus className="h-4 w-4" aria-hidden="true" />
+          {tr('New event')}
+        </button>
+      </div>
       {notice && (
         <p role="status" className={`rounded-xl border px-3 py-2 text-sm ${notice.error ? 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300' : 'border-emerald-500/30 bg-emerald-500/10 text-ink'}`}>
           {notice.text}
         </p>
       )}
 
+      {connection && !connection.connected && connection.available && (
+        <div className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-muted">{tr('Connect it so replies know when you are busy. Without it, events you add stay in Sheuli.')}</p>
+          <GoogleButton href={googleUrl('calendar')} className="sm:!w-auto sm:px-6">{tr('Connect Google Calendar')}</GoogleButton>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setAnchor(dayKey(new Date(), timezone))} className="btn-secondary px-4">{tr('Today')}</button>
+        <button type="button" onClick={() => step(-1)} aria-label={tr('Previous')} className="btn-ghost px-3"><LuChevronLeft className="h-5 w-5" aria-hidden="true" /></button>
+        <button type="button" onClick={() => step(1)} aria-label={tr('Next')} className="btn-ghost px-3"><LuChevronRight className="h-5 w-5" aria-hidden="true" /></button>
+        <h2 className="mr-auto text-lg font-semibold text-ink">{heading}</h2>
+        {connection?.connected && (
+          <button type="button" disabled={busy} onClick={() => run(() => api.post('/calendar/sync'), tr('Synced'))} className="btn-ghost px-3" aria-label={tr('Sync now')} title={tr('Sync now')}>
+            <LuRefreshCw className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+        <div className="flex rounded-full border border-line p-1">
+          {VIEWS.map(([value, name]) => (
+            <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)} className={`min-h-[36px] rounded-full px-3 text-sm font-semibold ${view === value ? 'bg-accent text-white' : 'text-muted hover:text-ink'}`}>
+              {name}
+            </button>
+          ))}
+        </div>
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr('Search events')} aria-label={tr('Search events')} className="input w-full sm:w-48" />
+      </div>
+
+      {!events ? (
+        <p className="animate-pulse text-sm text-muted">{tr('Loading…')}</p>
+      ) : view === 'month' ? (
+        <MonthGrid days={days} month={anchor.slice(0, 7)} events={events} timezone={timezone} onDay={openDay} onEvent={setPicked} />
+      ) : (
+        <TimeGrid days={days} events={events} timezone={timezone} onDay={openDay} onSlot={newEvent} onEvent={setPicked} />
+      )}
+      <p className="text-xs text-muted">{tr('Tap an empty time to add an event.')} {timezone}</p>
+
+      {picked && (
+        <Dialog title={picked.title || tr('(no title)')} onClose={() => setPicked(null)}>
+          <p className="text-sm text-muted">{when(picked)}{picked.source === 'local' ? ` · ${tr('Saved in Sheuli')}` : ''}</p>
+          {picked.location && <p className="mt-1 text-sm text-muted">{picked.location}</p>}
+          <div className="mt-4 flex gap-2">
+            {picked.source === 'google' && !picked.allDay && (
+              <button type="button" onClick={() => editEvent(picked)} className="btn-primary px-5">
+                <LuPencil className="h-4 w-4" aria-hidden="true" />
+                {tr('Edit')}
+              </button>
+            )}
+            <button type="button" disabled={busy} onClick={() => remove(picked)} className="btn-secondary px-4">
+              <LuTrash2 className="h-4 w-4" aria-hidden="true" />
+              {tr('Delete')}
+            </button>
+          </div>
+        </Dialog>
+      )}
+
+      {editing && (
+        <Dialog title={form.id ? tr('Edit event') : tr('New event')} onClose={closeForm}>
+          <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+            <input autoFocus value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={tr('Title')} aria-label={tr('Title')} className="input sm:col-span-2" />
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-muted">{tr('Starts')}</span>
+              <input type="datetime-local" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} className="input" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-muted">{tr('Ends')}</span>
+              <input type="datetime-local" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} className="input" />
+            </label>
+            {!form.id && writable.length > 1 && (
+              <select value={form.calendarId} onChange={(e) => setForm({ ...form, calendarId: e.target.value })} aria-label={tr('Google Calendar')} className="input sm:col-span-2">
+                {writable.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            )}
+            {notice?.error && <p className="text-sm text-red-700 dark:text-red-300 sm:col-span-2">{notice.text}</p>}
+            <div className="flex gap-2 sm:col-span-2">
+              <button type="submit" disabled={busy || !form.title.trim() || !form.start || !form.end} className="btn-primary px-6">{form.id ? tr('Save') : tr('Add')}</button>
+              <button type="button" onClick={closeForm} className="btn-secondary px-4">{tr('Cancel')}</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+
+      <details className="card p-4 sm:p-6" open={Boolean(params.get('google') || params.get('error'))}>
+        <summary className="min-h-[32px] cursor-pointer text-sm font-semibold text-brand">{tr('Calendar settings')}</summary>
+        <div className="mt-4 space-y-4">
       {availability && (
         <Card title={tr('Availability right now')}>
           <p className="flex items-center gap-2 text-lg font-semibold text-ink">
@@ -215,60 +366,6 @@ export default function Calendar() {
         )}
       </Card>
 
-      <Card title={tr('Events')}>
-        <div className="flex flex-wrap items-center gap-2">
-          {RANGES.map(([value, label]) => (
-            <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)} className={`min-h-[40px] rounded-full border px-4 text-sm font-semibold ${range === value ? 'border-saffron bg-saffron/10 text-ink' : 'border-line text-muted'}`}>
-              {label}
-            </button>
-          ))}
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr('Search events')} aria-label={tr('Search events')} className="input sm:ml-auto sm:w-56" />
-        </div>
-        {!events ? (
-          <p className="mt-4 animate-pulse text-sm text-muted">{tr('Loading…')}</p>
-        ) : !events.length ? (
-          <p className="mt-4 text-sm text-muted">{tr('No events here.')}</p>
-        ) : (
-          <ul className="mt-3 divide-y divide-line">
-            {events.map((e) => (
-              <li key={`${e.calendarId || ''}${e.id}`} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-ink">{e.title || tr('(no title)')}</p>
-                  <p className="text-xs text-muted">{when(e)}{e.source === 'local' ? ` · ${tr('Saved in Sheuli')}` : ''}</p>
-                </div>
-                <div className="flex shrink-0 gap-1">
-                  {e.source === 'google' && !e.allDay && (
-                    <button type="button" aria-label={tr('Edit')} onClick={() => setForm({ id: e.id, calendarId: e.calendarId, title: e.title, start: isoToInput(e.start, timezone), end: isoToInput(e.end, timezone) })} className="btn-ghost px-3">
-                      <LuPencil className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  )}
-                  <button type="button" aria-label={tr('Delete')} disabled={busy} onClick={() => remove(e)} className="btn-ghost px-3">
-                    <LuTrash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <form onSubmit={submit} className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
-          <h3 className="text-sm font-semibold text-ink sm:col-span-2">{form.id ? tr('Edit event') : tr('New event')}</h3>
-          <input value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={tr('Title')} aria-label={tr('Title')} className="input sm:col-span-2" />
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-muted">{tr('Starts')} ({timezone})</span>
-            <input type="datetime-local" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} className="input" />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-muted">{tr('Ends')}</span>
-            <input type="datetime-local" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} className="input" />
-          </label>
-          <div className="flex gap-2 sm:col-span-2">
-            <button type="submit" disabled={busy || !form.title.trim() || !form.start || !form.end} className="btn-primary px-6">{form.id ? tr('Save') : tr('Add')}</button>
-            {form.id && <button type="button" onClick={() => setForm(BLANK)} className="btn-secondary px-4">{tr('Cancel')}</button>}
-          </div>
-        </form>
-      </Card>
-
       <Card title={tr('Calendar privacy')} hint={tr('Descriptions and guests are never shared.')}>
         <div className="grid gap-2 sm:grid-cols-3">
           {PRIVACY.map(([value, title, text]) => (
@@ -313,6 +410,8 @@ export default function Calendar() {
           </select>
         </label>
       </Card>
+        </div>
+      </details>
     </div>
   );
 }

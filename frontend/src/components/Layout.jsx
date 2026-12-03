@@ -3,19 +3,17 @@ import {
   LuMessageCircle,
   LuUsers,
   LuSettings,
-  LuScrollText,
-  LuUserRound,
   LuWallet,
   LuTriangleAlert,
   LuLogOut,
   LuEllipsis,
   LuCalendarDays,
-  LuBlocks,
   LuX
 } from 'react-icons/lu';
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import Logo from './Logo.jsx';
+import SettingsTabs, { SETTINGS_PATHS } from './SettingsTabs.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import LanguageToggle from './LanguageToggle.jsx';
 import { AppFooter, MadeBy } from './Footer.jsx';
@@ -30,16 +28,16 @@ const NAV_ITEMS = [
   { to: '/', label: tr('Overview'), short: tr('Home'), icon: LuHouse, end: true },
   { to: '/messages', label: tr('Live Messages'), short: tr('Chats'), icon: LuMessageCircle },
   { to: '/contacts', label: tr('Contacts'), short: tr('Contacts'), icon: LuUsers },
-  { to: '/profile', label: tr('Profile'), short: tr('Profile'), icon: LuUserRound },
-  { to: '/settings', label: tr('Settings'), short: tr('Settings'), icon: LuSettings },
   { to: '/calendar', label: tr('Calendar'), short: tr('Calendar'), icon: LuCalendarDays },
-  { to: '/account', label: tr('Account & integrations'), short: tr('Account'), icon: LuBlocks },
-  { to: '/logs', label: tr('Logs'), short: tr('Logs'), icon: LuScrollText },
-  { to: '/billing', label: tr('Buy credit'), short: tr('Buy credit'), icon: LuWallet }
+  // One entry for the account, connections, assistant, replies and logs pages.
+  { to: '/account', label: tr('Settings'), short: tr('Settings'), icon: LuSettings, paths: SETTINGS_PATHS }
 ];
-// The phone tab bar holds five; the rest sit in the "More" menu.
-const TAB_ITEMS = NAV_ITEMS.slice(0, 5);
-const MORE_ITEMS = NAV_ITEMS.slice(5);
+// All five fit the phone tab bar; buying credit sits in the "More" menu.
+const TAB_ITEMS = NAV_ITEMS;
+const MORE_ITEMS = [{ to: '/billing', label: tr('Buy credit'), icon: LuWallet }];
+
+// "Settings" stays highlighted on every page that has the settings tabs.
+const navClass = (item, pathname, isActive) => isActive || Boolean(item.paths?.includes(pathname));
 
 // Live indicator for the dashboard's own connection to the server — green
 // when connected, red while reconnecting — independent of WhatsApp itself.
@@ -173,6 +171,7 @@ function MoreMenu({ signedIn, onLogout }) {
 
 export default function Layout({ children }) {
   const assistant = useAssistantName();
+  const location = useLocation();
   const { logout } = useAuth();
   const navigate = useNavigate();
   const { user, bot } = useAccount();
@@ -239,13 +238,13 @@ export default function Layout({ children }) {
                 end={item.end}
                 className={({ isActive }) =>
                   `group relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${
-                    isActive ? 'bg-saffron/10 text-accent-strong' : 'text-muted hover:bg-soft hover:text-ink'
+                    navClass(item, location.pathname, isActive) ? 'bg-saffron/10 text-accent-strong' : 'text-muted hover:bg-soft hover:text-ink'
                   }`
                 }
               >
                 {({ isActive }) => (
                   <>
-                    {isActive && <span className="absolute -left-4 h-6 w-1 rounded-r-full bg-saffron" aria-hidden="true" />}
+                    {navClass(item, location.pathname, isActive) && <span className="absolute -left-4 h-6 w-1 rounded-r-full bg-saffron" aria-hidden="true" />}
                     <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                     {item.label}
                   </>
@@ -325,6 +324,7 @@ export default function Layout({ children }) {
                 {tr('Your assistant is starting up… this takes a few seconds.')}
               </div>
             )}
+            {!admin && SETTINGS_PATHS.includes(location.pathname) && <SettingsTabs />}
             {children}
             <AppFooter />
           </div>
@@ -343,13 +343,13 @@ export default function Layout({ children }) {
               end={item.end}
               className={({ isActive }) =>
                 `flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
-                  isActive ? 'text-accent-strong' : 'text-muted hover:text-ink'
+                  navClass(item, location.pathname, isActive) ? 'text-accent-strong' : 'text-muted hover:text-ink'
                 }`
               }
             >
               {({ isActive }) => (
                 <>
-                  <span className={`flex h-7 w-12 items-center justify-center rounded-full transition ${isActive ? 'bg-saffron/15' : ''}`}>
+                  <span className={`flex h-7 w-12 items-center justify-center rounded-full transition ${navClass(item, location.pathname, isActive) ? 'bg-saffron/15' : ''}`}>
                     <item.icon className="h-5 w-5" aria-hidden="true" />
                   </span>
                   {item.short}

@@ -1080,5 +1080,18 @@ export default {
   'Telegram is not connected right now.': 'Telegram এখন যুক্ত নেই।',
   'Telegram did not accept the message.': 'Telegram মেসেজটি নেয়নি।',
   "Telegram too": "Telegram-এও",
-  "Connect your own Telegram bot. Anyone who messages it gets the same smart replies, next to WhatsApp.": "নিজের Telegram বট যুক্ত করুন। WhatsApp-এর পাশাপাশি যে কেউ বটে মেসেজ দিলে একই রকম স্মার্ট উত্তর পাবে।"
+  "Connect your own Telegram bot. Anyone who messages it gets the same smart replies, next to WhatsApp.": "নিজের Telegram বট যুক্ত করুন। WhatsApp-এর পাশাপাশি যে কেউ বটে মেসেজ দিলে একই রকম স্মার্ট উত্তর পাবে।",
+  "Day": "দিন",
+  "Week": "সপ্তাহ",
+  "Month": "মাস",
+  "Previous": "আগের",
+  "Tap an empty time to add an event.": "ইভেন্ট যোগ করতে খালি সময়ে চাপ দিন।",
+  "Calendar settings": "ক্যালেন্ডার সেটিংস",
+  "Account & connections": "অ্যাকাউন্ট ও সংযোগ",
+  "Connections": "সংযোগ",
+  "Tap a channel to connect it or change it here.": "যুক্ত করতে বা বদলাতে যেকোনো একটিতে চাপ দিন, এখানেই হবে।",
+  "Open calendar": "ক্যালেন্ডার খুলুন",
+  "Set a password below before you disconnect Google.": "Google বিচ্ছিন্ন করার আগে নিচে একটি পাসওয়ার্ড দিন।",
+  "My assistant": "আমার অ্যাসিস্ট্যান্ট",
+  "Assistant": "অ্যাসিস্ট্যান্ট"
 };

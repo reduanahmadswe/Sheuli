@@ -202,7 +202,7 @@ export default function Profile() {
   return (
     <div className="space-y-5">
       <div className="hero p-5 sm:p-7">
-        <h1 className="page-title">{tr('Profile')}</h1>
+        <h1 className="page-title">{tr('My assistant')}</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted">
           {tr('Tell {assistant} who you are and how you like to talk. These rules are used in every reply, so the answers sound like you — friendly, warm and human.', { assistant })}
         </p>
