@@ -319,7 +319,7 @@ export default function Admin() {
   );
   const sections = [
     { title: tr('Users'), empty: tr('No users found.'), list: matches.filter((u) => !isSuperAdmin(u)) },
-    { title: tr('Super admins'), empty: tr('No super admins found.'), list: matches.filter(isSuperAdmin) }
+    ...(idleOnly ? [] : [{ title: tr('Super admins'), empty: tr('No super admins found.'), list: matches.filter(isSuperAdmin) }])
   ];
 
   const pending = data?.totals.pendingTopups || 0;
