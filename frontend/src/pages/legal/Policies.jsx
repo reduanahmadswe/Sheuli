@@ -76,9 +76,9 @@ const DELETION = [
     title: 'What happens then',
     body: [
       [
-        'Your assistant stops, and your login, business details and Google access are removed at once.',
-        'Your chats, contacts, settings and WhatsApp session are set aside and erased after 30 days, so a mistake can still be put right.',
-        'Payment and usage records are kept as business accounts, for as long as the law requires.'
+        'Your WhatsApp is logged out and your assistant stops.',
+        'Your login, business details, Google access, chats, contacts, settings, backups, points history and usage are erased at once. This cannot be undone.',
+        'Payment requests are erased too. Only the transaction IDs of accepted payments are kept, so the same payment cannot be claimed twice.'
       ]
     ]
   },

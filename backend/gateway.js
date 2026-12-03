@@ -52,6 +52,7 @@ import { decryptSecret } from './secrets.js';
 import { googleConfig, revokeToken } from './google.js';
 import { createGoogleAuth, createGoogleAccountRoutes } from './googleAuth.js';
 import { validateBusiness } from './business.js';
+import { mountFrontend } from './frontend.js';
 import { isSuperAdmin, canHaveBot, isProtectedAccount, roleChangeError } from './roles.js';
 import {
   ensureBillingSchema,
@@ -86,7 +87,7 @@ dotenv.config({ path: path.join(rootDir, '.env') });
 const log = pino({ base: { app: 'gateway' } });
 
 const env = process.env;
-const PORT = Number(env.PORT) || 3000;
+const PORT = Number(env.PORT) || 5000;
 const STORAGE_DIR = path.resolve(rootDir, env.STORAGE_DIR || './');
 const MASTER_DB_PATH = path.join(STORAGE_DIR, 'master', 'master.db');
 const TENANTS_DIR = path.join(STORAGE_DIR, 'tenants');
@@ -248,6 +249,34 @@ function startBot(userId) {
 
   waitUntilReady(userId, bot);
   return bot;
+}
+
+// Logs the user's WhatsApp out through their own bot, so this server also
+// disappears from "Linked devices" on their phone. Returns 'unlinked', or
+// 'not-running' when the bot was off (the session files are erased anyway,
+// and WhatsApp drops a device that never comes back).
+function unlinkWhatsApp(userId) {
+  const bot = bots.get(Number(userId));
+  if (!bot?.proc || !bot.ready) return Promise.resolve('not-running');
+  return new Promise((resolve) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port: bot.port,
+        path: '/api/whatsapp/logout',
+        method: 'POST',
+        timeout: 20_000,
+        headers: { 'x-internal-auth': INTERNAL_SECRET, 'content-type': 'application/json' }
+      },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode === 200 ? 'unlinked' : 'failed');
+      }
+    );
+    req.on('error', () => resolve('failed'));
+    req.on('timeout', () => req.destroy());
+    req.end('{}');
+  });
 }
 
 function stopBot(userId) {
@@ -663,17 +692,18 @@ admin.post('/users/:id/delete', async (req, res) => {
 
   // Disabled first, so an open browser tab cannot start the bot again.
   setUserDisabled(user.id, true);
+  const whatsapp = await unlinkWhatsApp(user.id);
   await stopBot(user.id);
   const tokens = [getCalendarConnection(user.id), getSheetsConnection(user.id), getGmailConnection(user.id)]
     .map((c) => c && (decryptSecret(c.refresh_token) || decryptSecret(c.access_token)))
     .filter(Boolean);
   await Promise.allSettled(tokens.map((token) => revokeToken(token)));
-  deleteAccount({ userId: user.id, tenantsDir: TENANTS_DIR, deletedDir: DELETED_DIR });
-  log.info({ userId: user.id, by: req.user.id }, 'Account deleted');
+  deleteAccount({ userId: user.id, tenantsDir: TENANTS_DIR });
+  log.info({ userId: user.id, by: req.user.id, whatsapp }, 'Account deleted');
 
   // A place is free: start anyone who was turned away because the server was full.
   for (const [id, bot] of bots) if (!bot.proc && bot.error) startBot(id);
-  res.json({ ok: true });
+  res.json({ ok: true, whatsapp });
 });
 
 admin.get('/stats', (req, res) => {
@@ -792,11 +822,7 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 // ── Dashboard ──
-const dashboardDist = path.join(rootDir, 'frontend', 'dist');
-if (fs.existsSync(dashboardDist)) {
-  app.use(express.static(dashboardDist));
-  app.get('*', (req, res) => res.sendFile(path.join(dashboardDist, 'index.html')));
-}
+mountFrontend(app, rootDir, env);
 
 app.use((err, req, res, next) => {
   log.error({ err: err.message }, 'Unhandled gateway error');

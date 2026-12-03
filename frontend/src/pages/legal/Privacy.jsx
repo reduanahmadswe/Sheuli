@@ -68,7 +68,7 @@ const SECTIONS = [
   {
     title: 'How long we keep it',
     body: [
-      'Messages and notes stay until you clear them in the dashboard or delete your account. When an account is deleted, its chats, contacts and WhatsApp session, with their daily backups, are set aside and erased after 30 days. Account and billing records may be kept longer where the law requires.'
+      'Messages and notes stay until you clear them in the dashboard or delete your account. When an account is deleted, its WhatsApp is logged out and its chats, contacts, WhatsApp session and daily backups are erased at once, with its payment requests. Only the transaction IDs of accepted payments are kept, so the same payment cannot be claimed twice.'
     ]
   },
   {

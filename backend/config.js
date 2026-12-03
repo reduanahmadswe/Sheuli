@@ -43,7 +43,7 @@ export const config = {
   // as a stopgap.
   pinnedWebVersion: process.env.WA_WEB_VERSION || null,
 
-  port: Number(process.env.PORT) || 3000,
+  port: Number(process.env.PORT) || 5000,
   timezone: process.env.TIMEZONE || 'Asia/Dhaka',
 
   openaiApiKey: required('OPENAI_API_KEY', process.env.OPENAI_API_KEY),

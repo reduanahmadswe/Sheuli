@@ -89,6 +89,13 @@ export function ensureBillingSchema() {
     CREATE INDEX IF NOT EXISTS topup_user ON topup_requests (user_id, id);
     CREATE INDEX IF NOT EXISTS topup_trx ON topup_requests (method_kind, trx_id);
     CREATE TABLE IF NOT EXISTS billing_meta (key TEXT PRIMARY KEY, value TEXT);
+    -- Transaction IDs of deleted accounts' payments: only the ID, nothing
+    -- about the person, so the same payment cannot be claimed twice.
+    CREATE TABLE IF NOT EXISTS used_trx (
+      method_kind TEXT NOT NULL,
+      trx_id TEXT NOT NULL,
+      PRIMARY KEY (method_kind, trx_id)
+    );
   `);
 }
 
@@ -325,8 +332,11 @@ export function createTopupRequest(userId, input = {}) {
     const pending = d.prepare("SELECT COUNT(*) AS n FROM topup_requests WHERE user_id = ? AND status = 'pending'").get(userId).n;
     if (pending >= MAX_PENDING_PER_USER) return { error: 'You already have payments waiting for approval. Please wait for them first.' };
     const used = d
-      .prepare("SELECT 1 FROM topup_requests WHERE method_kind = ? AND trx_id = ? AND status != 'rejected'")
-      .get(method.kind, trxId);
+      .prepare(
+        `SELECT 1 FROM topup_requests WHERE method_kind = ? AND trx_id = ? AND status != 'rejected'
+         UNION ALL SELECT 1 FROM used_trx WHERE method_kind = ? AND trx_id = ?`
+      )
+      .get(method.kind, trxId, method.kind, trxId);
     if (used) return { error: 'This transaction ID has already been submitted.' };
     const info = d
       .prepare(

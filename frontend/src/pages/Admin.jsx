@@ -412,7 +412,7 @@ export default function Admin() {
       {doomed && (
         <ConfirmWord
           title={tr('Delete {email}?', { email: doomed.email })}
-          text={tr('Their login, chats, contacts, settings and remaining {credit} are removed and their assistant stops. This cannot be undone from the dashboard. Payment records are kept.', { credit: formatUsd(doomed.balance) })}
+          text={tr('Their WhatsApp is logged out, and their login, chats, contacts, settings, history and remaining {credit} are erased from the server for good. This cannot be undone.', { credit: formatUsd(doomed.balance) })}
           word="delete"
           action={tr('Delete account')}
           onClose={() => setDoomed(null)}

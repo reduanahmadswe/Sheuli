@@ -1,8 +1,8 @@
-// Removing an account from the super-admin panel. The login and everything
-// linked to it go at once. The person's folder (chats, contacts, WhatsApp
-// session) is moved aside and erased after a grace period, so one wrong click
-// can still be undone on the server. Payment and usage records stay: they are
-// the shop's own accounts.
+// Removing an account from the super-admin panel. Everything goes at once and
+// for good: the login, business details, Google access, points history and
+// usage, payment requests, and the person's folder (chats, contacts,
+// settings, backups and the WhatsApp session). Only the bare transaction IDs
+// of accepted payments are kept (used_trx), so a payment cannot be claimed twice.
 import fs from 'node:fs';
 import path from 'node:path';
 import { getMasterDb } from './master.js';
@@ -27,7 +27,7 @@ export function lastUsedOn(userId) {
 }
 
 // The bot must already be stopped.
-export function deleteAccount({ userId, tenantsDir, deletedDir, now = new Date() }) {
+export function deleteAccount({ userId, tenantsDir }) {
   const db = getMasterDb();
   db.transaction(() => {
     db.prepare('DELETE FROM business_members WHERE user_id = ? OR business_id IN (SELECT id FROM businesses WHERE owner_user_id = ?)').run(userId, userId);
@@ -35,19 +35,24 @@ export function deleteAccount({ userId, tenantsDir, deletedDir, now = new Date()
     for (const table of ['google_calendar', 'google_sheets', 'google_gmail']) {
       db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
     }
+    db.prepare(
+      `INSERT OR IGNORE INTO used_trx (method_kind, trx_id)
+       SELECT method_kind, trx_id FROM topup_requests WHERE user_id = ? AND status != 'rejected'`
+    ).run(userId);
+    db.prepare('DELETE FROM topup_requests WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM credit_log WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM usage_daily WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM users WHERE id = ?').run(userId);
   })();
 
-  const from = path.join(tenantsDir, String(Number(userId)));
-  if (!fs.existsSync(from)) return { folder: null };
-  fs.mkdirSync(deletedDir, { recursive: true });
-  const folder = path.join(deletedDir, `${Number(userId)}-${now.getTime()}`);
-  fs.renameSync(from, folder);
-  return { folder };
+  const folder = path.join(tenantsDir, String(Number(userId)));
+  const hadFolder = fs.existsSync(folder);
+  fs.rmSync(folder, { recursive: true, force: true });
+  return { erased: hadFolder };
 }
 
-// Erases set-aside folders older than the grace period. The time is read from
-// the folder name, so copying or restoring files does not reset it.
+// Older versions set deleted folders aside here for a grace period; this
+// erases what is left of them. The time is read from the folder name.
 export function purgeDeleted(deletedDir, now = Date.now()) {
   if (!fs.existsSync(deletedDir)) return 0;
   let removed = 0;

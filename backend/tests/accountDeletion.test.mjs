@@ -37,32 +37,47 @@ const cases = {
     assert.equal(check(buyer), null);
   },
 
-  'the account goes, other accounts and money records stay': () => {
+  'the account and all its data go, other accounts stay': () => {
     master.chargeUsage(buyer.id, 0.01, 'chat');
     assert.match(lastUsedOn(buyer.id), /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(lastUsedOn(idle.id), null);
     master.getMasterDb().prepare('INSERT INTO businesses (owner_user_id, name) VALUES (?, ?)').run(idle.id, 'Shop');
     fs.mkdirSync(path.join(tenants, String(idle.id), 'data'), { recursive: true });
+    fs.writeFileSync(path.join(tenants, String(idle.id), 'data', 'app.db'), 'x');
     fs.mkdirSync(path.join(tenants, String(buyer.id)), { recursive: true });
 
-    const { folder } = deleteAccount({ userId: idle.id, tenantsDir: tenants, deletedDir: deleted });
+    assert.deepEqual(deleteAccount({ userId: idle.id, tenantsDir: tenants }), { erased: true });
     assert.equal(master.getUserById(idle.id), undefined);
     assert.equal(master.getMasterDb().prepare('SELECT COUNT(*) AS n FROM businesses WHERE owner_user_id = ?').get(idle.id).n, 0);
     assert.ok(!fs.existsSync(path.join(tenants, String(idle.id))));
-    assert.ok(fs.existsSync(path.join(folder, 'data')));
     assert.ok(master.getUserById(buyer.id));
     assert.ok(fs.existsSync(path.join(tenants, String(buyer.id))));
 
-    deleteAccount({ userId: buyer.id, tenantsDir: tenants, deletedDir: deleted });
-    assert.equal(billing.listRequests({ status: 'approved' }).length, 1);
+    deleteAccount({ userId: buyer.id, tenantsDir: tenants });
+    const count = (table) => master.getMasterDb().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`).get(buyer.id).n;
+    assert.equal(count('usage_daily'), 0);
+    assert.equal(count('credit_log'), 0);
+    assert.ok(!fs.existsSync(path.join(tenants, String(buyer.id))));
+    assert.equal(count('topup_requests'), 0);
+    assert.equal(billing.listRequests({ status: 'approved' }).length, 0);
+    // Only the transaction ID is remembered, so the same payment cannot be claimed again.
+    const other = make('other@example.com');
+    const [method] = billing.listMethods({ admin: true });
+    const [pack] = billing.listPackages({ admin: true });
+    assert.match(billing.createTopupRequest(other.id, { packageId: pack.id, methodId: method.id, sender: '01811223344', trxId: 'TRXDEL1' }).error, /already been submitted/);
     // The email is free again, and the old number is never reused.
     assert.ok(make('idle@example.com').id > buyer.id);
   },
 
-  'set-aside folders are erased only after the grace period': () => {
-    const before = fs.readdirSync(deleted).length;
+  'a missing folder is fine': () => {
+    const user = make('nofolder@example.com');
+    assert.deepEqual(deleteAccount({ userId: user.id, tenantsDir: tenants }), { erased: false });
+  },
+
+  'folders set aside by older versions are erased after the grace period': () => {
+    fs.mkdirSync(path.join(deleted, `9-${Date.now()}`), { recursive: true });
     assert.equal(purgeDeleted(deleted, Date.now()), 0);
-    assert.equal(purgeDeleted(deleted, Date.now() + (KEEP_DAYS + 1) * 86400000), before);
+    assert.equal(purgeDeleted(deleted, Date.now() + (KEEP_DAYS + 1) * 86400000), 1);
     assert.equal(fs.readdirSync(deleted).length, 0);
   }
 };

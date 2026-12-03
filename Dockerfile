@@ -50,7 +50,7 @@ COPY backend/ ./backend/
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 
 # Railway provides PORT at runtime; config.js reads it.
-EXPOSE 3000
+EXPOSE 5000
 
 # The gateway serves the dashboard, handles accounts/credits and starts one
 # bot process per user (backend/index.js in TENANT_MODE).

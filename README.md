@@ -74,7 +74,7 @@ Edit `.env`:
 OPENAI_API_KEY=sk-...your-key...
 DASHBOARD_PASSWORD=choose-a-strong-password
 SESSION_SECRET=some-long-random-string
-PORT=3000
+PORT=5000
 TIMEZONE=Asia/Dhaka
 
 BACKUP_TIME=03:00
@@ -88,19 +88,24 @@ npm run build
 npm start
 ```
 
-Open **http://localhost:3000**, log in with your `DASHBOARD_PASSWORD`, and you'll land on the
-Overview page.
+Open **http://localhost:5000**, log in with your `DASHBOARD_PASSWORD`, and you'll land on the
+Overview page. The backend serves the built dashboard only when `NODE_ENV=production`
+(the Docker image sets it); for that run use `NODE_ENV=production npm start`.
 
-### Developing the dashboard with hot-reload
+Day to day, run it the development way below instead.
 
-If you want to edit the dashboard UI with instant refresh, run these two in separate terminals:
+### Developing (backend on :5000, frontend on :5173)
+
+Run these two in separate terminals:
 
 ```bash
-npm start                 # terminal 1: backend + API on :3000
-npm run frontend:dev     # terminal 2: Vite dev server on :5173 (proxies /api and /socket.io to :3000)
+npm start                # terminal 1: backend API with accounts (gateway), on :5000
+                         #   (npm run dev runs the single-user backend instead, with live reload)
+npm run frontend:dev     # terminal 2: Vite dev server on :5173 (proxies /api and /socket.io to :5000)
 ```
 
-Then browse **http://localhost:5173** while developing.
+Then browse **http://localhost:5173**. That is the only frontend in development: opening
+http://localhost:5000 sends you there (set `FRONTEND_URL` to change where).
 
 
 ## 🏢 SaaS mode (multi-user)
@@ -166,7 +171,7 @@ summary was sent. Past summaries live on the **Logs → Summaries** tab in the d
 
 The first time Sheuli starts, she has no saved WhatsApp session yet, so she'll generate a QR code:
 
-1. Start Sheuli (`npm start`) and open the dashboard at `http://localhost:3000`.
+1. Start Sheuli (`npm start`) and open the dashboard at `http://localhost:5173`.
 2. Log in with your dashboard password. On the **Overview** page you'll see "Waiting for QR scan"
    with a live QR code image (it also prints to the terminal as ASCII art).
 3. On your phone: **WhatsApp → Settings → Linked Devices → Link a Device**, then scan the code.

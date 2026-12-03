@@ -31,7 +31,7 @@ run_container() {
   sudo docker rm -f "$APP" >/dev/null 2>&1 || true
   sudo mkdir -p "$DATA_DIR"
   sudo docker run -d --name "$APP" --restart unless-stopped --stop-timeout 20 \
-    --env-file .env -e STORAGE_DIR=/data \
+    --env-file .env -e STORAGE_DIR=/data -e PORT=$PORT \
     -v "$DATA_DIR":/data \
     -p 127.0.0.1:$PORT:$PORT \
     --shm-size=2g \

@@ -8,6 +8,7 @@ import cookie from 'cookie';
 import { Server } from 'socket.io';
 
 import config from './config.js';
+import { mountFrontend } from './frontend.js';
 import logger from './logger.js';
 import { requireAuth, COOKIE_NAME, hasInternalAuth } from './middleware/auth.js';
 import { initWhatsApp, getConnectionStatus, getLastQr, destroyClient, getClientInfo, getConnectionDetails } from './whatsapp.js';
@@ -104,14 +105,7 @@ app.use('/api/catalog', requireAuth, catalogRoutes);
 app.use('/api/orders', requireAuth, ordersRoutes);
 app.use('/api/email', requireAuth, emailRoutes);
 
-const dashboardDist = path.join(config.rootDir, 'frontend', 'dist');
-if (fs.existsSync(dashboardDist)) {
-  app.use(express.static(dashboardDist));
-  app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api')) return next();
-    res.sendFile(path.join(dashboardDist, 'index.html'));
-  });
-}
+mountFrontend(app, config.rootDir);
 
 app.use((err, req, res, next) => {
   logger.error({ err: err.message }, 'Unhandled Express error');

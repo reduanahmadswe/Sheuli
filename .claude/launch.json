@@ -5,13 +5,13 @@
       "name": "sheuli-gateway",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["start"],
-      "port": 3000
+      "port": 5000
     },
     {
       "name": "sheuli-backend",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
-      "port": 3000
+      "port": 5000
     },
     {
       "name": "sheuli-frontend",
