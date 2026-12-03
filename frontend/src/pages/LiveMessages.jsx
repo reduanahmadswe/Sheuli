@@ -6,7 +6,7 @@ import getSocket from '../lib/socket.js';
 import Logo from '../components/Logo.jsx';
 import ContactDetails from '../components/ContactDetails.jsx';
 import ReplyBox from '../components/ReplyBox.jsx';
-import { getDisplayName, formatPhoneNumber } from '../lib/formatContact.js';
+import { getDisplayName, formatPhoneNumber, isTelegramId } from '../lib/formatContact.js';
 import { tr, dateLocale } from '../lib/i18n.js';
 
 const STATUS_TAG = {
@@ -15,6 +15,7 @@ const STATUS_TAG = {
   blacklisted: tr('skipped — blacklisted'),
   'skipped-owner-active': tr('you replied — assistant paused'),
   reacted: tr('reacted instead of replying'),
+  'skipped-not-whitelisted': tr('skipped — not on your allowed list'),
   drafted: tr('draft written — waiting for you'),
   error: tr('error')
 };
@@ -87,7 +88,10 @@ function ChatListItem({ chat, active, onClick }) {
           <span className="shrink-0 text-[11px] text-muted">{formatTime(chat.lastMessageAt)}</span>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <p className="truncate text-xs text-muted">{preview}</p>
+          <p className="truncate text-xs text-muted">
+            {isTelegramId(chat.contactId) && <span className="font-semibold">Telegram · </span>}
+            {preview}
+          </p>
           {chat.unreadCount > 0 && (
             <span className="flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white">
               {chat.unreadCount}
@@ -361,6 +365,19 @@ export default function LiveMessages() {
                   )}
                 </div>
                 <div className="flex shrink-0 flex-col items-stretch gap-1 sm:flex-row sm:items-center sm:gap-2">
+                  {isTelegramId(selectedChat.contactId) && (
+                    <button
+                      onClick={() => toggleFlag('whitelisted')}
+                      aria-pressed={Boolean(selectedChat.whitelisted)}
+                      className={`rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+                        selectedChat.whitelisted
+                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'border-line text-muted hover:text-ink'
+                      }`}
+                    >
+                      {selectedChat.whitelisted ? tr('Allowed') : tr('Allow')}
+                    </button>
+                  )}
                   <button
                     onClick={() => toggleFlag('blacklisted')}
                     className={`rounded-lg border px-2.5 py-1 text-xs transition-colors ${

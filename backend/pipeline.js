@@ -1,0 +1,528 @@
+// What happens to a message once a channel has received it, the same for every
+// channel: contact and history, voice and image reading, reminders, urgent
+// alerts, the blacklist / schedule / rate / credit checks, calendar-aware AI
+// replies, drafts, and sending. Channels plug in through platforms/registry.js.
+import config from './config.js';
+import logger from './logger.js';
+import { generateReply, describeImage } from './ai.js';
+import { isAssistantActive } from './schedule.js';
+import { isCostLimitReached, recordApiCost, recordExtraCost } from './costGuard.js';
+import { hasCredit } from './credits.js';
+import { transcribeAudioMedia, generateVoiceReplyAudio } from './services/voiceHandler.js';
+import { getCurrentActivity, getActivitySystemInstruction, isEmergencyMessage } from './modes.js';
+import { typingDelayMs, isOwnerActive, createBurstBuffer, createThrottle, burstDelayMs } from './conversation.js';
+import { quietReaction, splitReply } from './personal.js';
+import { learnFromChat } from './memory.js';
+import { detectReminder } from './reminders.js';
+import { notify } from './push.js';
+import { calendarService } from './services/calendar.js';
+import { availabilityContext } from './availability.js';
+import { platformOf, PLATFORM_LABELS } from './platforms/ids.js';
+import { adapterFor, notConnected, sendOwnerNote } from './platforms/registry.js';
+import {
+  upsertContact,
+  touchContact,
+  getContact,
+  logMessage,
+  getRecentConversation,
+  getAllSettings,
+  isIntroDue,
+  setIntroSent,
+  countRepliesInLastHour,
+  markOwnerReplied,
+  saveDraft,
+  getDraft,
+  takeDraft,
+  discardDraftsFor,
+  addReminder,
+  getDb
+} from './db.js';
+
+let ioRef = null;
+
+export function setPipelineIo(io) {
+  ioRef = io;
+}
+
+// Overridable so tests do not wait for human-like pauses.
+const timing = {
+  burstDelay: burstDelayMs,
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+};
+
+export function setPipelineTiming(overrides) {
+  Object.assign(timing, overrides);
+}
+
+// A per-chat busy lock: messages arriving while a reply is in progress wait in
+// pendingJobs and are answered together right after it.
+const busyContacts = new Set();
+const pendingJobs = new Map();
+const bufferedChats = new Set();
+// New messages wait here briefly so a burst is answered once.
+const incomingBursts = createBurstBuffer({
+  delay: () => timing.burstDelay(),
+  onFlush: (chatId, jobs) => {
+    bufferedChats.delete(chatId);
+    enqueueReply(mergeJobs(chatId, jobs, jobs[0].priorContact)).catch((err) => {
+      logger.error({ err: err?.message || err }, 'Unhandled error while replying');
+    });
+  }
+});
+const shouldAlertOwner = createThrottle(15 * 60000);
+
+function cancelPending(chatId) {
+  incomingBursts.cancel(chatId);
+  bufferedChats.delete(chatId);
+  pendingJobs.delete(chatId);
+}
+
+// A channel that is shutting down or switching account forgets what it was
+// about to answer. Without a platform, everything is forgotten.
+export function dropPending(platform) {
+  for (const chatId of new Set([...bufferedChats, ...pendingJobs.keys()])) {
+    if (!platform || platformOf(chatId) === platform) cancelPending(chatId);
+  }
+}
+
+export function isBusy() {
+  return bufferedChats.size > 0 || busyContacts.size > 0;
+}
+
+export function emitMessage(event) {
+  ioRef?.emit('message:new', { createdAt: new Date().toISOString(), ...event });
+}
+
+// Logs (and shows on the dashboard) a message that was not answered.
+export function logSkip(contactId, status, contactName = contactId) {
+  logMessage({ contactId, contactName, direction: 'out', body: '', status });
+  emitMessage({ contactId, contactName, direction: 'out', body: '', status });
+}
+
+export const ownerIsChatting = (chatId, settings = getAllSettings()) =>
+  isOwnerActive(getContact(chatId)?.owner_replied_at, settings.ownerPauseMinutes);
+
+const isRefused = (contact) => Boolean(contact?.blacklisted) || Boolean(contact && adapterFor(contact.id)?.refuses?.(contact));
+
+// "ok", "thanks" or "bye" after an answer needs no more words.
+function closingReaction(body, history, settings) {
+  if (!settings.quietEndings) return null;
+  const quiet = quietReaction(body);
+  if (!quiet) return null;
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+  const answeredLately = history.some(
+    (m) => m.direction === 'out' && Date.parse(`${String(m.created_at).replace(' ', 'T')}Z`) > dayAgo
+  );
+  return quiet.needsEarlierReply && !answeredLately ? null : quiet;
+}
+
+// ── Receiving ───────────────────────────────────────────────────────────
+
+// `content` is the text to store (a label such as "[Image]" for attachments).
+// `kind` 'voice' or 'image' is read by AI, through loadMedia(), which resolves
+// to { data: base64, mimetype } or null. Anything in `extra` travels with the
+// job back to the channel (its own message object, other ids…).
+export async function receiveMessage({
+  chatId,
+  contactName = null,
+  contactNumber = null,
+  content,
+  kind = null,
+  caption = '',
+  durationSec = 0,
+  loadMedia = async () => null,
+  extra = {}
+}) {
+  // Snapshot the contact BEFORE touching last_message_at, so the 24h-inactivity
+  // check for re-introduction compares against the *previous* message, not this one.
+  const priorContact = getContact(chatId);
+
+  upsertContact({ id: chatId, name: contactName, number: contactNumber, isGroup: false });
+  touchContact(chatId);
+  const current = getContact(chatId);
+
+  let incomingBody = content;
+  let isVoice = false;
+  let voiceTranscript = null;
+
+  // Media reading (voice, images) costs money, so only do it when a reply can
+  // actually go out: assistant active, contact allowed, credit left.
+  const canSpend = () =>
+    !isRefused(current) &&
+    !ownerIsChatting(chatId) &&
+    isAssistantActive(getAllSettings()) &&
+    hasCredit() &&
+    !isCostLimitReached();
+
+  if (kind === 'voice') {
+    try {
+      isVoice = true;
+      const media = canSpend() ? await loadMedia() : null;
+      if (media && media.data) {
+        voiceTranscript = await transcribeAudioMedia(media);
+        // whisper-1: $0.006 per minute.
+        const minutes = Math.max(1, Number(durationSec) || 30) / 60;
+        recordExtraCost(minutes * 0.006, 'voice').catch(() => {});
+      }
+      incomingBody = voiceTranscript ? `[Voice Note Transcribed]: "${voiceTranscript}"` : '[Voice Note Received]';
+    } catch (voiceErr) {
+      logger.warn({ err: voiceErr?.message || voiceErr, chatId }, 'Voice note transcription failed');
+      incomingBody = '[Voice Note Received]';
+    }
+  }
+
+  // Image reading (low-detail vision, ~$0.0005 per image).
+  if (kind === 'image' && canSpend()) {
+    try {
+      const media = await loadMedia();
+      if (media?.data && /^image\//.test(media.mimetype || '')) {
+        const seen = await describeImage(media, caption, PLATFORM_LABELS[platformOf(chatId)]);
+        if (seen) {
+          recordApiCost(seen.model, seen.promptTokens, seen.completionTokens, 'image', seen.cachedTokens).catch(() => {});
+          incomingBody = `[Image: ${seen.description}]${caption ? ` ${caption}` : ''}`;
+        }
+      }
+    } catch (imageErr) {
+      logger.warn({ err: imageErr?.message || imageErr, chatId }, 'Image reading failed');
+    }
+  }
+
+  // Snapshot conversation history BEFORE logging this incoming message,
+  // so it isn't counted twice (once from history, once as the new prompt).
+  const history = getRecentConversation(chatId, config.defaults.memoryLength);
+
+  logMessage({ contactId: chatId, contactName, direction: 'in', body: incomingBody, status: 'received' });
+  emitMessage({ contactId: chatId, contactName, direction: 'in', body: incomingBody, status: 'received', isVoice, voiceTranscript });
+
+  const who = contactName || current?.name || (platformOf(chatId) === 'whatsapp' ? `+${contactNumber}` : contactNumber || chatId);
+  noteReminder({ chatId, who, incomingBody, contact: current });
+  await alertOwnerIfUrgent({ chatId, contactName, who, incomingBody, contact: current });
+
+  bufferedChats.add(chatId);
+  incomingBursts.add(chatId, { ...extra, chatId, contactName, incomingBody, isVoice, history, priorContact, count: 1 });
+}
+
+// "kal 5 tay call dio" becomes a reminder for the owner.
+function noteReminder({ chatId, who, incomingBody, contact }) {
+  const settings = getAllSettings();
+  if (!settings.remindersEnabled || isRefused(contact)) return;
+  const when = detectReminder(incomingBody, new Date(), settings.timezone);
+  if (!when) return;
+  const added = addReminder({ contactId: chatId, contactName: who, text: incomingBody, dueAt: when.at });
+  if (added) ioRef?.emit('reminders:updated');
+}
+
+// An urgent-sounding message while the assistant is answering for the owner is
+// copied to the owner's own chat and flagged on the dashboard.
+async function alertOwnerIfUrgent({ chatId, contactName, who, incomingBody, contact }) {
+  const settings = getAllSettings();
+  if (!isEmergencyMessage(incomingBody)) return;
+  if (isRefused(contact) || !isAssistantActive(settings) || ownerIsChatting(chatId, settings)) return;
+  if (!shouldAlertOwner(chatId)) return;
+
+  logger.warn({ chatId }, 'Urgent message detected — alerting the owner');
+  notify('urgent', who).catch(() => {});
+  ioRef?.emit('emergency:alert', { chatId, contactName, message: incomingBody });
+  try {
+    await sendOwnerNote(`*জরুরি মেসেজ হতে পারে*\n${who}: "${incomingBody.slice(0, 200)}"`, { prefer: platformOf(chatId) });
+  } catch (err) {
+    logger.warn({ err: err?.message || err }, 'Could not send the urgent-message alert');
+  }
+}
+
+// ── Replying ────────────────────────────────────────────────────────────
+
+async function enqueueReply(job) {
+  const { chatId } = job;
+  if (busyContacts.has(chatId)) {
+    pendingJobs.set(chatId, [...(pendingJobs.get(chatId) || []), job]);
+    return;
+  }
+  busyContacts.add(chatId);
+  try {
+    let current = job;
+    while (current && !adapterFor(chatId)?.isPaused?.()) {
+      await replyToContact(current);
+      current = takePendingJob(chatId);
+    }
+  } finally {
+    busyContacts.delete(chatId);
+    pendingJobs.delete(chatId);
+  }
+}
+
+// Merges everything that queued up into one job, answered with a single reply.
+function takePendingJob(chatId) {
+  const jobs = pendingJobs.get(chatId);
+  if (!jobs?.length) return null;
+  pendingJobs.delete(chatId);
+  return mergeJobs(chatId, jobs, getContact(chatId));
+}
+
+function mergeJobs(chatId, jobs, priorContact) {
+  const count = jobs.reduce((total, j) => total + j.count, 0);
+
+  // These messages are already logged, so drop them from the history or the
+  // model would see each of them twice.
+  const history = getRecentConversation(chatId, config.defaults.memoryLength);
+  let toDrop = count;
+  for (let i = history.length - 1; i >= 0 && toDrop > 0; i -= 1) {
+    if (history[i].direction === 'in') {
+      history.splice(i, 1);
+      toDrop -= 1;
+    }
+  }
+
+  return {
+    ...jobs[jobs.length - 1],
+    incomingBody: jobs.map((j) => j.incomingBody).join('\n'),
+    isVoice: jobs.some((j) => j.isVoice),
+    history,
+    priorContact,
+    count
+  };
+}
+
+async function replyToContact(job) {
+  const { chatId, contactName, incomingBody, isVoice, history, priorContact } = job;
+  const adapter = adapterFor(chatId);
+  if (!adapter) return;
+  const settings = getAllSettings();
+  const contact = getContact(chatId);
+  const recordSkip = (status) => logSkip(chatId, status, contactName);
+
+  if (contact?.blacklisted) {
+    recordSkip('blacklisted');
+    return;
+  }
+
+  const refusal = contact && adapter.refuses?.(contact);
+  if (refusal) {
+    recordSkip(refusal);
+    return;
+  }
+
+  if (ownerIsChatting(chatId, settings)) {
+    recordSkip('skipped-owner-active');
+    return;
+  }
+
+  if (!isAssistantActive(settings)) {
+    recordSkip(settings.mode === 'schedule' ? 'skipped-outside-schedule' : 'skipped');
+    return;
+  }
+
+  const closing = closingReaction(incomingBody, history, settings);
+  if (closing) {
+    // In approval mode nothing goes out by itself, not even a reaction.
+    if (settings.draftMode) {
+      recordSkip('skipped');
+      return;
+    }
+    if (settings.emojiEnabled !== false) {
+      await timing.sleep(1000 + Math.random() * 2000);
+      try {
+        await adapter.react(job, closing.emoji);
+      } catch (err) {
+        logger.warn({ err: err?.message || err, chatId }, 'Could not react to the message');
+      }
+    }
+    recordSkip('reacted');
+    return;
+  }
+
+  const rateLimit = settings.rateLimitPerHour ?? config.defaults.rateLimitPerHour;
+  if (rateLimit > 0 && countRepliesInLastHour(chatId) >= rateLimit) {
+    recordSkip('rate_limited');
+    return;
+  }
+
+  if (!hasCredit()) {
+    recordSkip('skipped-no-credit');
+    return;
+  }
+
+  if (isCostLimitReached()) {
+    recordSkip('skipped-cost-limit');
+    return;
+  }
+
+  const introDue = isIntroDue(priorContact);
+
+  // Real-time priority activity (calendar → mode).
+  const events = await calendarService().eventsForReply();
+  const currentActivity = getCurrentActivity(settings, getDb(), new Date(), events);
+  const activityContext = getActivitySystemInstruction(currentActivity, settings);
+  const scheduleContext = availabilityContext(settings, events);
+
+  const write = async () => {
+    const result = await generateReply({
+      contactId: chatId,
+      incomingBody,
+      history,
+      isFirstReply: introDue,
+      currentActivity,
+      activityContext,
+      modeContext: activityContext,
+      scheduleContext
+    });
+    recordApiCost(result.model, result.promptTokens, result.completionTokens, 'chat', result.cachedTokens).catch((err) => {
+      logger.warn({ err: err?.message || err }, 'Failed to record API cost');
+    });
+    return result;
+  };
+
+  if (settings.draftMode) {
+    try {
+      const { reply } = await write();
+      if (ownerIsChatting(chatId)) {
+        recordSkip('skipped-owner-active');
+        return;
+      }
+      saveDraft({ contactId: chatId, contactName, incoming: incomingBody, reply });
+      notify('draft', contactName || '').catch(() => {});
+      recordSkip('drafted');
+      ioRef?.emit('drafts:updated');
+    } catch (err) {
+      logger.error({ err: err?.message || err, contactId: chatId }, 'Failed to write a draft');
+      recordSkip('error');
+    }
+    return;
+  }
+
+  const voiceMode = settings.voiceReplyMode || 'auto';
+  const shouldSendVoiceReply = voiceMode === 'voice' || (voiceMode === 'auto' && isVoice);
+
+  // Shown from the moment work starts until the reply has gone out.
+  const startedAt = Date.now();
+  const stopTyping = await adapter.startTyping(chatId, shouldSendVoiceReply ? 'recording' : 'typing');
+
+  try {
+    const { reply, promptTokens, completionTokens } = await write();
+
+    const parts = shouldSendVoiceReply ? [reply] : splitReply(reply);
+    await timing.sleep(typingDelayMs(parts[0], Date.now() - startedAt));
+
+    // The owner may have answered while this was being written.
+    if (ownerIsChatting(chatId)) {
+      recordSkip('skipped-owner-active');
+      return;
+    }
+
+    let sentSuccess = false;
+    let lastErr = null;
+
+    if (shouldSendVoiceReply) {
+      try {
+        const audio = await generateVoiceReplyAudio(reply, settings.ttsVoice || 'nova');
+        if (audio) {
+          // tts-1: $15 per 1M characters.
+          recordExtraCost((reply.length * 15) / 1_000_000, 'tts').catch(() => {});
+          await adapter.sendVoice(job, audio);
+          sentSuccess = true;
+        }
+      } catch (voiceReplyErr) {
+        logger.warn({ err: voiceReplyErr?.message || voiceReplyErr }, 'Voice TTS reply failed, falling back to text');
+      }
+    }
+
+    let sentText = reply;
+    if (!sentSuccess) {
+      // A voice reply that fell back to text is still split like any other.
+      const texts = shouldSendVoiceReply ? [reply] : parts;
+      const delivered = [];
+      for (const [index, text] of texts.entries()) {
+        if (index > 0) {
+          await stopTyping.resume();
+          await timing.sleep(typingDelayMs(text));
+          if (ownerIsChatting(chatId)) break;
+        }
+        try {
+          await adapter.sendReply(job, text);
+        } catch (err) {
+          lastErr = err;
+          break;
+        }
+        delivered.push(text);
+      }
+      sentSuccess = delivered.length > 0;
+      if (delivered.length < texts.length) sentText = delivered.join(' ');
+    }
+
+    if (!sentSuccess) {
+      throw lastErr || new Error('All reply candidates failed');
+    }
+
+    if (introDue) setIntroSent(chatId, true);
+
+    logMessage({ contactId: chatId, contactName, direction: 'out', body: sentText, status: 'replied', promptTokens, completionTokens });
+    emitMessage({ contactId: chatId, contactName, direction: 'out', body: sentText, status: 'replied' });
+    ioRef?.emit('stats:updated');
+    // Runs on its own: the chat does not wait for it.
+    learnFromChat(chatId).catch((err) => logger.warn({ err: err?.message || err }, 'Contact memory failed'));
+  } catch (err) {
+    logger.error({ err: err?.message || err, contactId: chatId }, 'Failed to generate/send reply');
+    recordSkip('error');
+  } finally {
+    await stopTyping();
+  }
+}
+
+// ── The owner's side ────────────────────────────────────────────────────
+
+// The owner wrote to a contact: remember what they said and stay out of that
+// chat for a while. `ids` lists every id the same person is known by.
+export function recordOwnerReply(contact, ids, body) {
+  logMessage({ contactId: contact.id, contactName: contact.name, direction: 'out', body, status: 'owner' });
+  let hadDraft = false;
+  for (const id of new Set([contact.id, ...ids])) {
+    markOwnerReplied(id);
+    // Whatever was still waiting for an answer has now been answered.
+    cancelPending(id);
+    hadDraft = discardDraftsFor(id) || hadDraft;
+  }
+  if (hadDraft) ioRef?.emit('drafts:updated');
+  emitMessage({ contactId: contact.id, contactName: contact.name, direction: 'out', body, status: 'owner' });
+}
+
+// The owner typing on the dashboard is the owner replying.
+export async function sendFromDashboard(contactId, text) {
+  const adapter = adapterFor(contactId);
+  if (!adapter?.isConnected()) return notConnected(contactId);
+  try {
+    await adapter.sendAsOwner(contactId, text);
+  } catch (err) {
+    logger.warn({ err: err?.message || err, contactId }, 'Dashboard message could not be sent');
+    return { ok: false, status: 502, error: `${PLATFORM_LABELS[adapter.platform]} did not accept the message.` };
+  }
+  recordOwnerReply(getContact(contactId), await adapter.contactIds(contactId), text);
+  return { ok: true };
+}
+
+// Sends an approved draft, with the owner's edits if any.
+export async function sendDraft(draftId, editedText) {
+  const waiting = getDraft(draftId);
+  if (!waiting) return { ok: false, status: 404, error: 'This draft is no longer waiting.' };
+  const adapter = adapterFor(waiting.contact_id);
+  if (!adapter?.isConnected()) return notConnected(waiting.contact_id);
+  const draft = takeDraft(draftId);
+  if (!draft) return { ok: false, status: 404, error: 'This draft is no longer waiting.' };
+
+  const text = editedText ?? draft.reply;
+  try {
+    await adapter.sendAsOwner(draft.contact_id, text);
+  } catch (err) {
+    saveDraft({ contactId: draft.contact_id, contactName: draft.contact_name, incoming: draft.incoming, reply: draft.reply });
+    logger.warn({ err: err?.message || err, contactId: draft.contact_id }, 'Draft could not be sent');
+    ioRef?.emit('drafts:updated');
+    return { ok: false, status: 502, error: `${PLATFORM_LABELS[adapter.platform]} did not accept the message.` };
+  }
+
+  setIntroSent(draft.contact_id, true);
+  logMessage({ contactId: draft.contact_id, contactName: draft.contact_name, direction: 'out', body: text, status: 'replied' });
+  ioRef?.emit('drafts:updated');
+  emitMessage({ contactId: draft.contact_id, contactName: draft.contact_name, direction: 'out', body: text, status: 'replied' });
+  ioRef?.emit('stats:updated');
+  learnFromChat(draft.contact_id).catch((err) => logger.warn({ err: err?.message || err }, 'Contact memory failed'));
+  return { ok: true };
+}

@@ -1,9 +1,10 @@
 // FEATURE 4: Daily Summary. Collects everything that happened in personal
 // chats since the last summary, condenses it with gpt-4o-mini (chunking in
 // stages if the transcript is long), and sends the result to the owner's own
-// "Message Yourself" WhatsApp chat. Triggered by a scheduled time-of-day
+// own chat (WhatsApp "Message Yourself",
+// or the linked Telegram chat). Triggered by a scheduled time-of-day
 // check (jobs.js), a startup catch-up check (jobs.js), or the on-demand
-// `/summary` command (whatsapp.js).
+// `/summary` command (ownerCommands.js).
 
 import config from './config.js';
 import logger from './logger.js';
@@ -11,7 +12,7 @@ import { openai } from './ai.js';
 import { recordApiCost } from './costGuard.js';
 import { cachedTokensOf } from './models.js';
 import { hasCredit } from './credits.js';
-import { sendSelfMessage } from './whatsapp.js';
+import { sendOwnerNote } from './platforms/registry.js';
 import { getZonedDateKey, toSqliteUtc } from './schedule.js';
 import { getSetting, setSetting, getMessagesForSummary, insertSummary, getAllSettings } from './db.js';
 
@@ -231,7 +232,7 @@ export async function buildDailySummaryText({ sinceIso, untilIso, now }) {
 // (WhatsApp not connected, OpenAI error, etc.) this throws WITHOUT advancing
 // the pointer, so a scheduled retry on the next check will cover the same
 // period rather than silently skipping a day.
-export async function runDailySummary(trigger = 'scheduled') {
+export async function runDailySummary(trigger = 'scheduled', { prefer } = {}) {
   if (!hasCredit()) {
     logger.info({ trigger }, 'Daily summary skipped: no credit left');
     return { sent: false, skipped: true, reason: 'no-credit' };
@@ -266,7 +267,7 @@ export async function runDailySummary(trigger = 'scheduled') {
 
   const content = result.isEmpty ? EMPTY_FRIENDLY_MESSAGE : result.text;
 
-  await sendSelfMessage(content);
+  await sendOwnerNote(content, { prefer });
 
   setSetting('lastSummaryAt', now.toISOString());
   const row = insertSummary({

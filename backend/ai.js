@@ -7,6 +7,7 @@ import { buildSystemPrompt, buildProfileRules, buildFallback } from './prompt.js
 import { accountProfile } from './account.js';
 import { businessContext, buildBusinessSystemPrompt } from './business.js';
 import { cachedTokensOf } from './models.js';
+import { platformLabel } from './platforms/ids.js';
 
 export const openai = new OpenAI({ apiKey: config.openaiApiKey });
 
@@ -115,6 +116,7 @@ export async function generateReply({
   }
 
   const { business } = accountProfile();
+  const platform = platformLabel(contactId);
   const profile = {
     religion: settings.religion,
     customRules: settings.customRules,
@@ -137,8 +139,8 @@ export async function generateReply({
     ],
     timeNote: timeContext(new Date(), config.timezone, settings.religion),
     systemPrompt: business
-      ? `${buildBusinessSystemPrompt({ assistant: names.assistant, business })}\n${buildProfileRules(profile)}`
-      : buildSystemPrompt({ ...names, profile }),
+      ? `${buildBusinessSystemPrompt({ assistant: names.assistant, business, platform })}\n${buildProfileRules(profile)}`
+      : buildSystemPrompt({ ...names, profile, platform }),
     history,
     incomingBody,
     isFirstReply,
@@ -189,10 +191,10 @@ export async function generateReply({
   }
 }
 
-// Reads an incoming WhatsApp image cheaply: low-detail vision (fixed small
+// Reads an incoming image cheaply: low-detail vision (fixed small
 // token cost no matter the image size) and a very short description, which
 // then goes into the normal text reply flow and chat history.
-export async function describeImage(media, caption = '') {
+export async function describeImage(media, caption = '', platform = 'WhatsApp') {
   const completion = await openai.chat.completions.create({
     model: IMAGE_MODEL,
     max_tokens: 80,
@@ -204,7 +206,7 @@ export async function describeImage(media, caption = '') {
           {
             type: 'text',
             text:
-              'Describe this WhatsApp image in ONE short sentence (max 25 words) so a chat assistant can reply to it. ' +
+              `Describe this ${platform} image in ONE short sentence (max 25 words) so a chat assistant can reply to it. ` +
               'Include any important visible text (names, prices, dates, numbers). No intro, just the description.' +
               (caption ? ` The sender's caption: "${caption.slice(0, 200)}"` : '')
           },

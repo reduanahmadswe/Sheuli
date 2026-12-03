@@ -261,7 +261,26 @@ sheuli/
   only hear a general word ("in a meeting"); descriptions and guests are never read into replies.
 - **From WhatsApp** ("Message Yourself"): `/calendar`, `/calendar today|week`, `/calendar add dentist tomorrow 5pm`,
   `/calendar edit 2 tomorrow 6pm`, `/calendar delete 2`, `/availability`, `/busy 1h`, `/free`.
-- Not built yet: Telegram.
+
+## Telegram (second channel)
+
+Telegram runs beside WhatsApp in the same per-user bot process, with the same assistant, contacts,
+drafts, reminders, calendar context and credit. A Telegram failure never stops WhatsApp.
+
+1. In Telegram, open **@BotFather**, send `/newbot` and copy the token.
+2. In the dashboard open **Account → Telegram bot**, paste the token and press **Connect**.
+   The token is stored encrypted and is never sent back to the browser.
+3. Press **Link my Telegram** and open the link (valid for 10 minutes). That chat becomes the owner
+   chat: it accepts commands (`/on`, `/off`, `/summary`, `/schedule`, `/remind`, `/calendar`, …) and
+   receives reminders, summaries and urgent alerts.
+
+- Messages: private chats only; text, voice (up to 10 MB) and photos (up to 5 MB).
+- Updates are fetched by long polling, so no public webhook is needed. Connecting removes any
+  webhook already set on the bot, so use a bot that nothing else is serving.
+- Contacts are stored as `tg:<chat id>`. Blacklist, draft mode and the welcome message apply;
+  **Reply only to people I allow** limits replies to contacts marked *Allowed* on the Contacts page.
+- Logs can be filtered by channel.
+- Tests use a fake Bot API. `TELEGRAM_API_BASE` overrides the API address for local testing.
 
 ## Deploy on Railway
 
