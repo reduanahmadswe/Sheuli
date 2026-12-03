@@ -1314,5 +1314,19 @@ export default {
   'Checked against your calendar': 'আপনার ক্যালেন্ডার দেখে বলা হলো',
   'Example {n}': 'উদাহরণ {n}',
   'At midnight, someone still gets an answer': 'মাঝরাতেও কেউ একজন উত্তর পায়',
-  'Voice notes and messages get a reply in your own style, and you read everything in the morning.': 'ভয়েস নোট আর মেসেজের উত্তর যায় আপনার মতো করে, সকালে সব পড়ে নিতে পারেন।'
+  'Voice notes and messages get a reply in your own style, and you read everything in the morning.': 'ভয়েস নোট আর মেসেজের উত্তর যায় আপনার মতো করে, সকালে সব পড়ে নিতে পারেন।',
+  '· Last used': '· শেষ ব্যবহার',
+  'Not used for {n} days': '{n} দিন ব্যবহার নেই',
+  'Only accounts not used for {n} days': 'শুধু {n} দিন ধরে ব্যবহার না করা অ্যাকাউন্ট',
+  'Delete account': 'অ্যাকাউন্ট ডিলিট',
+  'Delete {email}?': '{email} ডিলিট করবেন?',
+  'Their login, chats, contacts, settings and remaining {credit} are removed and their assistant stops. This cannot be undone from the dashboard. Payment records are kept.': 'তাদের লগইন, চ্যাট, কন্টাক্ট, সেটিংস ও বাকি {credit} মুছে যাবে এবং অ্যাসিস্ট্যান্ট বন্ধ হবে। ড্যাশবোর্ড থেকে এটা ফেরানো যাবে না। পেমেন্টের হিসাব রাখা হবে।',
+  'Account deleted': 'অ্যাকাউন্ট ডিলিট হয়েছে',
+  'Could not delete account': 'অ্যাকাউন্ট ডিলিট করা গেল না',
+  'Deleted account': 'ডিলিট করা অ্যাকাউন্ট',
+  'You cannot delete your own account.': 'নিজের অ্যাকাউন্ট ডিলিট করা যায় না।',
+  'This super admin is set in the server .env and cannot be deleted.': 'এই সুপার অ্যাডমিন সার্ভারের .env-এ সেট করা, ডিলিট করা যায় না।',
+  'Make this super admin a normal user first.': 'আগে এই সুপার অ্যাডমিনকে সাধারণ ইউজার করুন।',
+  'This user has a payment waiting. Approve or reject it first.': 'এই ইউজারের একটি পেমেন্ট অপেক্ষায় আছে। আগে অনুমোদন বা বাতিল করুন।',
+  'Type delete to confirm.': 'নিশ্চিত করতে delete লিখুন।'
 };

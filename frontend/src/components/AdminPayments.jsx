@@ -64,7 +64,7 @@ function RequestRow({ r, onReview }) {
         <div className="min-w-0 text-sm">
           <p className="font-medium text-ink">
             <span className="tabular-nums">{taka(r.priceBdt)}</span> → <span className="tabular-nums">{pts(r.points)}</span>
-            <span className="ml-2 font-normal text-muted">{r.userName ? `${r.userName} · ` : ''}{r.userEmail}</span>
+            <span className="ml-2 font-normal text-muted">{r.userName ? `${r.userName} · ` : ''}{r.userEmail || tr('Deleted account')}</span>
           </p>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
             <span className="inline-flex items-center gap-1.5">

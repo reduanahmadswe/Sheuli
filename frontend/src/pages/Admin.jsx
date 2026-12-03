@@ -1,9 +1,10 @@
-import { LuCheck, LuTriangleAlert, LuRefreshCw, LuPlus, LuMinus, LuShield, LuUserRound } from 'react-icons/lu';
+import { LuCheck, LuTriangleAlert, LuRefreshCw, LuTrash2, LuPlus, LuMinus, LuShield, LuUserRound } from 'react-icons/lu';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../lib/api.js';
 import { useAccount, formatUsd, isSuperAdmin, POINTS_PER_USD } from '../lib/account.js';
 import { tr } from '../lib/i18n.js';
 import AdminDashboard from '../components/AdminDashboard.jsx';
+import ConfirmWord from '../components/ConfirmWord.jsx';
 import AdminPayments from '../components/AdminPayments.jsx';
 
 const FIELD = 'input';
@@ -134,6 +135,15 @@ function CreditForm({ user, onDone, flash }) {
   );
 }
 
+// Days since the account last signed in or used any points.
+const IDLE_DAYS = 14;
+function idleDays(account) {
+  const seen = [account.createdAt, account.lastLoginAt, account.lastUsed]
+    .filter(Boolean)
+    .map((value) => Date.parse(`${value.slice(0, 10)}T00:00:00Z`));
+  return Math.max(0, Math.floor((Date.now() - Math.max(...seen)) / 86400000));
+}
+
 function AccountRow({ account, isMe, actions, flash, reload }) {
   const admin = isSuperAdmin(account);
   const status = admin
@@ -153,10 +163,12 @@ function AccountRow({ account, isMe, actions, flash, reload }) {
             {isMe && <Badge text={tr('You')} cls="bg-saffron/15 text-accent-strong" />}
             {account.protected && <Badge text={tr('Set in .env')} cls="bg-line text-muted" />}
             {status && <Badge text={status.text} cls={status.cls} />}
+            {!admin && idleDays(account) >= IDLE_DAYS && <Badge text={tr('Not used for {n} days', { n: idleDays(account) })} cls="bg-yellow-500/15 text-yellow-700 dark:text-yellow-300" />}
           </p>
           <p className="break-all text-sm text-muted">{account.email}</p>
           <p className="mt-1 text-xs text-muted">
-            {tr('Joined')}{' '}{account.createdAt?.slice(0, 10)}{' '}{tr('· Last login')}{' '}{account.lastLoginAt ? account.lastLoginAt.slice(0, 16) : 'never'}
+            {tr('Joined')}{' '}{account.createdAt?.slice(0, 10)}{' '}{tr('· Last login')}{' '}{account.lastLoginAt ? account.lastLoginAt.slice(0, 16) : tr('never')}
+            {!admin && <>{' '}{tr('· Last used')}{' '}{account.lastUsed || tr('never')}</>}
           </p>
         </div>
         {!admin && (
@@ -191,6 +203,11 @@ function AccountRow({ account, isMe, actions, flash, reload }) {
           </button>
         )}
         {!locked && <RoleButton user={account} onConfirm={actions.changeRole} />}
+        {!locked && !admin && (
+          <button type="button" onClick={() => actions.askDelete(account)} className={`${BUTTON} text-red-600 hover:border-red-500/60 dark:text-red-300 sm:ml-auto`}>
+            <LuTrash2 className="h-3.5 w-3.5" />{' '}{tr('Delete account')}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -242,6 +259,8 @@ export default function Admin() {
   const [search, setSearch] = useState('');
   const [notice, setNotice] = useState(null);
   const [tab, setTab] = useState('overview');
+  const [doomed, setDoomed] = useState(null);
+  const [idleOnly, setIdleOnly] = useState(false);
   const noticeTimer = useRef(null);
 
   // Stable, because the dashboard and payments panels reload when it changes.
@@ -278,6 +297,7 @@ export default function Admin() {
   };
 
   const actions = {
+    askDelete: setDoomed,
     toggleDisabled: (user) =>
       run(
         () => api.post(`/admin/users/${user.id}/disable`, { disabled: !user.disabled }),
@@ -295,7 +315,7 @@ export default function Admin() {
 
   const q = search.trim().toLowerCase();
   const matches = (data?.users || []).filter(
-    (u) => !q || u.email.toLowerCase().includes(q) || (u.name || '').toLowerCase().includes(q)
+    (u) => (!q || u.email.toLowerCase().includes(q) || (u.name || '').toLowerCase().includes(q)) && (!idleOnly || (!isSuperAdmin(u) && idleDays(u) >= IDLE_DAYS))
   );
   const sections = [
     { title: tr('Users'), empty: tr('No users found.'), list: matches.filter((u) => !isSuperAdmin(u)) },
@@ -360,7 +380,13 @@ export default function Admin() {
       )}
 
       {tab === 'accounts' && (
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr('Search email or name')} className={`${FIELD} sm:w-72`} />
+        <div className="flex flex-wrap items-center gap-3">
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr('Search email or name')} className={`${FIELD} sm:w-72`} />
+          <label className="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm text-ink">
+            <input type="checkbox" checked={idleOnly} onChange={(e) => setIdleOnly(e.target.checked)} className="h-4 w-4 accent-orange-600" />
+            {tr('Only accounts not used for {n} days', { n: IDLE_DAYS })}
+          </label>
+        </div>
       )}
 
       {tab === 'accounts' && !data && <p className="text-sm text-muted">{tr('Loading…')}</p>}
@@ -382,6 +408,21 @@ export default function Admin() {
         ))}
 
       {tab === 'accounts' && <PasswordCard flash={flash} />}
+
+      {doomed && (
+        <ConfirmWord
+          title={tr('Delete {email}?', { email: doomed.email })}
+          text={tr('Their login, chats, contacts, settings and remaining {credit} are removed and their assistant stops. This cannot be undone from the dashboard. Payment records are kept.', { credit: formatUsd(doomed.balance) })}
+          word="delete"
+          action={tr('Delete account')}
+          onClose={() => setDoomed(null)}
+          onConfirm={() => {
+            const user = doomed;
+            setDoomed(null);
+            run(() => api.post(`/admin/users/${user.id}/delete`, { confirm: 'delete' }), tr('Account deleted'), tr('Could not delete account'));
+          }}
+        />
+      )}
     </div>
   );
 }

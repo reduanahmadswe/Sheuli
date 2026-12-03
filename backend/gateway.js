@@ -44,9 +44,12 @@ import {
   getBusiness,
   saveBusiness,
   getGmailConnection,
-  getCalendarConnection
+  getCalendarConnection,
+  getSheetsConnection
 } from './master.js';
-import { googleConfig } from './google.js';
+import { deletionError, deleteAccount, lastUsedOn, purgeDeleted } from './accountDeletion.js';
+import { decryptSecret } from './secrets.js';
+import { googleConfig, revokeToken } from './google.js';
 import { createGoogleAuth, createGoogleAccountRoutes } from './googleAuth.js';
 import { validateBusiness } from './business.js';
 import { isSuperAdmin, canHaveBot, isProtectedAccount, roleChangeError } from './roles.js';
@@ -87,6 +90,8 @@ const PORT = Number(env.PORT) || 3000;
 const STORAGE_DIR = path.resolve(rootDir, env.STORAGE_DIR || './');
 const MASTER_DB_PATH = path.join(STORAGE_DIR, 'master', 'master.db');
 const TENANTS_DIR = path.join(STORAGE_DIR, 'tenants');
+// Folders of deleted accounts wait here before they are erased.
+const DELETED_DIR = path.join(STORAGE_DIR, 'deleted');
 const SESSION_SECRET = env.SESSION_SECRET || 'ai-helper-dev-secret-change-me';
 const FREE_CREDIT = Number(env.FREE_CREDIT_USD ?? 1);
 const MAX_BOTS = Number(env.MAX_BOTS) || 12;
@@ -104,6 +109,17 @@ openMasterDb(MASTER_DB_PATH);
 const QR_DIR = path.join(STORAGE_DIR, 'master', 'payment-qr');
 ensureBillingSchema();
 seedBillingDefaults(QR_DIR);
+
+const purge = () => {
+  try {
+    const removed = purgeDeleted(DELETED_DIR);
+    if (removed) log.info({ removed }, 'Erased folders of deleted accounts');
+  } catch (err) {
+    log.warn({ err: err.message }, 'Could not erase old deleted folders');
+  }
+};
+purge();
+setInterval(purge, 24 * 60 * 60_000).unref();
 
 // ── Super admin seed ─────────────────────────────────────────────────────
 
@@ -544,6 +560,7 @@ admin.use(json, requireSuperAdmin);
 const adminUser = (user) => ({
   ...publicUser(user),
   bot: botStatus(user.id),
+  lastUsed: lastUsedOn(user.id),
   protected: isProtectedAccount(user, ENV_ADMIN_EMAIL)
 });
 
@@ -634,6 +651,30 @@ admin.post('/users/:id/restart-bot', async (req, res) => {
   res.json({ bot: botStatus(user.id) });
 });
 
+
+admin.post('/users/:id/delete', async (req, res) => {
+  const user = getUserById(Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  const problem = deletionError({ actor: req.user, target: user, envAdminEmail: ENV_ADMIN_EMAIL });
+  if (problem) return res.status(400).json({ error: problem });
+  if (String(req.body?.confirm || '').trim().toLowerCase() !== 'delete') {
+    return res.status(400).json({ error: 'Type delete to confirm.' });
+  }
+
+  // Disabled first, so an open browser tab cannot start the bot again.
+  setUserDisabled(user.id, true);
+  await stopBot(user.id);
+  const tokens = [getCalendarConnection(user.id), getSheetsConnection(user.id), getGmailConnection(user.id)]
+    .map((c) => c && (decryptSecret(c.refresh_token) || decryptSecret(c.access_token)))
+    .filter(Boolean);
+  await Promise.allSettled(tokens.map((token) => revokeToken(token)));
+  deleteAccount({ userId: user.id, tenantsDir: TENANTS_DIR, deletedDir: DELETED_DIR });
+  log.info({ userId: user.id, by: req.user.id }, 'Account deleted');
+
+  // A place is free: start anyone who was turned away because the server was full.
+  for (const [id, bot] of bots) if (!bot.proc && bot.error) startBot(id);
+  res.json({ ok: true });
+});
 
 admin.get('/stats', (req, res) => {
   const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;

@@ -11,3 +11,4 @@ tenants/
 .wwebjs_cache/
 *.log
 .DS_Store
+deleted/
