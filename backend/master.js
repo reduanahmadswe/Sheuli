@@ -117,6 +117,17 @@ function migrateMasterDb(d) {
       scope TEXT NOT NULL DEFAULT '',
       connected_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    -- Gmail access (business accounts), apart from the others for the same reason.
+    CREATE TABLE IF NOT EXISTS google_gmail (
+      user_id INTEGER PRIMARY KEY,
+      google_email TEXT NOT NULL DEFAULT '',
+      access_token TEXT,
+      refresh_token TEXT,
+      expires_at INTEGER NOT NULL DEFAULT 0,
+      scope TEXT NOT NULL DEFAULT '',
+      connected_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 }
 
@@ -447,6 +458,35 @@ export function updateSheetsAccess(userId, { accessToken, expiresAt }) {
 
 export function deleteSheetsConnection(userId) {
   requireDb().prepare('DELETE FROM google_sheets WHERE user_id = ?').run(userId);
+}
+
+// ── Gmail connection (tokens are stored encrypted) ──────────────────────
+
+export function getGmailConnection(userId) {
+  return requireDb().prepare('SELECT * FROM google_gmail WHERE user_id = ?').get(userId) || null;
+}
+
+export function saveGmailConnection(userId, { googleEmail, accessToken, refreshToken, expiresAt, scope }) {
+  requireDb()
+    .prepare(
+      `INSERT INTO google_gmail (user_id, google_email, access_token, refresh_token, expires_at, scope, connected_at)
+       VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+       ON CONFLICT(user_id) DO UPDATE SET google_email = excluded.google_email, access_token = excluded.access_token,
+         refresh_token = COALESCE(excluded.refresh_token, google_gmail.refresh_token), expires_at = excluded.expires_at,
+         scope = excluded.scope, connected_at = excluded.connected_at`
+    )
+    .run(userId, googleEmail || '', accessToken, refreshToken, Number(expiresAt) || 0, scope || '');
+  return getGmailConnection(userId);
+}
+
+export function updateGmailAccess(userId, { accessToken, expiresAt }) {
+  requireDb()
+    .prepare('UPDATE google_gmail SET access_token = ?, expires_at = ? WHERE user_id = ?')
+    .run(accessToken, Number(expiresAt) || 0, userId);
+}
+
+export function deleteGmailConnection(userId) {
+  requireDb().prepare('DELETE FROM google_gmail WHERE user_id = ?').run(userId);
 }
 
 export function closeMasterDb() {

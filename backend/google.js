@@ -9,6 +9,7 @@ const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
 const CALENDAR_API = 'https://www.googleapis.com/calendar/v3';
 const SHEETS_API = 'https://sheets.googleapis.com/v4/spreadsheets';
+const GMAIL_API = 'https://gmail.googleapis.com/gmail/v1/users/me';
 
 export const LOGIN_SCOPES = ['openid', 'email', 'profile'];
 // Least needed: read/write events, and list calendars so the owner can choose
@@ -27,6 +28,13 @@ export const SHEETS_READ_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.r
 export const SHEETS_WRITE_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
 export const SHEETS_SCOPES = ['openid', 'email', SHEETS_READ_SCOPE];
 export const SHEETS_ORDER_SCOPES = ['openid', 'email', SHEETS_WRITE_SCOPE];
+
+// Reading new mail and sending replies, nothing else (no delete, no settings).
+// gmail.readonly is a "restricted" scope: until Google has verified the app,
+// only test users or a small number of people can allow it.
+export const GMAIL_READ_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
+export const GMAIL_SCOPES = ['openid', 'email', GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE];
 
 export const CALLBACK_PATH = '/api/auth/google/callback';
 
@@ -157,6 +165,8 @@ export async function revokeToken(token) {
 // One Google API call. Throws GoogleError (status 401 means the token is bad).
 export const calendarApi = (accessToken, method, path, options) => apiCall('Calendar', CALENDAR_API, accessToken, method, path, options);
 export const sheetsApi = (accessToken, method, path, options) => apiCall('Sheets', SHEETS_API, accessToken, method, path, { timeoutMs: 20000, ...options });
+
+export const gmailApi = (accessToken, method, path, options) => apiCall('Gmail', GMAIL_API, accessToken, method, path, { timeoutMs: 20000, ...options });
 
 async function apiCall(product, base, accessToken, method, path, { query, body, timeoutMs = 8000 } = {}) {
   const url = new URL(`${base}${path}`);

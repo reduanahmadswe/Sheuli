@@ -10,6 +10,7 @@ import {
   LuCalendarDays,
   LuPackage,
   LuShoppingBag,
+  LuMail,
   LuX
 } from 'react-icons/lu';
 import { useEffect, useRef, useState } from 'react';
@@ -40,6 +41,7 @@ const MORE_ITEMS = [{ to: '/billing', label: tr('Buy credit'), icon: LuWallet }]
 
 // Shown to business accounts only.
 const BUSINESS_ITEMS = [
+  { to: '/email', label: tr('Email'), short: tr('Email'), icon: LuMail },
   { to: '/orders', label: tr('Orders'), short: tr('Orders'), icon: LuShoppingBag },
   { to: '/products', label: tr('Products'), short: tr('Products'), icon: LuPackage }
 ];

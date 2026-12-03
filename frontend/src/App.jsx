@@ -19,6 +19,7 @@ import Account from './pages/Account.jsx';
 import Calendar from './pages/Calendar.jsx';
 import Products from './pages/Products.jsx';
 import Orders from './pages/Orders.jsx';
+import Email from './pages/Email.jsx';
 import Terms from './pages/legal/Terms.jsx';
 import Privacy from './pages/legal/Privacy.jsx';
 import Cookies from './pages/legal/Cookies.jsx';
@@ -142,6 +143,14 @@ export default function App() {
         element={
           <BusinessRoute>
             <Products />
+          </BusinessRoute>
+        }
+      />
+      <Route
+        path="/email"
+        element={
+          <BusinessRoute>
+            <Email />
           </BusinessRoute>
         }
       />

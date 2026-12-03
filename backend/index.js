@@ -35,6 +35,7 @@ import calendarRoutes from './routes/calendar.js';
 import telegramRoutes from './routes/telegram.js';
 import catalogRoutes from './routes/catalog.js';
 import ordersRoutes from './routes/orders.js';
+import emailRoutes from './routes/email.js';
 import { startTelegram, shutdownTelegram } from './telegram/service.js';
 
 fs.mkdirSync(config.dataDir, { recursive: true });
@@ -101,6 +102,7 @@ app.use('/api/calendar', requireAuth, calendarRoutes);
 app.use('/api/telegram', requireAuth, telegramRoutes);
 app.use('/api/catalog', requireAuth, catalogRoutes);
 app.use('/api/orders', requireAuth, ordersRoutes);
+app.use('/api/email', requireAuth, emailRoutes);
 
 const dashboardDist = path.join(config.rootDir, 'frontend', 'dist');
 if (fs.existsSync(dashboardDist)) {

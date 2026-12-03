@@ -160,6 +160,30 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  -- Business email (Gmail): what arrived since connecting, and what was done
+  -- with it; and the owner's rules per sender or domain.
+  CREATE TABLE IF NOT EXISTS email_messages (
+    id TEXT PRIMARY KEY,
+    thread_id TEXT NOT NULL DEFAULT '',
+    from_email TEXT NOT NULL DEFAULT '',
+    from_name TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    message_id TEXT NOT NULL DEFAULT '',
+    refs TEXT NOT NULL DEFAULT '',
+    reply TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    received_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS email_rules (
+    pattern TEXT PRIMARY KEY,
+    action TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_email_received ON email_messages(received_at);
   CREATE INDEX IF NOT EXISTS idx_orders_contact ON orders(contact_id);
   CREATE INDEX IF NOT EXISTS idx_contact_memory ON contact_memory(contact_id);
   CREATE INDEX IF NOT EXISTS idx_messages_contact ON messages(contact_id);

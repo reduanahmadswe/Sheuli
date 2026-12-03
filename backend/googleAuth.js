@@ -16,7 +16,10 @@ import {
   deleteCalendarConnection,
   saveSheetsConnection,
   getSheetsConnection,
-  deleteSheetsConnection
+  deleteSheetsConnection,
+  saveGmailConnection,
+  getGmailConnection,
+  deleteGmailConnection
 } from './master.js';
 import {
   googleConfig,
@@ -32,6 +35,9 @@ import {
   SHEETS_ORDER_SCOPES,
   SHEETS_READ_SCOPE,
   SHEETS_WRITE_SCOPE,
+  GMAIL_SCOPES,
+  GMAIL_READ_SCOPE,
+  GMAIL_SEND_SCOPE,
   CALLBACK_PATH
 } from './google.js';
 import { encryptSecret, decryptSecret } from './secrets.js';
@@ -39,17 +45,18 @@ import { isSuperAdmin } from './roles.js';
 
 const STATE_COOKIE = 'aih_oauth';
 const STATE_TTL_MS = 10 * 60 * 1000;
-const INTENTS = ['login', 'signup', 'link', 'calendar', 'sheets', 'sheets_orders'];
+const INTENTS = ['login', 'signup', 'link', 'calendar', 'sheets', 'sheets_orders', 'gmail'];
 const isSheets = (intent) => intent === 'sheets' || intent === 'sheets_orders';
 // These act on the account that is signed in, never sign anyone in.
-const needsSession = (intent) => intent === 'link' || intent === 'calendar' || isSheets(intent);
+const needsSession = (intent) => intent === 'link' || intent === 'calendar' || intent === 'gmail' || isSheets(intent);
+const isOffline = (intent) => intent === 'calendar' || intent === 'gmail' || isSheets(intent);
 const scopesFor = (intent) =>
-  ({ calendar: CALENDAR_SCOPES, sheets: SHEETS_SCOPES, sheets_orders: SHEETS_ORDER_SCOPES })[intent] || LOGIN_SCOPES;
+  ({ calendar: CALENDAR_SCOPES, sheets: SHEETS_SCOPES, sheets_orders: SHEETS_ORDER_SCOPES, gmail: GMAIL_SCOPES })[intent] || LOGIN_SCOPES;
 
 // Revoking one token ends the whole grant for that Google account, so it is
 // only done when no other connection of this user relies on it.
-async function revokeUnlessShared(connection, other, env) {
-  if (other && other.google_email === connection.google_email) return;
+async function revokeUnlessShared(connection, others, env) {
+  if (others.some((other) => other && other.google_email === connection.google_email)) return;
   await revokeToken(decryptSecret(connection.refresh_token, env) || decryptSecret(connection.access_token, env));
 }
 
@@ -109,7 +116,7 @@ export function createGoogleAuth({
 
   // Where to send the browser afterwards, with a short code the page explains.
   const back = (intent, key, value) => {
-    const page = intent === 'link' ? '/account' : intent === 'calendar' ? '/calendar' : isSheets(intent) ? '/products' : '/login';
+    const page = intent === 'link' ? '/account' : intent === 'calendar' ? '/calendar' : isSheets(intent) ? '/products' : intent === 'gmail' ? '/email' : '/login';
     const extra = intent === 'signup' && page === '/login' ? 'mode=signup&' : '';
     return `${page}?${extra}${key}=${value}`;
   };
@@ -124,7 +131,7 @@ export function createGoogleAuth({
     if (needsSession(intent)) {
       if (!user) return res.redirect('/login');
       if (intent !== 'link' && isSuperAdmin(user)) return res.redirect('/');
-      if (isSheets(intent) && user.account_type !== 'business') return res.redirect('/account');
+      if ((isSheets(intent) || intent === 'gmail') && user.account_type !== 'business') return res.redirect('/account');
     }
 
     const state = randomState();
@@ -150,8 +157,8 @@ export function createGoogleAuth({
         scopes: scopesFor(intent),
         state,
         codeChallenge: challenge,
-        offline: intent === 'calendar' || isSheets(intent),
-        loginHint: intent === 'calendar' || isSheets(intent) ? user.google_email || user.email : ''
+        offline: isOffline(intent),
+        loginHint: isOffline(intent) ? user.google_email || user.email : ''
       })
     );
   });
@@ -174,7 +181,7 @@ export function createGoogleAuth({
     }
     if (req.query.error || !req.query.code) return res.redirect(back(intent, 'error', 'cancelled'));
 
-    // Linking, Calendar and Sheets belong to whoever started the flow.
+    // Linking, Calendar, Sheets and Gmail belong to whoever started the flow.
     const sessionUser = currentUser(req);
     if (needsSession(intent) && sessionUser?.id !== saved.userId) {
       return res.redirect(back(intent, 'error', 'expired'));
@@ -227,6 +234,26 @@ export function createGoogleAuth({
           scope: String(tokens.scope || '')
         });
         log.info({ userId: sessionUser.id }, 'Google Sheets connected');
+        return res.redirect(back(intent, 'google', 'connected'));
+      }
+
+      if (intent === 'gmail') {
+        const granted = String(tokens.scope || '').split(/\s+/);
+        if (!granted.includes(GMAIL_READ_SCOPE) || !granted.includes(GMAIL_SEND_SCOPE)) {
+          return res.redirect(back(intent, 'error', 'gmail_scope'));
+        }
+        const previous = getGmailConnection(sessionUser.id);
+        if (!tokens.refresh_token && !(previous?.google_email === profile.email && previous.refresh_token)) {
+          return res.redirect(back(intent, 'error', 'gmail_offline'));
+        }
+        saveGmailConnection(sessionUser.id, {
+          googleEmail: profile.email,
+          accessToken: encryptSecret(tokens.access_token, env),
+          refreshToken: tokens.refresh_token ? encryptSecret(tokens.refresh_token, env) : null,
+          expiresAt: Date.now() + (Number(tokens.expires_in) || 3600) * 1000,
+          scope: String(tokens.scope || '')
+        });
+        log.info({ userId: sessionUser.id }, 'Gmail connected');
         return res.redirect(back(intent, 'google', 'connected'));
       }
 
@@ -283,7 +310,7 @@ export function createGoogleAccountRoutes({ env = process.env, log = { info() {}
     const connection = getCalendarConnection(req.user.id);
     if (!connection) return res.json({ ok: true });
     deleteCalendarConnection(req.user.id);
-    await revokeUnlessShared(connection, getSheetsConnection(req.user.id), env);
+    await revokeUnlessShared(connection, [getSheetsConnection(req.user.id), getGmailConnection(req.user.id)], env);
     log.info({ userId: req.user.id }, 'Google Calendar disconnected');
     return res.json({ ok: true });
   });
@@ -292,8 +319,17 @@ export function createGoogleAccountRoutes({ env = process.env, log = { info() {}
     const connection = getSheetsConnection(req.user.id);
     if (!connection) return res.json({ ok: true });
     deleteSheetsConnection(req.user.id);
-    await revokeUnlessShared(connection, getCalendarConnection(req.user.id), env);
+    await revokeUnlessShared(connection, [getCalendarConnection(req.user.id), getGmailConnection(req.user.id)], env);
     log.info({ userId: req.user.id }, 'Google Sheets disconnected');
+    return res.json({ ok: true });
+  });
+
+  router.delete('/gmail', async (req, res) => {
+    const connection = getGmailConnection(req.user.id);
+    if (!connection) return res.json({ ok: true });
+    deleteGmailConnection(req.user.id);
+    await revokeUnlessShared(connection, [getCalendarConnection(req.user.id), getSheetsConnection(req.user.id)], env);
+    log.info({ userId: req.user.id }, 'Gmail disconnected');
     return res.json({ ok: true });
   });
 

@@ -43,6 +43,7 @@ import {
   ACCOUNT_TYPES,
   getBusiness,
   saveBusiness,
+  getGmailConnection,
   getCalendarConnection
 } from './master.js';
 import { googleConfig } from './google.js';
@@ -429,11 +430,17 @@ function calendarStatus(userId) {
   };
 }
 
+function gmailStatus(userId) {
+  const c = getGmailConnection(userId);
+  return { connected: Boolean(c), available: googleConfig().enabled, email: c?.google_email || null };
+}
+
 account.get('/', (req, res) => {
   res.json({
     user: publicUser(req.user),
     business: getBusiness(req.user.id),
     calendar: calendarStatus(req.user.id),
+    gmail: gmailStatus(req.user.id),
     googleEnabled: googleConfig().enabled,
     bot: botStatus(req.user.id),
     creditLog: getCreditLog(req.user.id, 20),

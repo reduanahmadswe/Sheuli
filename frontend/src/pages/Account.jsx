@@ -87,7 +87,7 @@ export default function Account() {
 
   if (!info || !user) return <p className="animate-pulse text-muted">{notice?.text || tr('Loading…')}</p>;
 
-  const { calendar } = info;
+  const { calendar, gmail } = info;
   const linked = whatsapp === 'ready' || whatsapp === 'connected';
 
   return (
@@ -125,6 +125,23 @@ export default function Account() {
             <p className="mb-3 text-sm text-muted">{tr('A second channel beside WhatsApp, with the same assistant, contacts, drafts, reminders and credit.')}</p>
             <TelegramCard telegram={telegram} onNotice={setNotice} />
           </Integration>
+          {user.accountType === 'business' && (
+            <Integration id="gmail" name="Gmail" good={gmail?.connected} status={gmail?.connected ? gmail.email : tr('Not connected')} open={openPanel === 'gmail'} onToggle={() => toggle('gmail')}>
+              {gmail?.connected ? (
+                <div className="flex flex-wrap gap-2">
+                  <Link to="/email" className="btn-primary px-5">{tr('Open email')}</Link>
+                  <button type="button" onClick={() => window.confirm(tr('Disconnect Gmail?')) && run(() => api.delete('/account/gmail'), tr('Disconnected'))} className="btn-secondary px-4">{tr('Disconnect')}</button>
+                </div>
+              ) : gmail?.available ? (
+                <>
+                  <p className="mb-3 text-sm text-muted">{tr('Only email that arrives after you connect is looked at. Newsletters and no-reply senders are never answered.')}</p>
+                  <GoogleButton href={googleUrl('gmail')} className="sm:!w-auto sm:px-6">{tr('Connect Gmail')}</GoogleButton>
+                </>
+              ) : (
+                <p className="text-sm text-muted">{tr('Gmail is not set up on this server.')}</p>
+              )}
+            </Integration>
+          )}
           <Integration
             id="calendar"
             name={tr('Google Calendar')}
