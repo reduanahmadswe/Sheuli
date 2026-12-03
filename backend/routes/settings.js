@@ -3,6 +3,8 @@ import config from '../config.js';
 import { isAllowedModel, MODEL_PRICES } from '../models.js';
 import { getAllSettings, setSetting, cleanName, setModeTimer } from '../db.js';
 import { cleanStyleSamples } from '../personal.js';
+import { cleanPriority, PRIVACY_LEVELS } from '../availability.js';
+import { MODES } from '../modes.js';
 
 const router = Router();
 
@@ -34,9 +36,14 @@ const EDITABLE_KEYS = [
   'remindersEnabled',
   'knowledge',
   'uiLanguage',
-  'onboardingDone'
+  'onboardingDone',
+  'modePriority',
+  'scheduleModeId',
+  'calendarPrivacy',
+  'calendarShareTitle',
+  'calendarShareLocation'
 ];
-const BOOLEAN_KEYS = ['quietEndings', 'memoryEnabled', 'draftMode', 'remindersEnabled', 'onboardingDone'];
+const BOOLEAN_KEYS = ['quietEndings', 'memoryEnabled', 'draftMode', 'remindersEnabled', 'onboardingDone', 'calendarShareTitle', 'calendarShareLocation'];
 const MAX_KNOWLEDGE = 3000;
 
 const RELIGIONS = new Set(['islam', 'hindu', 'christian', 'buddhist', 'other']);
@@ -117,6 +124,18 @@ router.put('/', (req, res) => {
   if (updates.knowledge !== undefined) {
     if (typeof updates.knowledge !== 'string') return res.status(400).json({ error: 'knowledge must be text' });
     updates.knowledge = updates.knowledge.trim().slice(0, MAX_KNOWLEDGE);
+  }
+
+  if (updates.modePriority !== undefined) {
+    const order = cleanPriority(updates.modePriority);
+    if (!order) return res.status(400).json({ error: 'modePriority must list manual, calendar or schedule' });
+    updates.modePriority = order;
+  }
+  if (updates.scheduleModeId !== undefined && updates.scheduleModeId !== '' && !Object.hasOwn(MODES, updates.scheduleModeId)) {
+    return res.status(400).json({ error: 'Unknown mode' });
+  }
+  if (updates.calendarPrivacy !== undefined && !PRIVACY_LEVELS.includes(updates.calendarPrivacy)) {
+    return res.status(400).json({ error: 'calendarPrivacy must be private, busy or public' });
   }
 
   const minutes = Number(updates.modeMinutes ?? 0);

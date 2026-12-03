@@ -273,6 +273,12 @@ export function getAllSettings() {
     // Stored as text, but a value like "100" would be read back as a number.
     knowledge: String(getSetting('knowledge', d.knowledge)),
     uiLanguage: getSetting('uiLanguage', 'en'),
+    modePriority: getSetting('modePriority', d.modePriority),
+    scheduleModeId: getSetting('scheduleModeId', d.scheduleModeId),
+    calendarPrivacy: getSetting('calendarPrivacy', d.calendarPrivacy),
+    calendarShareTitle: getSetting('calendarShareTitle', d.calendarShareTitle),
+    calendarShareLocation: getSetting('calendarShareLocation', d.calendarShareLocation),
+    calendarListIds: getSetting('calendarListIds', []),
     // Accounts that already have chats are past the first-run steps.
     onboardingDone: getSetting('onboardingDone', hasChats())
   };

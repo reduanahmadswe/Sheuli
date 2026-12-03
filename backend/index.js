@@ -31,6 +31,7 @@ import remindersRoutes from './routes/reminders.js';
 import testChatRoutes from './routes/testChat.js';
 import insightsRoutes from './routes/insights.js';
 import pushRoutes from './routes/push.js';
+import calendarRoutes from './routes/calendar.js';
 
 fs.mkdirSync(config.dataDir, { recursive: true });
 fs.mkdirSync(config.logsDir, { recursive: true });
@@ -92,6 +93,7 @@ app.use('/api/reminders', requireAuth, remindersRoutes);
 app.use('/api/test-chat', requireAuth, testChatRoutes);
 app.use('/api/insights', requireAuth, insightsRoutes);
 app.use('/api/push', requireAuth, pushRoutes);
+app.use('/api/calendar', requireAuth, calendarRoutes);
 
 const dashboardDist = path.join(config.rootDir, 'frontend', 'dist');
 if (fs.existsSync(dashboardDist)) {

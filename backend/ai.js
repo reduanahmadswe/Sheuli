@@ -3,7 +3,9 @@ import config from './config.js';
 import { getAllSettings, getContact, listFacts } from './db.js';
 import { styleContext, contactContext, timeContext, unreadableContext, knowledgeContext, matchCustomRule } from './personal.js';
 import logger from './logger.js';
-import { buildSystemPrompt, buildFallback } from './prompt.js';
+import { buildSystemPrompt, buildProfileRules, buildFallback } from './prompt.js';
+import { accountProfile } from './account.js';
+import { businessContext, buildBusinessSystemPrompt } from './business.js';
 import { cachedTokensOf } from './models.js';
 
 export const openai = new OpenAI({ apiKey: config.openaiApiKey });
@@ -64,7 +66,7 @@ export function buildMessages({ assistant, owner, systemPrompt, personalContext,
 
   const notes = [];
   if (timeNote) notes.push(timeNote);
-  if (scheduleContext) notes.push(`CALENDAR & SCHEDULE:\n${scheduleContext}`);
+  if (scheduleContext) notes.push(`AVAILABILITY:\n${scheduleContext}`);
   const liveContext = activityContext || modeContext;
   if (liveContext) notes.push(`CURRENT STATUS (MUST FOLLOW FOR THIS REPLY):\n${liveContext}`);
 
@@ -112,11 +114,20 @@ export async function generateReply({
     return { reply: ruleReply, model: settings.model, promptTokens: 0, cachedTokens: 0, completionTokens: 0, fallback: false, fromRule: true };
   }
 
+  const { business } = accountProfile();
+  const profile = {
+    religion: settings.religion,
+    customRules: settings.customRules,
+    customInstructions: settings.customInstructions,
+    emojiEnabled: settings.emojiEnabled
+  };
+
   const messages = buildMessages({
     assistant: names.assistant,
     owner: names.owner,
     personalContext: [
-      knowledgeContext(settings.knowledge, names.owner),
+      business ? businessContext(business) : '',
+      knowledgeContext(settings.knowledge, business ? business.name : names.owner),
       styleContext(settings.styleSamples),
       contactContext({
         relationship: contact?.relationship,
@@ -125,15 +136,9 @@ export async function generateReply({
       })
     ],
     timeNote: timeContext(new Date(), config.timezone, settings.religion),
-    systemPrompt: buildSystemPrompt({
-      ...names,
-      profile: {
-        religion: settings.religion,
-        customRules: settings.customRules,
-        customInstructions: settings.customInstructions,
-        emojiEnabled: settings.emojiEnabled
-      }
-    }),
+    systemPrompt: business
+      ? `${buildBusinessSystemPrompt({ assistant: names.assistant, business })}\n${buildProfileRules(profile)}`
+      : buildSystemPrompt({ ...names, profile }),
     history,
     incomingBody,
     isFirstReply,

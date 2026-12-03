@@ -33,7 +33,10 @@ import { quietReaction, splitReply } from './personal.js';
 import { learnFromChat } from './memory.js';
 import { detectReminder, parseWhen, formatWhen } from './reminders.js';
 import { notify } from './push.js';
-import { parseNaturalLanguageEvent, saveCalendarEvent, getScheduleSummaryForDate } from './services/googleCalendar.js';
+import { parseNaturalLanguageEvent, saveCalendarEvent, deleteLocalEvent } from './services/googleCalendar.js';
+import { calendarService } from './services/calendar.js';
+import { availabilityContext } from './availability.js';
+import { isCalendarCommand, runCalendarCommand } from './calendarCommands.js';
 import {
   upsertContact,
   isRawId,
@@ -351,10 +354,31 @@ async function handleSelfCommand(message, body) {
     return true;
   }
 
+  if (isCalendarCommand(body)) {
+    const reply = await runCalendarCommand(body, {
+      calendar: calendarService(),
+      getSettings: getAllSettings,
+      setSetting,
+      setModeTimer,
+      addLocalEvent: (event) => saveCalendarEvent(getDb(), event),
+      deleteLocalEvent: (id) => deleteLocalEvent(getDb(), id)
+    });
+    ioRef?.emit('settings:updated', getAllSettings());
+    await message.reply(reply);
+    return true;
+  }
+
   if (command.startsWith('/schedule') || command.startsWith(`${getAllSettings().assistantName.toLowerCase()}, schedule`) || command.startsWith('schedule ')) {
     try {
       const parsed = parseNaturalLanguageEvent(body);
-      const saved = saveCalendarEvent(getDb(), parsed);
+      // With Google connected the event belongs there, not in a second place.
+      const calendar = calendarService();
+      let saved = parsed;
+      if (calendar.connected()) {
+        await calendar.create({ title: parsed.summary, start: new Date(parsed.startTime), end: new Date(parsed.endTime) });
+      } else {
+        saved = saveCalendarEvent(getDb(), parsed);
+      }
       await message.reply(
         `Event scheduled!\n**${saved.summary}**\n${saved.displayDate} at ${saved.displayTime}\nAdded to your Calendar.`
       );
@@ -963,9 +987,10 @@ async function replyToContact({
   const introDue = isIntroDue(priorContact);
 
   // ── FEATURE: Real-time Priority Activity (Calendar -> Mode) ──
-  const currentActivity = getCurrentActivity(settings, getDb(), new Date());
+  const events = await calendarService().eventsForReply();
+  const currentActivity = getCurrentActivity(settings, getDb(), new Date(), events);
   const activityContext = getActivitySystemInstruction(currentActivity, settings);
-  const scheduleContext = getScheduleSummaryForDate(getDb());
+  const scheduleContext = availabilityContext(settings, events);
 
   if (settings.draftMode) {
     try {

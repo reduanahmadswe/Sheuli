@@ -1,5 +1,7 @@
 import config from './config.js';
-import { getCurrentRunningCalendarEvent } from './services/googleCalendar.js';
+import { getUpcomingEvents } from './services/googleCalendar.js';
+import { normalizeLocalEvent } from './services/calendar.js';
+import { resolveAvailability, publicLabel, formatTime } from './availability.js';
 
 export const MODES = {
   normal: { id: 'normal', name: 'Normal', description: 'Standard personal AI assistant' },
@@ -55,54 +57,46 @@ export function isEmergencyMessage(text = '') {
   return EMERGENCY_KEYWORDS.some((kw) => normalized.includes(kw));
 }
 
-export function getCurrentActivity(settings = {}, db = null, now = new Date()) {
+// What the owner is doing, by their priority order (default: a mode set by
+// hand, then the calendar, then the schedule's mode). `events` come from
+// services/calendar.js; without them only locally saved events are looked at.
+export function getCurrentActivity(settings = {}, db = null, now = new Date(), events = null) {
   const timezone = settings.timezone || config.timezone;
+  const known = events || (db ? getUpcomingEvents(db, 2).map(normalizeLocalEvent) : []);
+  const result = resolveAvailability({ ...settings, timezone }, known, now);
 
-  // 1st PRIORITY: Live ongoing Calendar Event
-  if (db) {
-    const runningCal = getCurrentRunningCalendarEvent(db, now);
-    if (runningCal) {
-      const sDate = new Date(runningCal.start_time).toLocaleTimeString('en-US', {
-        timeZone: timezone,
-        hour: 'numeric',
-        minute: '2-digit'
-      });
-      const eDate = new Date(runningCal.end_time).toLocaleTimeString('en-US', {
-        timeZone: timezone,
-        hour: 'numeric',
-        minute: '2-digit'
-      });
-      return {
-        priority: 1,
-        type: 'calendar',
-        mode: 'calendar',
-        title: runningCal.summary,
-        description: runningCal.description || '',
-        startTime: sDate,
-        endTime: eDate,
-        details: `Busy with: ${runningCal.summary} (${sDate} - ${eDate})`,
-        calendarEvent: runningCal
-      };
-    }
-  }
-
-  // 2nd PRIORITY: Active Mode (if not 'normal')
-  const activeMode = settings.activeMode || 'normal';
-  if (activeMode !== 'normal') {
-    const modeInfo = MODES[activeMode] || MODES.normal;
+  if (result.source === 'calendar') {
+    // Only the privacy-filtered label goes any further than this.
+    const label = publicLabel(result.event, settings);
+    const endTime = formatTime(result.freeAt, timezone, now);
     return {
       priority: 2,
+      type: 'calendar',
+      mode: 'calendar',
+      title: label,
+      category: result.category,
+      startTime: formatTime(result.event.start, timezone, now),
+      endTime,
+      endsAt: result.freeAt.toISOString(),
+      details: `${label} until ${endTime}`
+    };
+  }
+
+  if (result.mode !== 'normal') {
+    const modeInfo = MODES[result.mode] || MODES.normal;
+    return {
+      priority: result.source === 'manual' ? 1 : 3,
       type: 'mode',
-      mode: activeMode,
+      source: result.source,
+      mode: result.mode,
       title: modeInfo.name,
       info: modeInfo,
       details: modeInfo.description
     };
   }
 
-  // 3rd PRIORITY: Normal Assistant Mode
   return {
-    priority: 3,
+    priority: 4,
     type: 'normal',
     mode: 'normal',
     title: 'Normal',
@@ -152,9 +146,9 @@ function activityTemplate(activity, settings) {
 
   if (activity.type === 'calendar') {
     return (
-      `CRITICAL TOP PRIORITY - CURRENT LIVE CALENDAR ACTIVITY (MUST MENTION):\n` +
-      `{owner} is CURRENTLY busy with: "${activity.title}" (from ${activity.startTime} to ${activity.endTime}).\n` +
-      `INSTRUCTION: You MUST politely, warmly, and clearly state to the sender that {owner} is currently busy with "${activity.title}" and will be available after ${activity.endTime}. Do not make any promises on {owner}'s behalf.`
+      'CURRENT STATUS & INSTRUCTION (from the calendar):\n' +
+      `{owner} is ${activity.title} right now and expects to be free after ${activity.endTime}.\n` +
+      'Tell the sender this politely and when to expect {owner}. Add no other calendar detail and make no promises.'
     );
   }
 
