@@ -32,6 +32,7 @@ const SECTIONS = [
         'Media: photos and voice notes sent to you are read to write a reply; we store the short description or transcript, not the original file.',
         'Your settings: assistant name, greeting, your own answers, rules, modes, schedule, writing samples and the information you choose to share.',
         'Optional features you switch on: notes about contacts, reminders, drafts, daily summaries and phone notifications.',
+        'Business accounts: your product list (from a file you upload or a Google Sheet you choose) and the orders customers place, with the details you ask them for. With Google Sheets, we read only the sheet whose link you paste and, if you allow it, add orders to its Orders tab. Our use of Google data follows the Google API Services User Data Policy, including its Limited Use requirements.',
         'Technical data: server logs with errors and request details, kept to run and protect the service.'
       ]
     ]
@@ -113,7 +114,7 @@ export default function Privacy() {
   return (
     <DocPage
       title={tr('Privacy Policy')}
-      updated="1 December 2026"
+      updated="4 December 2026"
       intro={tr('What Sheuli stores, why, who else sees it, and how you stay in control.')}
       sections={SECTIONS}
     />

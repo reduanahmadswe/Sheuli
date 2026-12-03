@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "test": "node tests/chatFilter.test.mjs && node tests/schedule.test.mjs && node tests/roles.test.mjs && node tests/models.test.mjs && node tests/conversation.test.mjs && node tests/personal.test.mjs && node tests/reminders.test.mjs && node tests/push.test.mjs && node tests/billing.test.mjs && node tests/availability.test.mjs && node tests/business.test.mjs && node tests/googleAuth.test.mjs && node tests/calendar.test.mjs && node tests/telegram.test.mjs && node tests/selfChat.test.mjs",
+    "test": "node tests/chatFilter.test.mjs && node tests/schedule.test.mjs && node tests/roles.test.mjs && node tests/models.test.mjs && node tests/conversation.test.mjs && node tests/personal.test.mjs && node tests/reminders.test.mjs && node tests/push.test.mjs && node tests/billing.test.mjs && node tests/availability.test.mjs && node tests/business.test.mjs && node tests/googleAuth.test.mjs && node tests/calendar.test.mjs && node tests/telegram.test.mjs && node tests/selfChat.test.mjs && node tests/catalog.test.mjs && node tests/orders.test.mjs",
     "postinstall": "node scripts/postinstall.js"
   },
   "keywords": [

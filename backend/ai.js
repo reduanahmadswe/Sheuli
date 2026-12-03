@@ -8,6 +8,12 @@ import { accountProfile } from './account.js';
 import { businessContext, buildBusinessSystemPrompt } from './business.js';
 import { cachedTokensOf } from './models.js';
 import { platformLabel } from './platforms/ids.js';
+import { shopFor, orderFallback } from './shop.js';
+
+// A reply that can quote products or run an order needs more room.
+const SHOP_MAX_TOKENS = 350;
+// Calls per reply: enough to update an order, confirm it and then answer.
+const MAX_ROUNDS = 3;
 
 export const openai = new OpenAI({ apiKey: config.openaiApiKey });
 
@@ -48,7 +54,7 @@ function clip(text, max) {
 // (prompt caching), so everything that stays the same between replies comes
 // first, and everything that changes (time, status, language) comes last in a
 // single short message.
-export function buildMessages({ assistant, owner, systemPrompt, personalContext, timeNote, history, incomingBody, isFirstReply, languageHint, activityContext, modeContext, scheduleContext }) {
+export function buildMessages({ assistant, owner, systemPrompt, personalContext, timeNote, history, incomingBody, isFirstReply, languageHint, activityContext, modeContext, scheduleContext, shopContext }) {
   const messages = [{ role: 'system', content: systemPrompt }];
 
   for (const content of personalContext) {
@@ -67,6 +73,7 @@ export function buildMessages({ assistant, owner, systemPrompt, personalContext,
 
   const notes = [];
   if (timeNote) notes.push(timeNote);
+  if (shopContext) notes.push(shopContext);
   if (scheduleContext) notes.push(`AVAILABILITY:\n${scheduleContext}`);
   const liveContext = activityContext || modeContext;
   if (liveContext) notes.push(`CURRENT STATUS (MUST FOLLOW FOR THIS REPLY):\n${liveContext}`);
@@ -101,7 +108,9 @@ export async function generateReply({
   currentActivity = null,
   activityContext = null,
   modeContext = null,
-  scheduleContext = null
+  scheduleContext = null,
+  contactName = '',
+  allowOrders = true
 }) {
   const settings = getAllSettings();
   const languageHint = detectLanguageHint(incomingBody);
@@ -116,6 +125,7 @@ export async function generateReply({
   }
 
   const { business } = accountProfile();
+  const shop = shopFor({ contactId, contactName, message: incomingBody, history, allowOrders });
   const platform = platformLabel(contactId);
   const profile = {
     religion: settings.religion,
@@ -130,6 +140,7 @@ export async function generateReply({
     personalContext: [
       business ? businessContext(business) : '',
       knowledgeContext(settings.knowledge, business ? business.name : names.owner),
+      shop?.rules,
       styleContext(settings.styleSamples),
       contactContext({
         relationship: contact?.relationship,
@@ -147,45 +158,64 @@ export async function generateReply({
     languageHint,
     activityContext,
     modeContext,
-    scheduleContext
+    scheduleContext,
+    shopContext: shop?.context
   });
 
   // Already limited to the allowed list by getAllSettings(). Returned with the
   // usage so the charge is priced for the model actually called.
   const { model } = settings;
 
-  try {
-    const completion = await openai.chat.completions.create({
-      model,
-      messages,
-      max_tokens: config.defaults.maxTokens,
-      temperature: config.defaults.temperature
-    });
+  // Summed over every call, so a reply that used tools is charged in full.
+  const usage = { promptTokens: 0, cachedTokens: 0, completionTokens: 0 };
+  let orderResult = null;
 
-    const reply = completion.choices?.[0]?.message?.content?.trim();
-    const usage = completion.usage || {};
+  try {
+    let reply = '';
+    for (let round = 1; round <= MAX_ROUNDS && !reply; round += 1) {
+      const completion = await openai.chat.completions.create({
+        model,
+        messages,
+        max_tokens: shop ? SHOP_MAX_TOKENS : config.defaults.maxTokens,
+        temperature: config.defaults.temperature,
+        ...(shop?.tools ? { tools: shop.tools, tool_choice: round === MAX_ROUNDS ? 'none' : 'auto' } : {})
+      });
+      usage.promptTokens += completion.usage?.prompt_tokens || 0;
+      usage.cachedTokens += cachedTokensOf(completion.usage);
+      usage.completionTokens += completion.usage?.completion_tokens || 0;
+
+      const message = completion.choices?.[0]?.message;
+      if (!message?.tool_calls?.length || !shop?.tools) {
+        reply = message?.content?.trim() || '';
+        break;
+      }
+      messages.push({ role: 'assistant', content: message.content || null, tool_calls: message.tool_calls });
+      for (const call of message.tool_calls) {
+        let result;
+        try {
+          result = shop.run(call.function?.name, JSON.parse(call.function?.arguments || '{}'));
+        } catch (err) {
+          logger.warn({ err: err.message, contactId }, 'Order action failed');
+          result = { status: 'error', reason: 'That did not work. Say the team will check.' };
+        }
+        // A placed order matters more than anything done after it.
+        if (orderResult?.status !== 'placed') orderResult = result;
+        messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
+      }
+    }
 
     if (!reply) {
       throw new Error('Empty completion from OpenAI');
     }
 
-    return {
-      reply,
-      model,
-      promptTokens: usage.prompt_tokens || 0,
-      cachedTokens: cachedTokensOf(usage),
-      completionTokens: usage.completion_tokens || 0,
-      fallback: false
-    };
+    return { reply, model, ...usage, fallback: false };
   } catch (err) {
     logger.error({ err: err.message, contactId }, 'OpenAI request failed, using fallback message');
 
     return {
-      reply: buildFallback(names, languageHint, currentActivity?.type === 'mode' ? currentActivity.title : ''),
+      reply: orderFallback(orderResult, languageHint) || buildFallback(names, languageHint, currentActivity?.type === 'mode' ? currentActivity.title : ''),
       model,
-      promptTokens: 0,
-      cachedTokens: 0,
-      completionTokens: 0,
+      ...usage,
       fallback: true
     };
   }

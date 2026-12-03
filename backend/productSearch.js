@@ -1,0 +1,182 @@
+// Finding the products a customer is talking about, and writing them for the
+// AI prompt. Only a few matching rows are sent with a reply, never the whole
+// list. Pure (tests/catalog.test.mjs).
+import { latinDigits } from './sheetParse.js';
+
+export const MAX_MATCHES = 8;
+
+// Words that say how someone asks, not what they ask about.
+const STOP = new Set(
+  (
+    'a an the is are am be of for to in on at and or me my i you your we it this that these those do does have has ' +
+    'what which how much many price cost rate stock available availability order buy want need please plz hello hi ' +
+    'can could would will with any some give send show tell about product products item items ' +
+    'ami apni tumi amar apnar ki ache achhe ase nai nei dam daam koto kot taka tk lagbe chai nibo nite dibo din diben ' +
+    'ta ti te er ekta akta ekti vai bhai apu ji hae ha na kono ar o eta ota seta kinbo korbo korte bolen bolun ' +
+    'আমি আপনি আমার আপনার কি কী আছে নাই নেই দাম কত টাকা লাগবে চাই নিব নেব নিতে দিন দিবেন টা টি একটা একটি ভাই আপু জি হ্যাঁ না কোন কোনো আর ও এটা ওটা সেটা কিনব করব করতে বলেন বলুন অর্ডার স্টক'
+  ).split(/\s+/)
+);
+
+export function normalizeText(text) {
+  return latinDigits(String(text ?? '').normalize('NFC'))
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+export const tokenize = (text) => normalizeText(text).split(' ').filter(Boolean);
+
+// A rough sound key so "saree" finds "শাড়ি" and "panjabi" finds "পাঞ্জাবি":
+// Bangla letters become Latin consonants, then vowels are dropped.
+const BANGLA_SOUND = {
+  ক: 'k', খ: 'k', গ: 'g', ঘ: 'g', ঙ: 'n', চ: 'c', ছ: 'c', জ: 'j', ঝ: 'j', ঞ: 'n', ট: 't', ঠ: 't', ড: 'd', ঢ: 'd', ণ: 'n',
+  ত: 't', থ: 't', দ: 'd', ধ: 'd', ন: 'n', প: 'p', ফ: 'f', ব: 'b', ভ: 'b', ম: 'm', য: 'j', র: 'r', ল: 'l', শ: 's', ষ: 's',
+  স: 's', হ: 'h', 'ৎ': 't', 'ং': 'n'
+};
+
+export function soundKey(token) {
+  const decomposed = token.normalize('NFD');
+  if (/[ঀ-৿]/.test(decomposed)) {
+    // ড়, ঢ় and য় decompose to a base letter plus a dot (nukta).
+    const folded = decomposed.replace(/[\u09a1\u09a2]\u09bc/g, '\u09b0').replace(/\u09af\u09bc/g, '');
+    return [...folded].map((c) => BANGLA_SOUND[c] || '').join('').replace(/(.)\1+/g, '$1');
+  }
+  if (!/^[a-z]+$/.test(token)) return '';
+  return token
+    .replace(/sh/g, 's')
+    .replace(/ch+/g, 'c')
+    .replace(/ph/g, 'f')
+    .replace(/([kgjtdb])h/g, '$1')
+    .replace(/v/g, 'b')
+    .replace(/z/g, 'j')
+    .replace(/q/g, 'k')
+    .replace(/[aeiouyw]/g, '')
+    .replace(/(.)\1+/g, '$1');
+}
+
+// 1 for the same word, less for a word with an ending ("শাড়িটার", "shirts"),
+// a spelling slip or the same sound in the other script.
+function wordScore(query, word) {
+  if (query === word) return 1;
+  const [short, long] = query.length <= word.length ? [query, word] : [word, query];
+  if (short.length >= 3 && long.startsWith(short) && long.length - short.length <= 4) return 0.8;
+  const a = soundKey(query);
+  if (a.length >= 2 && a === soundKey(word)) return /^[a-z]+$/.test(query) === /^[a-z]+$/.test(word) ? 0.3 : 0.5;
+  return 0;
+}
+
+function bestScore(query, words) {
+  let best = 0;
+  for (const word of words) {
+    best = Math.max(best, wordScore(query, word));
+    if (best === 1) break;
+  }
+  return best;
+}
+
+const FIELDS = [
+  ['name', 3],
+  ['sku', 3],
+  ['category', 1.5],
+  ['description', 0.7]
+];
+
+function indexed(products) {
+  return products.map((product) => ({ product, words: Object.fromEntries(FIELDS.map(([f]) => [f, tokenize(product[f])])) }));
+}
+
+// `queries`: [{ text, weight }]. Earlier messages count less than the latest,
+// so "eta koto?" still finds what was just discussed.
+export function searchProducts(products, queries, limit = MAX_MATCHES) {
+  const terms = new Map();
+  for (const { text, weight = 1 } of queries) {
+    for (const token of tokenize(text)) {
+      if (STOP.has(token) || (token.length < 2 && !/\d/.test(token))) continue;
+      terms.set(token, Math.max(terms.get(token) || 0, weight));
+    }
+  }
+  if (!terms.size) return [];
+  const scored = [];
+  for (const { product, words } of indexed(products)) {
+    let score = 0;
+    for (const [term, weight] of terms) {
+      let best = 0;
+      // A bare number only counts when it is part of a name or code.
+      for (const [field, value] of /^\d{1,2}$/.test(term) ? FIELDS.slice(0, 2) : FIELDS) best = Math.max(best, value * bestScore(term, words[field]));
+      score += weight * best;
+    }
+    const sku = normalizeText(product.sku);
+    if (sku && sku.length >= 3 && queries.some((q) => ` ${normalizeText(q.text)} `.includes(` ${sku} `))) score += 5;
+    if (score >= 0.6) scored.push({ product, score });
+  }
+  if (!scored.length) return [];
+  scored.sort((a, b) => b.score - a.score || a.product.name.localeCompare(b.product.name));
+  const floor = scored[0].score * 0.3;
+  return scored.filter((s) => s.score >= floor).slice(0, limit);
+}
+
+// Which one product does this name mean? { product } when clear, { options }
+// when several fit, or {} when none does.
+export function resolveProduct(products, wanted) {
+  const text = normalizeText(wanted);
+  if (!text) return {};
+  const exact = products.filter((p) => normalizeText(p.sku) === text || normalizeText(p.name) === text);
+  if (exact.length === 1) return { product: exact[0] };
+  if (exact.length > 1) return { options: exact.slice(0, 5) };
+  const matches = searchProducts(products, [{ text: wanted }], 5);
+  if (!matches.length) return {};
+  const asked = tokenize(wanted).filter((t) => !STOP.has(t));
+  const covers = matches.filter(({ product }) => {
+    const words = tokenize(`${product.name} ${product.sku}`);
+    return asked.every((t) => bestScore(t, words) >= 0.5);
+  });
+  if (covers.length === 1) return { product: covers[0].product };
+  return { options: (covers.length ? covers : matches).map((m) => m.product) };
+}
+
+const CATALOG_QUESTION =
+  /(price ?list|menu|catalog(ue)?|what (do|are) (you|u) (sell|have|selling)|your products|ki ?ki (ache|ase|pawa)|ki ki (bikri|sell)|কি ?কি (আছে|বিক্রি|পাওয়া)|কী ?কী (আছে|বিক্রি)|পণ্য ?(তালিকা|লিস্ট)|দামের তালিকা|প্রাইস ?লিস্ট)/i;
+
+export const asksForCatalog = (text) => CATALOG_QUESTION.test(String(text || ''));
+
+export const money = (n) => `৳${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+
+export function priceLabel(product) {
+  if (product.price !== null && product.price !== undefined) return money(product.price);
+  return product.priceText || 'price not listed';
+}
+
+function stockLabel(p) {
+  if (p.inStock === false) return 'OUT OF STOCK';
+  if (p.quantity !== null && p.quantity !== undefined) return `in stock: ${p.quantity}`;
+  if (p.inStock === true) return 'in stock';
+  return p.stockText ? `availability: ${p.stockText}` : 'availability not listed';
+}
+
+export function productLine(p) {
+  const parts = [p.name, priceLabel(p), stockLabel(p)];
+  if (p.sku) parts.push(`code ${p.sku}`);
+  if (p.description) parts.push(p.description.length > 120 ? `${p.description.slice(0, 120)}…` : p.description);
+  return `- ${parts.join(' | ')}`;
+}
+
+// The product part of the prompt for this one message.
+export function catalogContext(products, { message, history = [] }) {
+  if (!products.length) return '';
+  const earlier = history
+    .slice(-4)
+    .reverse()
+    .map((m, i) => ({ text: m.body, weight: 0.4 / (i + 1) }));
+  const matches = searchProducts(products, [{ text: message, weight: 1 }, ...earlier]);
+  if (matches.length) {
+    return `PRODUCTS matching this chat (from the business's own list; ${products.length} products in total):\n${matches.map((m) => productLine(m.product)).join('\n')}`;
+  }
+  if (asksForCatalog(message)) {
+    const categories = [...new Set(products.map((p) => p.category).filter(Boolean))].slice(0, 20);
+    return (
+      `PRODUCT LIST OVERVIEW (${products.length} products).${categories.length ? ` Categories: ${categories.join(', ')}.` : ''}\n` +
+      `${products.slice(0, MAX_MATCHES).map(productLine).join('\n')}\nMention a few and ask what they are looking for.`
+    );
+  }
+  return 'PRODUCTS: nothing in the business\'s list matches this message. If they asked about a product, price or stock, say you will check and the team will confirm.';
+}

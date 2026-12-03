@@ -262,6 +262,22 @@ sheuli/
 - **From WhatsApp** ("Message Yourself"): `/calendar`, `/calendar today|week`, `/calendar add dentist tomorrow 5pm`,
   `/calendar edit 2 tomorrow 6pm`, `/calendar delete 2`, `/availability`, `/busy 1h`, `/free`.
 
+## Products and orders (business accounts)
+
+- **Product list**: upload an `.xlsx` / `.csv` (up to 1 MB, 2000 products) or paste the link of one Google Sheet on the
+  **Products** page. Columns: Name, Price, Stock, Description, SKU, Category (Bangla headers work). A sheet is re-read
+  every 30 minutes and on **Sync now**; if a read fails the last list is kept.
+- **Replies**: only the products matching the chat are sent to the model. Prices and stock come from the list; when
+  nothing matches, the assistant says it will check.
+- **Orders**: switch on under **Orders**. The assistant collects product, quantity, name, phone, address (and up to 5
+  extra details), shows a summary, and saves the order only after the customer agrees in a later message. Prices are
+  taken from the list. The owner gets a push notification and a note on WhatsApp / Telegram. Orders can be appended to
+  an `Orders` tab of the sheet.
+- **Google setup**: enable the **Google Sheets API** and add the scopes `spreadsheets.readonly` (reading) and
+  `spreadsheets` (only asked if the owner turns on writing orders) to the OAuth consent screen. The redirect URI is the
+  same as above. Both are *sensitive* scopes: until Google verifies the app, users see an "unverified app" warning and
+  the project is limited to 100 such users. Include them in the verification request (justification and demo video).
+
 ## Telegram (second channel)
 
 Telegram runs beside WhatsApp in the same per-user bot process, with the same assistant, contacts,

@@ -125,6 +125,42 @@ db.exec(`
     connected_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  -- Business accounts: the product list (replaced on every upload or sync),
+  -- orders taken in chats, and orders still being filled in.
+  CREATE TABLE IF NOT EXISTS products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    price REAL,
+    price_text TEXT NOT NULL DEFAULT '',
+    stock_text TEXT NOT NULL DEFAULT '',
+    in_stock INTEGER,
+    quantity INTEGER,
+    description TEXT NOT NULL DEFAULT '',
+    sku TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT ''
+  );
+
+  CREATE TABLE IF NOT EXISTS orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    contact_id TEXT NOT NULL,
+    contact_name TEXT NOT NULL DEFAULT '',
+    items TEXT NOT NULL,
+    total REAL,
+    fields TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'new',
+    sheet_status TEXT NOT NULL DEFAULT '',
+    sheet_error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS order_drafts (
+    contact_id TEXT PRIMARY KEY,
+    data TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_orders_contact ON orders(contact_id);
   CREATE INDEX IF NOT EXISTS idx_contact_memory ON contact_memory(contact_id);
   CREATE INDEX IF NOT EXISTS idx_messages_contact ON messages(contact_id);
   CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
@@ -481,7 +517,8 @@ export function clearChatHistory(platform) {
       ['processed_messages', 'message_id'],
       ['contact_memory', 'contact_id'],
       ['drafts', 'contact_id'],
-      ['reminders', 'contact_id']
+      ['reminders', 'contact_id'],
+      ['order_drafts', 'contact_id']
     ]) {
       db.prepare(`DELETE FROM ${table} WHERE ${column} ${test}`).run();
     }

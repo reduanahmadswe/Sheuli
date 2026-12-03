@@ -17,6 +17,8 @@ import Faq from './pages/Faq.jsx';
 import BuyCredit from './pages/BuyCredit.jsx';
 import Account from './pages/Account.jsx';
 import Calendar from './pages/Calendar.jsx';
+import Products from './pages/Products.jsx';
+import Orders from './pages/Orders.jsx';
 import Terms from './pages/legal/Terms.jsx';
 import Privacy from './pages/legal/Privacy.jsx';
 import Cookies from './pages/legal/Cookies.jsx';
@@ -39,6 +41,16 @@ function ProtectedRoute({ children }) {
   if (isSuperAdmin(user)) return <Navigate to="/" replace />;
 
   return <Layout>{children}</Layout>;
+}
+
+// Products and orders exist only on business accounts.
+function BusinessRoute({ children }) {
+  const { user } = useAccount();
+  return (
+    <ProtectedRoute>
+      {user?.accountType === 'business' ? children : <Navigate to="/account" replace />}
+    </ProtectedRoute>
+  );
 }
 
 // Visitors see the landing page; users get their dashboard, super admins the
@@ -123,6 +135,22 @@ export default function App() {
           <ProtectedRoute>
             <Calendar />
           </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/products"
+        element={
+          <BusinessRoute>
+            <Products />
+          </BusinessRoute>
+        }
+      />
+      <Route
+        path="/orders"
+        element={
+          <BusinessRoute>
+            <Orders />
+          </BusinessRoute>
         }
       />
       <Route

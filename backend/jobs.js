@@ -11,6 +11,7 @@ import { getZonedParts, getZonedDateKey, toMinutes } from './schedule.js';
 import { runBackup } from './backup.js';
 import { runScheduledDailySummaryIfDue } from './summary.js';
 import { sendDueReminders } from './reminderJob.js';
+import { syncSheetIfDue } from './catalog.js';
 
 const TICK_INTERVAL_MS = 60 * 1000;
 
@@ -73,6 +74,7 @@ export function startBackgroundJobs() {
     checkBackupJob().catch((err) => logger.error({ err: err?.message || err }, 'Backup job tick failed'));
     checkSummaryJob().catch((err) => logger.error({ err: err?.message || err }, 'Summary job tick failed'));
     sendDueReminders().catch((err) => logger.error({ err: err?.message || err }, 'Reminder job tick failed'));
+    syncSheetIfDue().catch((err) => logger.error({ err: err?.message || err }, 'Product sync tick failed'));
   }, TICK_INTERVAL_MS).unref();
 
   startupSummaryCatchUp().catch((err) => {

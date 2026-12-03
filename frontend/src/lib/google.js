@@ -15,7 +15,9 @@ const ERRORS = {
   no_account: tr('No account found for this Google login. Choose an account type and register.'),
   signup_closed: tr('Sign up is closed right now.'),
   calendar_scope: tr('Calendar permission was not given. Connect again and allow calendar access.'),
-  calendar_offline: tr('Google did not grant lasting access. Please connect again.')
+  calendar_offline: tr('Google did not grant lasting access. Please connect again.'),
+  sheets_scope: tr('Sheets permission was not given. Connect again and allow access to your sheets.'),
+  sheets_offline: tr('Google did not grant lasting access. Please connect again.')
 };
 
 export const googleError = (code) => (code ? ERRORS[code] || ERRORS.google_failed : '');

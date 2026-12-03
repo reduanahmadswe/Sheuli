@@ -70,9 +70,10 @@ const TEXT = {
   reminder: { en: 'Reminder', bn: 'রিমাইন্ডার' },
   whatsapp: { en: 'WhatsApp disconnected', bn: 'WhatsApp সংযোগ বিচ্ছিন্ন' },
   telegram: { en: 'Telegram bot disconnected', bn: 'Telegram bot সংযোগ বিচ্ছিন্ন' },
-  test: { en: 'Notifications are working', bn: 'নোটিফিকেশন কাজ করছে' }
+  test: { en: 'Notifications are working', bn: 'নোটিফিকেশন কাজ করছে' },
+  order: { en: 'New order', bn: 'নতুন অর্ডার' }
 };
-const URLS = { urgent: '/messages', draft: '/messages', reminder: '/', whatsapp: '/', telegram: '/account', test: '/settings' };
+const URLS = { urgent: '/messages', draft: '/messages', reminder: '/', whatsapp: '/', telegram: '/account', test: '/settings', order: '/orders' };
 
 // The same kind of event does not buzz the phone again and again.
 const throttles = { urgent: createThrottle(60000), draft: createThrottle(60000), whatsapp: createThrottle(3600000), telegram: createThrottle(3600000) };
