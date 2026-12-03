@@ -2,6 +2,8 @@ import { LuCheck } from 'react-icons/lu';
 import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import PhoneApp from '../components/PhoneApp.jsx';
+import BusinessForm from '../components/BusinessForm.jsx';
+import { useAccount } from '../lib/account.js';
 import { setAssistantName } from '../lib/identity.js';
 import { tr } from '../lib/i18n.js';
 
@@ -16,7 +18,13 @@ const GREETINGS = [
   { value: 'other', label: tr('Other / none'), example: tr('Hi') }
 ];
 
-const TITLES = [tr('Your names'), tr('How to greet'), tr('Link WhatsApp'), tr('Ready')];
+const STEPS = {
+  names: tr('Your names'),
+  business: tr('Your business'),
+  greeting: tr('How to greet'),
+  link: tr('Link WhatsApp'),
+  ready: tr('Ready')
+};
 
 // WhatsApp's QR code, until the account is linked.
 function LinkStep({ onLinked }) {
@@ -76,6 +84,9 @@ function LinkStep({ onLinked }) {
 // The first visit, one thing at a time.
 export default function Setup({ settings, onDone }) {
   const [step, setStep] = useState(0);
+  const { user } = useAccount();
+  const steps = Object.keys(STEPS).filter((id) => id !== 'business' || user?.accountType === 'business');
+  const current = steps[step];
   const [assistantName, setName] = useState(settings.assistantName || '');
   const [ownerName, setOwnerName] = useState(settings.ownerName || '');
   const [religion, setReligion] = useState(settings.religion || 'islam');
@@ -99,8 +110,8 @@ export default function Setup({ settings, onDone }) {
   };
 
   const next = async () => {
-    if (step === 0 && !(await save({ assistantName, ownerName }))) return;
-    if (step === 1 && !(await save({ religion }))) return;
+    if (current === 'names' && !(await save({ assistantName, ownerName }))) return;
+    if (current === 'greeting' && !(await save({ religion }))) return;
     setStep(step + 1);
   };
 
@@ -112,22 +123,22 @@ export default function Setup({ settings, onDone }) {
     <div className="mx-auto max-w-lg space-y-4">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm font-semibold text-muted">
-          {tr('Step {n} of {total}', { n: step + 1, total: TITLES.length })}
+          {tr('Step {n} of {total}', { n: step + 1, total: steps.length })}
         </p>
         <button type="button" disabled={busy} onClick={() => finish(false)} className="text-sm font-semibold text-muted hover:text-ink">
           {tr('Skip setup')}
         </button>
       </div>
-      <div className="grid grid-cols-4 gap-1.5" aria-hidden="true">
-        {TITLES.map((title, i) => (
-          <span key={title} className={`h-1.5 rounded-full ${i <= step ? 'bg-accent' : 'bg-line'}`} />
+      <div className="flex gap-1.5" aria-hidden="true">
+        {steps.map((id, i) => (
+          <span key={id} className={`h-1.5 flex-1 rounded-full ${i <= step ? 'bg-accent' : 'bg-line'}`} />
         ))}
       </div>
 
       <section className="card space-y-4 p-5 sm:p-6">
-        <h1 className="page-title">{TITLES[step]}</h1>
+        <h1 className="page-title">{STEPS[current]}</h1>
 
-        {step === 0 && (
+        {current === 'names' && (
           <>
             <label className="block">
               <span className="mb-1 block text-xs font-semibold text-muted">{tr('What should your assistant call itself?')}</span>
@@ -146,7 +157,9 @@ export default function Setup({ settings, onDone }) {
           </>
         )}
 
-        {step === 1 && (
+        {current === 'business' && <BusinessForm submitLabel={tr('Save and continue')} onSaved={() => setStep(step + 1)} />}
+
+        {current === 'greeting' && (
           <div className="grid gap-2 sm:grid-cols-2">
             {GREETINGS.map((g) => (
               <button
@@ -165,9 +178,9 @@ export default function Setup({ settings, onDone }) {
           </div>
         )}
 
-        {step === 2 && <LinkStep onLinked={setLinked} />}
+        {current === 'link' && <LinkStep onLinked={setLinked} />}
 
-        {step === 3 && (
+        {current === 'ready' && (
           <>
             <p className="text-sm text-muted">
               {tr('Turn replies on now, or later with the switch on Overview. While on, everyone who messages you can get a reply.')}
@@ -186,9 +199,9 @@ export default function Setup({ settings, onDone }) {
           ) : (
             <span />
           )}
-          {step < 3 ? (
+          {current !== 'ready' ? (
             <button type="button" disabled={busy} onClick={next} className={PRIMARY}>
-              {step === 2 && !linked ? tr('Link later') : tr('Next')}
+              {current === 'business' ? tr('Skip for now') : current === 'link' && !linked ? tr('Link later') : tr('Next')}
             </button>
           ) : (
             <div className="flex flex-wrap gap-2">

@@ -248,6 +248,21 @@ sheuli/
 └── package.json
 ```
 
+## Google sign in, account types and Calendar
+
+- **Setup**: in Google Cloud Console enable the **Google Calendar API**, create an OAuth client (Web application) and
+  add the redirect URI `<your address>/api/auth/google/callback`. Put `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+  `GOOGLE_REDIRECT_BASE` and `TOKEN_ENCRYPTION_KEY` in `.env` (see `.env.example`). Without them the Google buttons stay hidden.
+  Google only accepts `http://localhost` or a public **https** domain, not a bare IP address.
+- **Accounts**: sign up as **Personal** or **Business** (changeable under Account). Existing accounts stay personal. A password
+  account is never linked to Google by email alone: log in, then connect Google under Account.
+- **Calendar** page: connect Google Calendar, choose calendars, add / edit / delete events. Without Google, events stay in Sheuli.
+- **Calendar-aware replies**: order is mode set by hand → calendar → timetable mode → normal (changeable). By default people
+  only hear a general word ("in a meeting"); descriptions and guests are never read into replies.
+- **From WhatsApp** ("Message Yourself"): `/calendar`, `/calendar today|week`, `/calendar add dentist tomorrow 5pm`,
+  `/calendar edit 2 tomorrow 6pm`, `/calendar delete 2`, `/availability`, `/busy 1h`, `/free`.
+- Not built yet: Telegram.
+
 ## Deploy on Railway
 
 Railway builds from the `Dockerfile` (Node 20 + Chromium). Keep the GitHub repo private.

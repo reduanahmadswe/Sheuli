@@ -6,6 +6,9 @@ import ThemeToggle from '../components/ThemeToggle.jsx';
 import LanguageToggle from '../components/LanguageToggle.jsx';
 import { MadeBy } from '../components/Footer.jsx';
 import useAuth from '../hooks/useAuth.js';
+import AccountTypeChoice from '../components/AccountTypeChoice.jsx';
+import GoogleButton from '../components/GoogleButton.jsx';
+import { googleError, googleUrl } from '../lib/google.js';
 import { tr } from '../lib/i18n.js';
 
 const PERKS = [tr('Replies 24/7'), tr('Bangla, Banglish & English'), tr('Understands photos'), tr('Voice notes')];
@@ -17,9 +20,10 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => googleError(searchParams.get('error')));
+  const [accountType, setAccountType] = useState('personal');
   const [loading, setLoading] = useState(false);
-  const { authenticated, signupEnabled, login, signup } = useAuth();
+  const { authenticated, signupEnabled, googleEnabled, login, signup } = useAuth();
   const navigate = useNavigate();
   const isSignup = mode === 'signup';
 
@@ -32,7 +36,7 @@ export default function Login() {
     setError('');
     setLoading(true);
     try {
-      if (isSignup) await signup(name, email, password);
+      if (isSignup) await signup(name, email, password, accountType);
       else await login(email, password);
       navigate('/');
     } catch (err) {
@@ -108,6 +112,24 @@ export default function Login() {
             </p>
           )}
 
+          {isSignup && (
+            <div className="mt-6">
+              <AccountTypeChoice value={accountType} onChange={setAccountType} />
+            </div>
+          )}
+          {googleEnabled && (
+            <div className="mt-6 space-y-4">
+              <GoogleButton href={googleUrl(isSignup ? 'signup' : 'login', isSignup ? accountType : undefined)}>
+                {tr('Continue with Google')}
+              </GoogleButton>
+              <p className="flex items-center gap-3 text-xs text-muted">
+                <span className="h-px flex-1 bg-line" aria-hidden="true" />
+                {tr('or use email')}
+                <span className="h-px flex-1 bg-line" aria-hidden="true" />
+              </p>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
             {isSignup && (
               <div>
@@ -135,7 +157,6 @@ export default function Login() {
                 type="email"
                 inputMode="email"
                 autoComplete="email"
-                autoFocus
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="input h-12"

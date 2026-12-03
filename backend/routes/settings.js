@@ -64,6 +64,10 @@ function cleanRules(rules) {
 const NUMERIC_KEYS = new Set(['costLimitDaily', 'rateLimitPerHour', 'ownerPauseMinutes']);
 const NAME_KEYS = new Set(['assistantName', 'ownerName']);
 
+router.get('/modes', (req, res) => {
+  res.json({ modes: Object.values(MODES).map(({ id, name }) => ({ id, name })) });
+});
+
 router.get('/', (req, res) => {
   res.json(getAllSettings());
 });

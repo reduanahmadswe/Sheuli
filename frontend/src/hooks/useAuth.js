@@ -20,7 +20,10 @@ export function useAuth() {
   const [checking, setChecking] = useState(true);
   const [signupEnabled, setSignupEnabled] = useState(true);
 
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+
   const apply = useCallback((data) => {
+    setGoogleEnabled(Boolean(data.googleEnabled));
     setAuthenticated(Boolean(data.authenticated));
     setSignupEnabled(data.signupEnabled !== false);
     setAssistantName(data.assistantName);
@@ -55,8 +58,8 @@ export function useAuth() {
   );
 
   const signup = useCallback(
-    async (name, email, password) => {
-      const { data } = await api.post('/auth/signup', { name, email, password });
+    async (name, email, password, accountType) => {
+      const { data } = await api.post('/auth/signup', { name, email, password, accountType });
       closeSocket();
       apply(data);
     },
@@ -74,7 +77,7 @@ export function useAuth() {
     setAuthenticated(false);
   }, []);
 
-  return { authenticated, checking, signupEnabled, login, signup, logout, refresh: checkAuth };
+  return { authenticated, checking, signupEnabled, googleEnabled, login, signup, logout, refresh: checkAuth };
 }
 
 export default useAuth;
