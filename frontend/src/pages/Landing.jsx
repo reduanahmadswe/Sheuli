@@ -25,11 +25,10 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PublicHeader from '../components/PublicHeader.jsx';
-import Logo from '../components/Logo.jsx';
 import CommandGuide from '../components/CommandGuide.jsx';
 import BusinessShowcase from '../components/ConnectDiagram.jsx';
 import HeroHub from '../components/HeroHub.jsx';
-import { SiteFooter, MadeBy } from '../components/Footer.jsx';
+import { SiteFooter } from '../components/Footer.jsx';
 import { tr } from '../lib/i18n.js';
 
 const FEATURES = [
@@ -544,20 +543,6 @@ export default function Landing() {
                 </Link>
               </div>
             </div>
-          </div>
-        </section>
-
-        {/* Made by */}
-        <section className="px-4 pb-20 sm:px-6">
-          <div className="card mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 p-6 text-center sm:flex-row sm:text-left">
-            <div className="flex items-center gap-3">
-              <Logo size={44} />
-              <div>
-                <p className="font-medium text-ink">{tr('Built in Bangladesh, for Bangladesh')}</p>
-                <p className="text-sm text-muted">{tr('Sheuli is designed and run by Bornosoft')}</p>
-              </div>
-            </div>
-            <MadeBy />
           </div>
         </section>
       </main>

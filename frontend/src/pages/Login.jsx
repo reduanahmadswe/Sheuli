@@ -204,6 +204,15 @@ export default function Login() {
               {loading ? tr('Please wait…') : isSignup ? tr('Create account') : tr('Log in')}
             </button>
 
+            {isSignup && (
+              <p className="text-center text-xs leading-5 text-muted">
+                {tr('By creating an account you agree to these:')}{' '}
+                <Link to="/terms" className="underline underline-offset-2 hover:text-ink">{tr('Terms & Conditions')}</Link>,{' '}
+                <Link to="/privacy" className="underline underline-offset-2 hover:text-ink">{tr('Privacy Policy')}</Link>,{' '}
+                <Link to="/acceptable-use" className="underline underline-offset-2 hover:text-ink">{tr('Acceptable Use Policy')}</Link>
+              </p>
+            )}
+
             {(signupEnabled || isSignup) && (
               <p className="text-center text-sm text-muted">
                 {isSignup ? tr('Already have an account?') : tr('New here?')}{' '}

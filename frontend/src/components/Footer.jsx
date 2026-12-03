@@ -38,13 +38,17 @@ export function MadeBy({ className = '' }) {
 export const LEGAL_LINKS = [
   { to: '/terms', label: tr('Terms & Conditions') },
   { to: '/privacy', label: tr('Privacy Policy') },
-  { to: '/cookies', label: tr('Cookie Policy') }
+  { to: '/cookies', label: tr('Cookie Policy') },
+  { to: '/refunds', label: tr('Refund Policy') },
+  { to: '/acceptable-use', label: tr('Acceptable Use Policy') },
+  { to: '/data-deletion', label: tr('Data Deletion') },
+  { to: '/disclaimer', label: tr('Disclaimer') }
 ];
 
 const PRODUCT_LINKS = [
+  { href: '/#business', label: tr('Business') },
   { href: '/#features', label: tr('Features') },
   { href: '/#how', label: tr('How it works') },
-  { href: '/#guide', label: tr('Guide') },
   { href: '/#pricing', label: tr('Pricing') }
 ];
 
@@ -73,9 +77,9 @@ export function SiteFooter() {
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <div className="grid gap-12 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
           <div>
-            <Brand size={40} tagline={tr('A product of Bornosoft')} />
+            <Brand size={40} />
             <p className="mt-5 max-w-sm text-sm leading-6 text-muted">
-              {tr('Sheuli answers your WhatsApp while you are busy — warmly, in Bangla, Banglish or English, in your own style.')}
+              {tr('Sheuli answers your WhatsApp while you are busy, in Bangla, Banglish or English. For a business it also takes orders and answers email.')}
             </p>
             <dl className="mt-6 grid max-w-sm grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line text-sm">
               <div className="bg-card p-3">
@@ -97,6 +101,8 @@ export function SiteFooter() {
             </dl>
           </div>
 
+          {/* Side by side on phones, so the footer stays short. */}
+          <div className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:col-span-3 lg:gap-12">
           <nav aria-label={tr('Product')}>
             <Column title={tr('Product')}>
               {PRODUCT_LINKS.map((l) => (
@@ -126,7 +132,7 @@ export function SiteFooter() {
             </Column>
           </nav>
 
-          <nav aria-label={tr('Legal')}>
+          <nav aria-label={tr('Legal')} className="col-span-2 sm:col-span-1">
             <Column title={tr('Legal')}>
               {LEGAL_LINKS.map((l) => (
                 <li key={l.to}>
@@ -137,6 +143,7 @@ export function SiteFooter() {
               ))}
             </Column>
           </nav>
+          </div>
         </div>
       </div>
 
@@ -146,7 +153,7 @@ export function SiteFooter() {
             © {year} Sheuli · {tr('All rights reserved.')}
           </p>
           <MadeBy />
-          <p>{tr('Made in Bangladesh')}</p>
+          <p>{tr('Built in Bangladesh, for Bangladesh')}</p>
         </div>
       </div>
     </footer>

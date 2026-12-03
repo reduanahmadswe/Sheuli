@@ -1328,5 +1328,15 @@ export default {
   'This super admin is set in the server .env and cannot be deleted.': 'এই সুপার অ্যাডমিন সার্ভারের .env-এ সেট করা, ডিলিট করা যায় না।',
   'Make this super admin a normal user first.': 'আগে এই সুপার অ্যাডমিনকে সাধারণ ইউজার করুন।',
   'This user has a payment waiting. Approve or reject it first.': 'এই ইউজারের একটি পেমেন্ট অপেক্ষায় আছে। আগে অনুমোদন বা বাতিল করুন।',
-  'Type delete to confirm.': 'নিশ্চিত করতে delete লিখুন।'
+  'Type delete to confirm.': 'নিশ্চিত করতে delete লিখুন।',
+  'Refund Policy': 'রিফান্ড পলিসি',
+  'Acceptable Use Policy': 'ব্যবহারের নীতিমালা',
+  'Data Deletion': 'ডেটা মুছে ফেলা',
+  'Disclaimer': 'দায়মুক্তি ঘোষণা',
+  'How payments, refunds and cancelling work.': 'পেমেন্ট, রিফান্ড আর বাতিল কীভাবে হয়।',
+  'What Sheuli may not be used for.': 'Sheuli কোন কাজে ব্যবহার করা যাবে না।',
+  'How to remove your data from Sheuli.': 'Sheuli থেকে আপনার তথ্য কীভাবে মুছবেন।',
+  'What Sheuli cannot promise.': 'Sheuli যা নিশ্চয়তা দিতে পারে না।',
+  'Sheuli answers your WhatsApp while you are busy, in Bangla, Banglish or English. For a business it also takes orders and answers email.': 'আপনি ব্যস্ত থাকলে Sheuli বাংলা, বাংলিশ বা ইংরেজিতে আপনার WhatsApp-এর উত্তর দেয়। ব্যবসার জন্য অর্ডারও নেয় আর ইমেইলের উত্তর দেয়।',
+  'By creating an account you agree to these:': 'অ্যাকাউন্ট খুললে আপনি এগুলোতে সম্মতি দিচ্ছেন:'
 };

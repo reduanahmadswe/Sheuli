@@ -23,6 +23,7 @@ import Email from './pages/Email.jsx';
 import Terms from './pages/legal/Terms.jsx';
 import Privacy from './pages/legal/Privacy.jsx';
 import Cookies from './pages/legal/Cookies.jsx';
+import { Refunds, AcceptableUse, DataDeletion, Disclaimer } from './pages/legal/Policies.jsx';
 
 function LoadingScreen() {
   return (
@@ -88,6 +89,10 @@ export default function App() {
       <Route path="/terms" element={<Terms />} />
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/cookies" element={<Cookies />} />
+      <Route path="/refunds" element={<Refunds />} />
+      <Route path="/acceptable-use" element={<AcceptableUse />} />
+      <Route path="/data-deletion" element={<DataDeletion />} />
+      <Route path="/disclaimer" element={<Disclaimer />} />
       <Route path="/pricing" element={<Navigate to="/#pricing" replace />} />
       <Route path="/" element={<HomeRoute />} />
       <Route path="/dashboard" element={<DashboardRoute />} />
