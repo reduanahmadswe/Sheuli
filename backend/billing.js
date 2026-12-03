@@ -22,6 +22,13 @@ export const PRICING = Object.freeze({
   vat: envNumber('CREDIT_VAT', 0.15)
 });
 
+// What one USD of AI credit costs the user (VAT included) in each currency, for
+// showing spending as money. Euro uses a fixed rate (TAKA_PER_EUR).
+export function moneyRates() {
+  const BDT = PRICING.takaPerUsd * (1 + PRICING.margin) * (1 + PRICING.vat);
+  return { BDT, USD: BDT / PRICING.takaPerUsd, EUR: BDT / envNumber('TAKA_PER_EUR', 147) };
+}
+
 const twoDp = (n) => Math.round(n * 100) / 100;
 
 // What a user pays for `usd` of credit: subtotal (rate + margin), VAT, and

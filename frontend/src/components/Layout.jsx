@@ -28,7 +28,7 @@ import { setAccount, useAccount, formatUsd, isSuperAdmin } from '../lib/account.
 import { tr } from '../lib/i18n.js';
 
 const NAV_ITEMS = [
-  { to: '/', label: tr('Overview'), short: tr('Home'), icon: LuHouse, end: true },
+  { to: '/dashboard', label: tr('Dashboard'), short: tr('Home'), icon: LuHouse, end: true },
   { to: '/messages', label: tr('Live Messages'), short: tr('Chats'), icon: LuMessageCircle },
   { to: '/contacts', label: tr('Contacts'), short: tr('Contacts'), icon: LuUsers },
   { to: '/calendar', label: tr('Calendar'), short: tr('Calendar'), icon: LuCalendarDays },
@@ -94,7 +94,7 @@ function CreditPill({ user, className = '' }) {
 
 function BrandBlock({ assistant, admin }) {
   return (
-    <NavLink to="/" className="flex min-w-0 items-center gap-2.5 rounded-xl">
+    <NavLink to="/dashboard" className="flex min-w-0 items-center gap-2.5 rounded-xl">
       <Logo size={36} />
       <span className="min-w-0">
         <span className="flex items-center gap-1.5">
@@ -229,7 +229,7 @@ export default function Layout({ children }) {
   );
 
   return (
-    <div className="min-h-screen lg:flex">
+    <div className="app-shell min-h-screen lg:flex">
       <a
         href="#main"
         className="sr-only z-[60] rounded-[10px] bg-accent px-4 py-2 font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
@@ -314,7 +314,7 @@ export default function Layout({ children }) {
 
         {/* Bottom padding keeps content clear of the phone tab bar. */}
         <main id="main" className="flex-1 px-4 pb-28 pt-5 sm:px-6 md:pt-8 lg:px-10 lg:pb-10">
-          <div className="mx-auto max-w-6xl animate-rise">
+          <div className="mx-auto max-w-6xl">
             {user && !admin && user.balance <= 0 && (
               <div role="alert" className="mb-5 flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300">
                 <LuTriangleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAssistantName } from './lib/identity.js';
 import Layout from './components/Layout.jsx';
 import useAuth from './hooks/useAuth.js';
@@ -54,13 +54,21 @@ function BusinessRoute({ children }) {
   );
 }
 
-// Visitors see the landing page; users get their dashboard, super admins the
-// account management one.
+// Visitors see the landing page; anyone signed in goes to the dashboard.
 function HomeRoute() {
+  const { authenticated, checking } = useAuth();
+  const { search } = useLocation();
+  if (checking || authenticated === null) return <LoadingScreen />;
+  if (!authenticated) return <Landing />;
+  return <Navigate to={`/dashboard${search}`} replace />;
+}
+
+// Users get their assistant's dashboard, super admins the account management one.
+function DashboardRoute() {
   const { authenticated, checking } = useAuth();
   const { user } = useAccount();
   if (checking || authenticated === null) return <LoadingScreen />;
-  if (!authenticated) return <Landing />;
+  if (!authenticated) return <Navigate to="/login" replace />;
   return <Layout>{isSuperAdmin(user) ? <Admin /> : <Home />}</Layout>;
 }
 
@@ -82,6 +90,7 @@ export default function App() {
       <Route path="/cookies" element={<Cookies />} />
       <Route path="/pricing" element={<Navigate to="/#pricing" replace />} />
       <Route path="/" element={<HomeRoute />} />
+      <Route path="/dashboard" element={<DashboardRoute />} />
       <Route
         path="/messages"
         element={

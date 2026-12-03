@@ -281,7 +281,7 @@ export function createGoogleAuth({
       const user = getUserById(result.user.id);
       onSignIn(user, result.created);
       log.info({ userId: user.id, created: result.created }, 'Google sign in');
-      return res.redirect('/');
+      return res.redirect('/dashboard');
     } catch (err) {
       // Only the message: never codes or tokens.
       log.warn({ err: err.message, intent }, 'Google sign in failed');

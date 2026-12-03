@@ -11,6 +11,8 @@
 @layer base {
   :root {
     color-scheme: light;
+    --font-sans: 'Plus Jakarta Sans', 'Noto Sans Bengali';
+    --font-display: 'Newsreader', 'Noto Serif Bengali';
     --page: 255 251 245; /* petal cream */
     --card: 255 255 255;
     --soft: 251 244 235;
@@ -44,6 +46,24 @@
     --shadow: 0 0 0;
     --band-from: 20 18 44;
     --band-to: 8 8 8;
+  }
+
+  /* The signed-in app is a working tool: one sturdy family for text, headings
+     and figures, on a cool paper that lets the indigo and saffron carry the
+     brand. The public pages keep their own look. */
+  body:has(.app-shell) {
+    --font-sans: 'IBM Plex Sans', 'Hind Siliguri';
+    --font-display: 'IBM Plex Sans', 'Hind Siliguri';
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  html:not(.dark) body:has(.app-shell) {
+    --page: 245 245 249;
+    --soft: 238 237 244;
+    --line: 226 225 235;
+  }
+  body:has(.app-shell) .page-title {
+    @apply text-2xl font-semibold sm:text-[28px];
   }
 
   html {

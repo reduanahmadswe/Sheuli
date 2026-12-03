@@ -4,6 +4,7 @@ import { LuChevronDown } from 'react-icons/lu';
 import api from '../lib/api.js';
 import { setAccount, useAccount } from '../lib/account.js';
 import AccountTypeChoice from '../components/AccountTypeChoice.jsx';
+import ConfirmTypeChange from '../components/ConfirmTypeChange.jsx';
 import BusinessForm from '../components/BusinessForm.jsx';
 import GoogleButton from '../components/GoogleButton.jsx';
 import TelegramCard, { telegramStateLabel, useTelegram } from '../components/TelegramCard.jsx';
@@ -56,6 +57,7 @@ export default function Account() {
   const telegram = useTelegram();
   const [whatsapp, setWhatsapp] = useState('');
   const [password, setPassword] = useState('');
+  const [nextType, setNextType] = useState(null);
   const [openPanel, setOpenPanel] = useState(() => params.get('open') || (params.get('google') === 'connected' ? 'calendar' : ''));
   const toggle = (name) => setOpenPanel((current) => (current === name ? '' : name));
   const [notice, setNotice] = useState(() => {
@@ -106,8 +108,18 @@ export default function Account() {
         </div>
         <AccountTypeChoice
           value={user.accountType}
-          onChange={(accountType) => accountType !== user.accountType && run(() => api.post('/account/type', { accountType }), tr('Saved'))}
+          onChange={(accountType) => accountType !== user.accountType && setNextType(accountType)}
         />
+        {nextType && (
+          <ConfirmTypeChange
+            to={nextType}
+            onClose={() => setNextType(null)}
+            onConfirm={() => {
+              setNextType(null);
+              run(() => api.post('/account/type', { accountType: nextType }), tr('Saved'));
+            }}
+          />
+        )}
       </Card>
 
       {user.accountType === 'business' && (

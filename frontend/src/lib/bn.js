@@ -1280,5 +1280,31 @@ export default {
   'Your order rules, in your own words': 'আপনার অর্ডারের নিয়ম, নিজের ভাষায়',
   'Delivery in Dhaka 70 taka, outside 130 taka. Advance 200 taka by bKash for outside Dhaka. Ask the size for clothes.': 'ঢাকার ভেতরে ডেলিভারি ৭০ টাকা, বাইরে ১৩০ টাকা। ঢাকার বাইরে bKash-এ ২০০ টাকা অগ্রিম। কাপড়ের ক্ষেত্রে সাইজ জিজ্ঞেস করবে।',
   'The order ID prefix can use letters, numbers, - _ / # (up to 10).': 'অর্ডার ID-র শুরুতে ইংরেজি অক্ষর, সংখ্যা, - _ / # দেওয়া যায় (সর্বোচ্চ ১০টি)।',
-  'The first order number must be a whole number from 1.': 'প্রথম অর্ডার নম্বর ১ বা তার বেশি পূর্ণসংখ্যা হতে হবে।'
+  'The first order number must be a whole number from 1.': 'প্রথম অর্ডার নম্বর ১ বা তার বেশি পূর্ণসংখ্যা হতে হবে।',
+
+  // Dashboard graphs and money
+  'Dashboard': 'ড্যাশবোর্ড',
+  'Currency': 'মুদ্রা',
+  'Graphs and spending': 'গ্রাফ ও খরচ',
+  'Spent today': 'আজকের খরচ',
+  'Spent in {n} days': '{n} দিনের খরচ',
+  'Average per day': 'দিনে গড় খরচ',
+  'Cost per day': 'প্রতিদিনের খরচ',
+  'Email replies per day': 'প্রতিদিনের ইমেইল উত্তর',
+  'Email received per day': 'প্রতিদিন আসা ইমেইল',
+  'Email: {received} received, {replied} replied.': 'ইমেইল: {received}টি এসেছে, {replied}টির উত্তর গেছে।',
+  'Amounts include VAT. Dollar and euro figures are approximate.': 'অঙ্কে VAT ধরা আছে। ডলার ও ইউরোর হিসাব আনুমানিক।',
+  'Highest: {value}': 'সর্বোচ্চ: {value}',
+  'Are you sure you want to switch to Business?': 'আপনি কি নিশ্চিত Business-এ বদলাতে চান?',
+  'Are you sure you want to switch to Personal?': 'আপনি কি নিশ্চিত Personal-এ বদলাতে চান?',
+  'Replies will answer customers about your business. Orders, products and email appear in the menu.': 'রিপ্লাই আপনার ব্যবসা নিয়ে ক্রেতাদের উত্তর দেবে। মেনুতে অর্ডার, প্রোডাক্ট ও ইমেইল আসবে।',
+  'Orders, products and email leave the menu and replies become personal. Your saved data is kept.': 'মেনু থেকে অর্ডার, প্রোডাক্ট ও ইমেইল সরে যাবে এবং রিপ্লাই ব্যক্তিগত হবে। আপনার সেভ করা তথ্য থাকবে।',
+  'Type {word} to continue': 'চালিয়ে যেতে {word} লিখুন',
+  'OK': 'ঠিক আছে',
+  'Spent': 'খরচ',
+  'Activity and spending': 'কাজ ও খরচ',
+  'Email replies': 'ইমেইল রিপ্লাই',
+  'Email received': 'আসা ইমেইল',
+  'Average per day: {amount}': 'দিনে গড়: {amount}',
+  'Mode: {mode}': 'মোড: {mode}'
 };

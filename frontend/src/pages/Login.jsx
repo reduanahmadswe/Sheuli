@@ -28,7 +28,7 @@ export default function Login() {
   const isSignup = mode === 'signup';
 
   useEffect(() => {
-    if (authenticated) navigate('/', { replace: true });
+    if (authenticated) navigate('/dashboard', { replace: true });
   }, [authenticated, navigate]);
 
   const handleSubmit = async (e) => {
@@ -38,7 +38,7 @@ export default function Login() {
     try {
       if (isSignup) await signup(name, email, password, accountType);
       else await login(email, password);
-      navigate('/');
+      navigate('/dashboard');
     } catch (err) {
       setError(tr(err.response?.data?.error || 'Something went wrong. Try again.'));
     } finally {

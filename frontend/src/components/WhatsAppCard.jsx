@@ -1,7 +1,6 @@
 // WhatsApp link status, QR code, log out and troubleshooting details. Used on
 // the Connections page, so linking WhatsApp happens next to the other channels.
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { LuTriangleAlert } from 'react-icons/lu';
 import api from '../lib/api.js';
 import getSocket from '../lib/socket.js';
@@ -53,7 +52,6 @@ function InfoRow({ label, value, good }) {
 
 export default function WhatsAppCard() {
   const assistant = useAssistantName();
-  const navigate = useNavigate();
   const [diagnostics, setDiagnostics] = useState(null);
   const [waStatus, setWaStatus] = useState('initializing');
   const [loadingPercent, setLoadingPercent] = useState(0);
@@ -126,7 +124,6 @@ export default function WhatsAppCard() {
       await api.post('/whatsapp/logout', { clearHistory: clearHistoryCheckbox });
       setShowLogoutModal(false);
       setClearHistoryCheckbox(false);
-      navigate('/');
     } catch (err) {
       setLogoutError(tr(err.response?.data?.error || 'Failed to log out WhatsApp account.'));
     } finally {

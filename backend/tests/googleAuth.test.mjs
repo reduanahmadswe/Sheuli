@@ -73,7 +73,7 @@ await runCases('google auth', {
   'a new person registers as personal': async () => {
     profile = person('g1', 'new@example.com');
     const go = browser();
-    assert.equal(await go.flow('intent=signup&accountType=personal'), '/');
+    assert.equal(await go.flow('intent=signup&accountType=personal'), '/dashboard');
     const user = master.getUserByEmail('new@example.com');
     assert.deepEqual([user.account_type, user.google_id, user.password_hash, user.credit_usd], ['personal', 'g1', '', 1]);
     assert.ok(go.jar.has('uid'));
@@ -86,7 +86,7 @@ await runCases('google auth', {
   },
   'signing in again finds the same account': async () => {
     profile = person('g1', 'new@example.com');
-    assert.equal(await browser().flow('intent=login'), '/');
+    assert.equal(await browser().flow('intent=login'), '/dashboard');
     assert.equal(master.listUsers().filter((u) => u.email === 'new@example.com').length, 1);
   },
   'log in without an account asks to register': async () => {

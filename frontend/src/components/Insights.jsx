@@ -2,32 +2,33 @@ import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import { getDisplayName } from '../lib/formatContact.js';
 import { tr, dateLocale } from '../lib/i18n.js';
-import { formatPoints } from '../lib/account.js';
+import { setRates, useMoney } from '../lib/money.js';
+import CurrencyPicker from './CurrencyPicker.jsx';
 
 const RANGES = [7, 30, 90];
-const dayLabel = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short' });
+export const dayLabel = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short' });
 const hourLabel = (hour) => `${hour % 12 || 12} ${hour < 12 ? tr('AM') : tr('PM')}`;
-const money = (n) => formatPoints(n);
 
-function Stat({ label, value }) {
+export function Stat({ label, value, hint }) {
   return (
     <div className="card p-4">
       <p className="text-xs font-semibold text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-semibold text-ink">{value}</p>
+      <p className="mt-1 break-all text-2xl font-semibold text-ink">{value}</p>
+      {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
     </div>
   );
 }
 
 // One measure per chart, so there is one colour and no legend. Each bar can be
 // hovered or tabbed to for its value, and the numbers are also in a table.
-function BarChart({ title, rows, format = String }) {
+export function BarChart({ title, rows, format = String, className = 'card p-4 sm:p-5', height = 'h-32' }) {
   const [active, setActive] = useState(null);
   const [asTable, setAsTable] = useState(false);
   const max = Math.max(...rows.map((r) => r.value), 0);
   const shown = active === null ? null : rows[active];
 
   return (
-    <figure className="card p-4 sm:p-5">
+    <figure className={className}>
       <figcaption className="flex items-start justify-between gap-3">
         <span className="text-sm font-semibold text-ink">{title}</span>
         <button type="button" onClick={() => setAsTable(!asTable)} className="text-xs font-semibold text-muted hover:text-ink">
@@ -55,9 +56,9 @@ function BarChart({ title, rows, format = String }) {
       ) : (
         <>
           <p className="mt-1 h-4 text-xs text-muted" aria-live="polite">
-            {shown ? `${shown.label}: ${format(shown.value)}` : `Highest: ${format(max)}`}
+            {shown ? `${shown.label}: ${format(shown.value)}` : tr('Highest: {value}', { value: format(max) })}
           </p>
-          <div className="mt-2 flex h-32 items-stretch gap-0.5 border-b border-line" onMouseLeave={() => setActive(null)}>
+          <div className={`mt-2 flex ${height} items-stretch gap-0.5 border-b border-line`} onMouseLeave={() => setActive(null)}>
             {rows.map((r, i) => (
               <button
                 key={r.label}
@@ -90,12 +91,16 @@ export default function Insights() {
   const [days, setDays] = useState(30);
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
+  const { money } = useMoney();
 
   useEffect(() => {
     setFailed(false);
     api
       .get('/insights', { params: { days } })
-      .then(({ data: d }) => setData(d))
+      .then(({ data: d }) => {
+        setRates(d.rates);
+        setData(d);
+      })
       .catch(() => setFailed(true));
   }, [days]);
 
@@ -120,6 +125,7 @@ export default function Insights() {
             {n}{' '}{tr('days')}
           </button>
         ))}
+        <CurrencyPicker />
         <span className="text-xs text-muted">{tr('Times are in {timezone}.', { timezone: data.timezone })}</span>
       </div>
 

@@ -24,9 +24,10 @@ export default {
         }
       },
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', '"Noto Sans Bengali"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        // Both are variables so the signed-in app can use its own faces (index.css).
+        sans: ['var(--font-sans)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         // Large headlines only, never labels or buttons.
-        display: ['Newsreader', '"Noto Serif Bengali"', 'ui-serif', 'Georgia', 'serif'],
+        display: ['var(--font-display)', 'ui-serif', 'Georgia', 'serif'],
         bengali: ['"Noto Sans Bengali"', 'ui-sans-serif', 'sans-serif']
       },
       boxShadow: {
