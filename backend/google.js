@@ -8,6 +8,7 @@ const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
 const CALENDAR_API = 'https://www.googleapis.com/calendar/v3';
+const SHEETS_API = 'https://sheets.googleapis.com/v4/spreadsheets';
 
 export const LOGIN_SCOPES = ['openid', 'email', 'profile'];
 // Least needed: read/write events, and list calendars so the owner can choose
@@ -18,6 +19,14 @@ export const CALENDAR_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/calendar.calendarlist.readonly'
 ];
+
+// Reading the one spreadsheet the business chose. Writing is asked for only if
+// the owner turns on "add orders to my sheet". Both are "sensitive" scopes in
+// Google's verification; neither gives access to the rest of Drive.
+export const SHEETS_READ_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
+export const SHEETS_WRITE_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
+export const SHEETS_SCOPES = ['openid', 'email', SHEETS_READ_SCOPE];
+export const SHEETS_ORDER_SCOPES = ['openid', 'email', SHEETS_WRITE_SCOPE];
 
 export const CALLBACK_PATH = '/api/auth/google/callback';
 
@@ -145,9 +154,12 @@ export async function revokeToken(token) {
   }
 }
 
-// One Calendar API call. Throws GoogleError (status 401 means the token is bad).
-export async function calendarApi(accessToken, method, path, { query, body, timeoutMs = 8000 } = {}) {
-  const url = new URL(`${CALENDAR_API}${path}`);
+// One Google API call. Throws GoogleError (status 401 means the token is bad).
+export const calendarApi = (accessToken, method, path, options) => apiCall('Calendar', CALENDAR_API, accessToken, method, path, options);
+export const sheetsApi = (accessToken, method, path, options) => apiCall('Sheets', SHEETS_API, accessToken, method, path, { timeoutMs: 20000, ...options });
+
+async function apiCall(product, base, accessToken, method, path, { query, body, timeoutMs = 8000 } = {}) {
+  const url = new URL(`${base}${path}`);
   for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -163,11 +175,11 @@ export async function calendarApi(accessToken, method, path, { query, body, time
     });
     if (res.status === 204) return {};
     const data = await readJson(res);
-    if (!res.ok) throw new GoogleError(data.error?.message || `Google Calendar error ${res.status}`, { status: res.status });
+    if (!res.ok) throw new GoogleError(data.error?.message || `Google ${product} error ${res.status}`, { status: res.status });
     return data;
   } catch (err) {
     if (err instanceof GoogleError) throw err;
-    throw new GoogleError(err.name === 'AbortError' ? 'Google Calendar timed out' : err.message || 'Google Calendar unreachable');
+    throw new GoogleError(err.name === 'AbortError' ? `Google ${product} timed out` : err.message || `Google ${product} unreachable`);
   } finally {
     clearTimeout(timer);
   }

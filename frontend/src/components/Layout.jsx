@@ -11,6 +11,8 @@ import {
   LuEllipsis,
   LuCalendarDays,
   LuBlocks,
+  LuPackage,
+  LuShoppingBag,
   LuX
 } from 'react-icons/lu';
 import { useEffect, useRef, useState } from 'react';
@@ -40,6 +42,11 @@ const NAV_ITEMS = [
 // The phone tab bar holds five; the rest sit in the "More" menu.
 const TAB_ITEMS = NAV_ITEMS.slice(0, 5);
 const MORE_ITEMS = NAV_ITEMS.slice(5);
+// Shown to business accounts only.
+const BUSINESS_ITEMS = [
+  { to: '/orders', label: tr('Orders'), short: tr('Orders'), icon: LuShoppingBag },
+  { to: '/products', label: tr('Products'), short: tr('Products'), icon: LuPackage }
+];
 
 // Live indicator for the dashboard's own connection to the server — green
 // when connected, red while reconnecting — independent of WhatsApp itself.
@@ -108,6 +115,8 @@ function MoreMenu({ signedIn, onLogout }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const location = useLocation();
+  const { user } = useAccount();
+  const moreItems = user?.accountType === 'business' ? [...BUSINESS_ITEMS, ...MORE_ITEMS] : MORE_ITEMS;
 
   useEffect(() => setOpen(false), [location.pathname]);
   useEffect(() => {
@@ -136,7 +145,7 @@ function MoreMenu({ signedIn, onLogout }) {
       </button>
       {open && (
         <div className="absolute right-0 top-full z-50 mt-2 w-64 animate-rise rounded-2xl border border-line bg-card p-2 shadow-lift">
-          {MORE_ITEMS.map((item) => (
+          {moreItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -179,7 +188,8 @@ export default function Layout({ children }) {
   // A super admin has a single dashboard and no assistant: no menu, no live
   // connection, no credit.
   const admin = isSuperAdmin(user);
-  const navItems = admin ? [] : NAV_ITEMS;
+  const business = user?.accountType === 'business';
+  const navItems = admin ? [] : business ? [...NAV_ITEMS.slice(0, 3), ...BUSINESS_ITEMS, ...NAV_ITEMS.slice(3)] : NAV_ITEMS;
   const signedIn = Boolean(user) && !admin;
 
   // Keep the credit balance and bot state fresh.

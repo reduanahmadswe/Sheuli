@@ -16,6 +16,7 @@ import { learnFromChat } from './memory.js';
 import { detectReminder } from './reminders.js';
 import { notify } from './push.js';
 import { calendarService } from './services/calendar.js';
+import { awaitingConfirmation, setOrdersIo } from './orders.js';
 import { availabilityContext } from './availability.js';
 import { platformOf, PLATFORM_LABELS } from './platforms/ids.js';
 import { adapterFor, notConnected, sendOwnerNote } from './platforms/registry.js';
@@ -42,6 +43,7 @@ let ioRef = null;
 
 export function setPipelineIo(io) {
   ioRef = io;
+  setOrdersIo(io);
 }
 
 // Overridable so tests do not wait for human-like pauses.
@@ -312,7 +314,8 @@ async function replyToContact(job) {
     return;
   }
 
-  const closing = closingReaction(incomingBody, history, settings);
+  // "ok" answering an order summary is a yes, not a goodbye.
+  const closing = awaitingConfirmation(chatId) ? null : closingReaction(incomingBody, history, settings);
   if (closing) {
     // In approval mode nothing goes out by itself, not even a reaction.
     if (settings.draftMode) {
@@ -358,6 +361,7 @@ async function replyToContact(job) {
   const write = async () => {
     const result = await generateReply({
       contactId: chatId,
+      contactName: contactName || contact?.name || '',
       incomingBody,
       history,
       isFirstReply: introDue,

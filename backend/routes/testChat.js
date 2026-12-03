@@ -39,6 +39,8 @@ router.post('/', async (req, res) => {
     incomingBody: message,
     history,
     isFirstReply: history.length === 0,
+    // Trying the assistant never places an order.
+    allowOrders: false,
     activityContext: activity,
     scheduleContext: availabilityContext(settings, events)
   });
