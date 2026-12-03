@@ -36,6 +36,9 @@ function Check({ label, hint, ...props }) {
 function OrderSettings({ info, busy, onSave }) {
   const { settings, productCount, sheet } = info;
   const [extra, setExtra] = useState(settings.extraFields.join(', '));
+  const [prefix, setPrefix] = useState(settings.idPrefix);
+  const [start, setStart] = useState(String(settings.idStart));
+  const [rules, setRules] = useState(settings.rules);
 
   return (
     <Card title={tr('Taking orders')} hint={tr('Product and quantity are always asked. The customer confirms before an order is saved.')}>
@@ -62,10 +65,40 @@ function OrderSettings({ info, busy, onSave }) {
               }}
             >
               <label className="flex-1">
-                <span className="label">{tr('Other details to ask (up to 5, separated by commas)')}</span>
+                <span className="label">{tr('Other details to ask (up to 8, separated by commas)')}</span>
                 <input className="input" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder={tr('Size, Delivery time')} />
               </label>
               <button type="submit" disabled={busy} className="btn-secondary px-4">{tr('Save')}</button>
+            </form>
+            <form
+              className="space-y-3 border-t border-line pt-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                onSave({ idPrefix: prefix, idStart: start, rules });
+              }}
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label>
+                  <span className="label">{tr('Order ID prefix')}</span>
+                  <input className="input" value={prefix} maxLength={10} onChange={(e) => setPrefix(e.target.value)} placeholder="SH-" />
+                </label>
+                <label>
+                  <span className="label">{tr('First order number')}</span>
+                  <input className="input" inputMode="numeric" value={start} onChange={(e) => setStart(e.target.value)} placeholder="1001" />
+                </label>
+              </div>
+              <p className="text-xs text-muted">{tr('The next order ID will look like {id}. Numbers only go up.', { id: `${prefix}${start || 1}` })}</p>
+              <label className="block">
+                <span className="label">{tr('Your order rules, in your own words')}</span>
+                <textarea
+                  className="input min-h-[120px]"
+                  maxLength={2000}
+                  value={rules}
+                  onChange={(e) => setRules(e.target.value)}
+                  placeholder={tr('Delivery in Dhaka 70 taka, outside 130 taka. Advance 200 taka by bKash for outside Dhaka. Ask the size for clothes.')}
+                />
+              </label>
+              <button type="submit" disabled={busy} className="btn-primary px-5">{tr('Save')}</button>
             </form>
             {sheet.selected && (
               <>
@@ -97,7 +130,7 @@ function OrderCard({ order, busy, onStatus, onRetry }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="font-semibold text-ink">
-            #{order.id} · {order.contactName || order.fields.find((f) => f.key === 'name')?.value || tr('Customer')}
+            #{order.number} · {order.contactName || order.fields.find((f) => f.key === 'name')?.value || tr('Customer')}
           </h3>
           <p className="text-xs text-muted">
             {order.platform === 'telegram' ? 'Telegram' : 'WhatsApp'} · {when}
@@ -225,7 +258,7 @@ export default function Orders() {
         </div>
       )}
       <OrderSettings
-        key={info.settings.extraFields.join('|')}
+        key={[info.settings.extraFields.join('|'), info.settings.idPrefix, info.settings.idStart, info.settings.rules].join('~')}
         info={info}
         busy={busy}
         onSave={(changes) => run(async () => setInfo((await api.put('/orders/settings', changes)).data))}

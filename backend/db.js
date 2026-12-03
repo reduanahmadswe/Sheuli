@@ -208,6 +208,9 @@ ensureColumn('contacts', 'note', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('contacts', 'memory_seen_id', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('messages', 'is_voice', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('messages', 'voice_transcript', 'TEXT');
+// The order ID customers see (the business chooses its prefix and start).
+ensureColumn('orders', 'number', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('orders', 'seq', 'INTEGER');
 
 export function getDb() {
   return db;

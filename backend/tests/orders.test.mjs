@@ -327,6 +327,28 @@ await runCases('orders', {
     assert.equal(master.getSheetsConnection(1), null);
     assert.ok(!sheet.calls.includes('revoke'));
   },
+  'the business chooses the order ID and its own rules': async () => {
+    const before = orders.getOrderSettings();
+    assert.throws(() => orders.saveOrderSettings({ idPrefix: 'bad prefix!' }));
+    assert.throws(() => orders.saveOrderSettings({ idStart: 0 }));
+    orders.saveOrderSettings({ idPrefix: 'SH-', idStart: '৫০০১', rules: 'Delivery in Dhaka 70 taka.' });
+    assert.match(orders.orderRules(), /Delivery in Dhaka 70 taka/);
+    const ids = [];
+    for (const who of ['8801700000001@c.us', '8801700000002@c.us']) {
+      incoming(who);
+      context(who).run('update_order', FULL);
+      incoming(who, 'yes');
+      ids.push(context(who).run('confirm_order', {}).orderNumber);
+    }
+    assert.deepEqual(ids, ['SH-5001', 'SH-5002']);
+    // A returning customer is not asked to type everything again.
+    assert.match(orders.draftOrderContext('8801700000001@c.us'), /Details from their last order/);
+    assert.match(orders.draftOrderContext('8801799999999@c.us'), /\+8801799999999/);
+    // Only the customer's own orders can be looked up.
+    assert.equal(context('8801700000001@c.us').run('check_order', { order_id: 'SH-5001' }).status, 'found');
+    assert.equal(context('8801700000001@c.us').run('check_order', { order_id: 'SH-5002' }).status, 'not_found');
+    orders.saveOrderSettings({ idPrefix: before.idPrefix, idStart: before.idStart, rules: before.rules });
+  },
   'a personal account has no products or orders': async () => {
     master.setAccountType(1, 'personal');
     assert.equal((await http('/api/catalog')).status, 403);

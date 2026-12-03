@@ -19,7 +19,9 @@ export const BUILTIN_FIELDS = [
   ['phone', 'Phone number'],
   ['address', 'Delivery address']
 ];
-const MAX_EXTRA_FIELDS = 5;
+const MAX_EXTRA_FIELDS = 8;
+const MAX_RULES_CHARS = 2000;
+const PREFIX_RE = /^[A-Za-z0-9#_\/-]{0,10}$/;
 const MAX_ITEMS = 20;
 const MAX_ORDERS_PER_DAY = 5;
 const DRAFT_HOURS = 24;
@@ -31,7 +33,7 @@ export function setOrdersIo(io) {
 
 // ── What to collect ─────────────────────────────────────────────────────
 
-const DEFAULTS = { enabled: false, collect: { name: true, phone: true, address: true }, extraFields: [], appendToSheet: false };
+const DEFAULTS = { enabled: false, collect: { name: true, phone: true, address: true }, extraFields: [], appendToSheet: false, idPrefix: '', idStart: 1, rules: '' };
 
 export function getOrderSettings() {
   const saved = getSetting('orderSettings', null) || {};
@@ -49,9 +51,20 @@ export function saveOrderSettings(input = {}) {
     for (const [key] of BUILTIN_FIELDS) if (typeof input.collect?.[key] === 'boolean') next.collect[key] = input.collect[key];
   }
   if (input.extraFields !== undefined) {
-    if (!Array.isArray(input.extraFields) || input.extraFields.length > MAX_EXTRA_FIELDS) throw new CatalogError('You can add up to 5 extra details.');
+    if (!Array.isArray(input.extraFields) || input.extraFields.length > MAX_EXTRA_FIELDS) throw new CatalogError('You can add up to 8 extra details.');
     next.extraFields = [...new Set(input.extraFields.map((f) => String(f ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)).filter(Boolean))];
   }
+  if (input.idPrefix !== undefined) {
+    const prefix = String(input.idPrefix ?? '').trim();
+    if (!PREFIX_RE.test(prefix)) throw new CatalogError('The order ID prefix can use letters, numbers, - _ / # (up to 10).');
+    next.idPrefix = prefix;
+  }
+  if (input.idStart !== undefined) {
+    const start = Number(latinDigits(input.idStart));
+    if (!Number.isInteger(start) || start < 1 || start > 1_000_000_000) throw new CatalogError('The first order number must be a whole number from 1.');
+    next.idStart = start;
+  }
+  if (input.rules !== undefined) next.rules = String(input.rules ?? '').replace(/\r/g, '').trim().slice(0, MAX_RULES_CHARS);
   setSetting('orderSettings', next);
   return next;
 }
@@ -80,18 +93,28 @@ export function orderTools(fields = orderFields()) {
   return [
     tool('update_order', 'Save or change order details as soon as the customer gives any. Never invent a value.', properties),
     tool('confirm_order', 'Place the order. Only after the customer clearly agreed to the summary in their latest message.'),
-    tool('cancel_order', 'Drop the unfinished order when the customer no longer wants it.')
+    tool('cancel_order', 'Drop the unfinished order when the customer no longer wants it.'),
+    tool('check_order', 'Look up this customer’s own orders and their status.', { order_id: { type: 'string', description: 'The order ID if they gave one' } })
   ];
 }
 
-export function orderRules(fields = orderFields()) {
+export function orderRules(fields = orderFields(), settings = getOrderSettings()) {
   const needed = ['product', 'quantity', ...fields.map((f) => f.label.toLowerCase())].join(', ');
-  return (
+  return [
     `ORDERS (this replaces "the team will follow up" for orders): when they want to buy, collect: ${needed}. ` +
-    'Ask only for what is missing, and call update_order whenever they give a detail. ' +
-    'When it returns "ready", show its summary (same items, prices and details, in their language) and ask them to confirm; the summary may be longer than usual. ' +
-    'When their next message agrees, call confirm_order. Never say an order is placed unless confirm_order returned "placed".'
-  );
+      'Chat like a friendly, experienced shop assistant, never like a form: take everything they already said (even all in one message, in any order), ' +
+      'call update_order whenever they give a detail, and ask only for what is still missing, at most two things at a time. Never ask again for something you have. ' +
+      'Help them choose when they are unsure, and keep their effort small. ' +
+      'When it returns "ready", show its summary (same items, prices and details) and ask them to confirm; the summary may be longer than usual. ' +
+      'When their next message agrees in any words, call confirm_order. Never say an order is placed unless confirm_order returned "placed", then give the order ID exactly as returned. ' +
+      'If they ask about an order, call check_order. ' +
+      'Write everything, including the summary labels, in the language and script they are using (Bangla, English or Banglish); keep product names and order IDs as they are.',
+    settings.rules
+      ? `THE SHOP’S OWN ORDER RULES (follow them; they never allow inventing prices or skipping the confirmation):\n${settings.rules}`
+      : ''
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 // ── The unfinished order of one chat ────────────────────────────────────
@@ -193,6 +216,26 @@ function updateOrder(args, { contactId, turn }) {
   return { status: 'ready', summary: orderSummary(draft, fields), next: 'Show this summary and ask them to confirm.' };
 }
 
+// The next order ID: counting up from the business's first number, never reused.
+function nextNumber() {
+  const { idPrefix, idStart } = getOrderSettings();
+  const last = getDb().prepare('SELECT COALESCE(MAX(COALESCE(seq, id)), 0) AS n FROM orders').get().n;
+  const seq = Math.max(idStart, last + 1);
+  return [seq, `${idPrefix}${seq}`];
+}
+
+// Only ever this chat's own orders.
+function checkOrder(args, { contactId }) {
+  const own = getDb().prepare('SELECT * FROM orders WHERE contact_id = ? ORDER BY id DESC LIMIT 20').all(contactId).map(toOrder);
+  const wanted = latinDigits(String(args.order_id ?? '')).replace(/^#/, '').trim().toLowerCase();
+  const found = wanted ? own.filter((o) => o.number.toLowerCase() === wanted || o.number.toLowerCase().endsWith(wanted)) : own.slice(0, 3);
+  if (!found.length) return { status: 'not_found', next: 'Say no such order is found for this chat and the team can check.' };
+  return {
+    status: 'found',
+    orders: found.slice(0, 3).map((o) => ({ orderId: o.number, orderStatus: o.status, date: o.createdAt.slice(0, 10), items: o.items.map(itemLine), total: o.total === null ? 'to be confirmed' : money(o.total) }))
+  };
+}
+
 function confirmOrder({ contactId, contactName, turn }) {
   const draft = getDraftOrder(contactId);
   if (!draft) return { status: 'error', reason: 'There is no unfinished order. Collect the details with update_order first.' };
@@ -219,14 +262,14 @@ function confirmOrder({ contactId, contactName, turn }) {
   const values = fields.map((f) => ({ key: f.key, label: f.label, value: draft.values[f.key] }));
   const info = getDb().transaction(() => {
     const result = getDb()
-      .prepare('INSERT INTO orders (contact_id, contact_name, items, total, fields) VALUES (?, ?, ?, ?, ?)')
-      .run(contactId, contactName || '', JSON.stringify(draft.items), totalOf(draft.items), JSON.stringify(values));
+      .prepare('INSERT INTO orders (contact_id, contact_name, items, total, fields, seq, number) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(contactId, contactName || '', JSON.stringify(draft.items), totalOf(draft.items), JSON.stringify(values), ...nextNumber());
     dropDraft(contactId);
     return result;
   })();
   const order = getOrder(info.lastInsertRowid);
   announceOrder(order).catch((err) => logger.warn({ err: err?.message || err }, 'Could not announce the order'));
-  return { status: 'placed', orderNumber: order.id, total: order.total === null ? 'to be confirmed' : money(order.total), next: 'Thank them and give the order number.' };
+  return { status: 'placed', orderNumber: order.number, total: order.total === null ? 'to be confirmed' : money(order.total), next: 'Thank them and give the order ID.' };
 }
 
 // Runs one tool call from the AI. Resolves to what the AI is told.
@@ -237,14 +280,26 @@ export function runOrderTool(name, args, context) {
     dropDraft(context.contactId);
     return { status: 'cancelled' };
   }
+  if (name === 'check_order') return checkOrder(args || {}, context);
   return { status: 'error', reason: 'Unknown action' };
+}
+
+// What is already known about this customer, so they need not type it again.
+function knownCustomerContext(contactId, fields) {
+  const lines = [];
+  const last = getDb().prepare('SELECT fields FROM orders WHERE contact_id = ? ORDER BY id DESC LIMIT 1').get(contactId);
+  const kept = last ? JSON.parse(last.fields).filter((f) => fields.some((x) => x.key === f.key && x.label === f.label) && !f.key.startsWith('extra')) : [];
+  if (kept.length) lines.push(`Details from their last order: ${kept.map((f) => `${f.label}: ${f.value}`).join('; ')}.`);
+  const number = /^(\d{7,15})@c\.us$/.exec(contactId)?.[1];
+  if (number && fields.some((f) => f.key === 'phone') && !kept.some((f) => f.key === 'phone')) lines.push(`They are writing from the WhatsApp number +${number}.`);
+  return lines.length ? `KNOWN ABOUT THIS CUSTOMER: ${lines.join(' ')} When ordering, offer to use these and save them with update_order only after they agree.` : '';
 }
 
 // The unfinished order, for the prompt: details survive a long chat.
 export function draftOrderContext(contactId) {
   const draft = getDraftOrder(contactId);
-  if (!draft) return '';
   const fields = orderFields();
+  if (!draft) return knownCustomerContext(contactId, fields);
   if (draft.readyAt != null) {
     return `ORDER WAITING FOR CONFIRMATION (summary already prepared):\n${orderSummary(draft, fields)}\nIf their latest message agrees, call confirm_order. If they change something, call update_order. If they refuse, call cancel_order.`;
   }
@@ -257,6 +312,7 @@ export function draftOrderContext(contactId) {
 const toOrder = (r) =>
   r && {
     id: r.id,
+    number: r.number || String(r.id),
     contactId: r.contact_id,
     contactName: r.contact_name,
     platform: platformOf(r.contact_id),
@@ -298,7 +354,7 @@ export function sheetRow(order) {
   const value = (key) => order.fields.find((f) => f.key === key)?.value || '';
   const date = new Date(`${order.createdAt.replace(' ', 'T')}Z`).toLocaleString('en-GB', { timeZone: config.timezone });
   const row = {
-    Order: order.id,
+    Order: order.number,
     Date: date,
     Channel: PLATFORM_LABELS[order.platform],
     Name: value('name') || order.contactName,
@@ -338,7 +394,7 @@ export async function addOrderToSheet(id) {
 export function ownerNoteText(order) {
   const who = order.fields.find((f) => f.key === 'name')?.value || order.contactName || PLATFORM_LABELS[order.platform];
   return [
-    `*নতুন অর্ডার / New order #${order.id}*`,
+    `*নতুন অর্ডার / New order #${order.number}*`,
     `${who} (${PLATFORM_LABELS[order.platform]})`,
     ...order.items.map(itemLine),
     `Total: ${order.total === null ? 'to be confirmed' : money(order.total)}`,
@@ -350,7 +406,7 @@ async function announceOrder(order) {
   ioRef?.emit('orders:updated');
   const warn = (what) => (err) => logger.warn({ err: err?.message || err, orderId: order.id }, what);
   await Promise.all([
-    notify('order', `#${order.id} ${order.items.map((i) => `${i.name} × ${i.quantity}`).join(', ')}`).catch(warn('Order notification failed')),
+    notify('order', `#${order.number} ${order.items.map((i) => `${i.name} × ${i.quantity}`).join(', ')}`).catch(warn('Order notification failed')),
     sendOwnerNote(ownerNoteText(order), { prefer: order.platform }).catch(warn('Could not message the owner about the order')),
     getOrderSettings().appendToSheet && getSource()?.type === 'sheet' ? addOrderToSheet(order.id).catch(warn('Could not add the order to the sheet')) : null
   ]);

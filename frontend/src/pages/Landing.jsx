@@ -7,6 +7,9 @@ import {
   LuEyeOff,
   LuImage,
   LuLanguages,
+  LuMail,
+  LuPackage,
+  LuShoppingBag,
   LuMic,
   LuMoon,
   LuQrCode,
@@ -24,6 +27,7 @@ import { Link } from 'react-router-dom';
 import PublicHeader from '../components/PublicHeader.jsx';
 import Logo from '../components/Logo.jsx';
 import CommandGuide from '../components/CommandGuide.jsx';
+import BusinessShowcase, { HeroFlow } from '../components/ConnectDiagram.jsx';
 import { SiteFooter, MadeBy } from '../components/Footer.jsx';
 import { tr } from '../lib/i18n.js';
 
@@ -84,6 +88,21 @@ const FEATURES = [
     text: tr('Event names, places and guests are never shared. People only hear “busy” or “in a meeting”.')
   },
   {
+    icon: LuShoppingBag,
+    title: tr('Takes orders like a person'),
+    text: tr('Business: it collects what you need in a natural chat, confirms, and creates an order ID.')
+  },
+  {
+    icon: LuPackage,
+    title: tr('Quotes your prices'),
+    text: tr('Business: upload Excel or link a Google Sheet. Price and stock answers come only from it.')
+  },
+  {
+    icon: LuMail,
+    title: tr('Answers business email'),
+    text: tr('Connect Gmail (early access). Approve each reply or let it send, in your own design. Block anyone you like.')
+  },
+  {
     icon: LuShieldCheck,
     title: tr('Private & safe'),
     text: tr('Your own separate assistant and data. Never shares your private info or makes promises for you.')
@@ -117,6 +136,8 @@ const ACCOUNT_TYPES = [
     points: [
       tr('Your business name, hours and contact'),
       tr('Answers from your FAQ, products and prices'),
+      tr('Takes orders with your own order ID and rules'),
+      tr('Replies to business email (Gmail, early access)'),
       tr('Says when you are closed and when you open'),
       tr('Every customer chat in one place')
     ]
@@ -388,7 +409,7 @@ export default function Landing() {
                 {tr('When you can’t reply, Sheuli does.')}
               </h1>
               <p className="mt-6 max-w-[34rem] text-lg leading-8 text-white/75">
-                {tr('Sheuli answers your personal WhatsApp in Bangla, Banglish or English, the way you would. It reads photos and listens to voice notes too.')}
+                {tr('Sheuli answers your WhatsApp in Bangla, Banglish or English, the way you would. For a business it also quotes prices, takes orders and answers email.')}
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link to="/login?mode=signup" className="btn-primary h-12 px-5 text-base">
@@ -400,6 +421,7 @@ export default function Landing() {
                 </Link>
               </div>
               <p className="mt-6 text-sm text-white/60">{tr('10,000 free points to start. No card needed.')}</p>
+              <HeroFlow />
             </div>
             <div className="relative z-10 self-end">
               <div className="translate-y-16 sm:translate-y-12">
@@ -408,6 +430,8 @@ export default function Landing() {
             </div>
           </div>
         </section>
+
+        <BusinessShowcase />
 
         {/* Features */}
         <section id="features" className="scroll-mt-20 px-4 py-20 sm:px-6 lg:py-28">

@@ -113,7 +113,10 @@ export async function generateReply({
   allowOrders = true
 }) {
   const settings = getAllSettings();
-  const languageHint = detectLanguageHint(incomingBody);
+  // A bare phone number or quantity says nothing about the language: keep the
+  // one they were using.
+  const spoken = /\p{L}/u.test(incomingBody) ? incomingBody : [...history].reverse().find((h) => h.direction === 'in' && /\p{L}/u.test(h.body || ''))?.body;
+  const languageHint = detectLanguageHint(spoken || incomingBody);
   const names = { assistant: settings.assistantName, owner: settings.effectiveOwnerName };
   const contact = getContact(contactId);
 

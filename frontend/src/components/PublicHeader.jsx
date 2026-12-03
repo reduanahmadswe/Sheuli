@@ -7,6 +7,7 @@ import { tr } from '../lib/i18n.js';
 // Sections of the landing page. Plain links so they also work from other
 // pages (the landing page scrolls to the hash once it has rendered).
 export const SITE_NAV = [
+  { href: '/#business', label: tr('Business') },
   { href: '/#features', label: tr('Features') },
   { href: '/#how', label: tr('How it works') },
   { href: '/#pricing', label: tr('Pricing') },
