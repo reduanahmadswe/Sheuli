@@ -406,6 +406,10 @@ export default function Landing() {
           <FallingShiuli />
           <div className="relative mx-auto grid min-h-[calc(100svh-4rem)] max-w-6xl items-center gap-14 px-4 pb-32 pt-14 sm:px-6 sm:pb-40 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pt-8">
             <div>
+              <p className="mb-6 inline-block max-w-[34rem] rounded-2xl border border-saffron/50 bg-saffron/15 px-4 py-2.5 text-sm leading-6 text-white">
+                <strong className="font-semibold">{tr('Pilot project.')}</strong>{' '}
+                {tr('For now we are offering Sheuli publicly to only a few people.')}
+              </p>
               <h1 className="hub-after max-w-[12ch] font-display text-[46px] font-normal leading-[1.04] tracking-[-0.02em] sm:text-[64px] lg:text-[76px] lg:tracking-[-0.03em]" style={{ '--delay': '0.05s' }}>
                 {tr('When you can’t reply, Sheuli does.')}
               </h1>

@@ -1338,5 +1338,7 @@ export default {
   'How to remove your data from Sheuli.': 'Sheuli থেকে আপনার তথ্য কীভাবে মুছবেন।',
   'What Sheuli cannot promise.': 'Sheuli যা নিশ্চয়তা দিতে পারে না।',
   'Sheuli answers your WhatsApp while you are busy, in Bangla, Banglish or English. For a business it also takes orders and answers email.': 'আপনি ব্যস্ত থাকলে Sheuli বাংলা, বাংলিশ বা ইংরেজিতে আপনার WhatsApp-এর উত্তর দেয়। ব্যবসার জন্য অর্ডারও নেয় আর ইমেইলের উত্তর দেয়।',
-  'By creating an account you agree to these:': 'অ্যাকাউন্ট খুললে আপনি এগুলোতে সম্মতি দিচ্ছেন:'
+  'By creating an account you agree to these:': 'অ্যাকাউন্ট খুললে আপনি এগুলোতে সম্মতি দিচ্ছেন:',
+  'Pilot project.': 'পাইলট প্রজেক্ট।',
+  'For now we are offering Sheuli publicly to only a few people.': 'আপাতত আমরা অল্প কয়েকজনকে Sheuli ব্যবহারের সুযোগ দিচ্ছি।'
 };
