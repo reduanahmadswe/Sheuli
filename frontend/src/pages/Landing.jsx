@@ -401,7 +401,7 @@ export default function Landing() {
 
       <main id="main">
         {/* Hero: a night courtyard where shiuli have fallen; beside the words, everything connects to Sheuli */}
-        <section className="relative overflow-hidden bg-gradient-to-b from-[#16133B] to-[#1B1847] text-white">
+        <section className="relative overflow-clip bg-gradient-to-b from-[#16133B] to-[#1B1847] text-white">
           <Ground />
           <FallingShiuli />
           <div className="relative mx-auto grid min-h-[calc(100svh-4rem)] max-w-6xl items-center gap-14 px-4 pb-32 pt-14 sm:px-6 sm:pb-40 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pt-8">

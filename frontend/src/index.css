@@ -224,10 +224,18 @@
   }
 }
 
-/* The hero's connection picture (HeroHub.jsx): a bead of light runs along the
-   active line, Sheuli's petals turn, then the answer arrives. */
+/* The hero's connection picture (HeroHub.jsx): wires plug in, data trickles
+   along them, and the live one lights up, carries a spark and gets an answer. */
+@keyframes hub-draw {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes hub-flow {
+  from { stroke-dashoffset: 12.5; }
+  to { stroke-dashoffset: 0; }
+}
 @keyframes hub-travel {
-  from { stroke-dashoffset: 18; }
+  from { stroke-dashoffset: 14; }
   to { stroke-dashoffset: -100; }
 }
 @keyframes hub-turn {
@@ -239,36 +247,44 @@
   from { transform: scale(1); opacity: 0.8; }
   to { transform: scale(1.45); opacity: 0; }
 }
+@keyframes hub-spark {
+  from { transform: scale(0.6); opacity: 1; }
+  to { transform: scale(3); opacity: 0; }
+}
+@keyframes hub-orbit {
+  to { transform: rotate(360deg); }
+}
+@keyframes hub-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 @keyframes hub-after {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.hub-bead {
-  stroke-dasharray: 18 200;
-  animation: hub-travel 0.9s ease-in-out var(--delay) both;
-}
-.hub-turn {
-  animation: hub-turn 1s cubic-bezier(0.22, 1, 0.36, 1) var(--delay) both;
-}
-.hub-ring {
-  animation: hub-ring 1s ease-out var(--delay) both;
-}
-.hub-after {
-  animation: hub-after 0.4s cubic-bezier(0.22, 1, 0.36, 1) var(--delay) both;
-}
+.hub-draw { stroke-dasharray: 100 100; animation: hub-draw 0.7s ease-out var(--delay) both; }
+.hub-connect { stroke-dasharray: 100 100; animation: hub-draw 0.75s ease-in-out var(--delay) both; }
+.hub-flow { stroke-dasharray: 0.5 12; animation: hub-flow 0.9s linear infinite; }
+.hub-bead { stroke-dasharray: 14 200; animation: hub-travel 0.9s ease-in-out var(--delay) both; }
+.hub-turn { animation: hub-turn 1s cubic-bezier(0.22, 1, 0.36, 1) var(--delay) both; }
+.hub-ring { animation: hub-ring 1s ease-out var(--delay) both; }
+.hub-spark { transform-box: fill-box; transform-origin: center; animation: hub-spark 0.8s ease-out var(--delay) both; }
+.hub-orbit { transform-box: fill-box; transform-origin: center; animation: hub-orbit 18s linear infinite; }
+.hub-appear { animation: hub-appear 0.25s ease-out var(--delay) both; }
+.hub-after { animation: hub-after 0.4s cubic-bezier(0.22, 1, 0.36, 1) var(--delay) both; }
+
 /* Like the falling shiuli, this is the page's own picture, so it runs for every
-   visitor; pointing at it holds it still. */
+   visitor; pointing at it holds the example still. */
 @media (prefers-reduced-motion: reduce) {
-  .hub-bead {
-    animation-duration: 0.9s !important;
-  }
-  .hub-turn,
-  .hub-ring {
-    animation-duration: 1s !important;
-  }
-  .hub-after {
-    animation-duration: 0.4s !important;
-  }
+  .hub-draw { animation-duration: 0.7s !important; }
+  .hub-connect { animation-duration: 0.75s !important; }
+  .hub-flow { animation-duration: 0.9s !important; animation-iteration-count: infinite !important; }
+  .hub-orbit { animation-duration: 18s !important; animation-iteration-count: infinite !important; }
+  .hub-bead { animation-duration: 0.9s !important; }
+  .hub-turn, .hub-ring { animation-duration: 1s !important; }
+  .hub-spark { animation-duration: 0.8s !important; }
+  .hub-appear { animation-duration: 0.25s !important; }
+  .hub-after { animation-duration: 0.4s !important; }
 }
 
 ::-webkit-scrollbar {

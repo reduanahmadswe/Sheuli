@@ -27,8 +27,13 @@ const STORIES = [
 ];
 const STEP_MS = 5000;
 
-const inPath = (n) => `M106 ${n.y} C 136 ${n.y}, 128 ${MIDDLE}, 148 ${MIDDLE}`;
-const outPath = (n) => `M252 ${MIDDLE} C 272 ${MIDDLE}, 264 ${n.y}, 294 ${n.y}`;
+// Each connection runs from where the data starts to where it goes.
+const wire = (id) => {
+  const n = NODES[id];
+  return CHANNELS.includes(id)
+    ? { d: `M106 ${n.y} C 136 ${n.y}, 128 ${MIDDLE}, 148 ${MIDDLE}`, start: [106, n.y], end: [148, MIDDLE] }
+    : { d: `M252 ${MIDDLE} C 272 ${MIDDLE}, 264 ${n.y}, 294 ${n.y}`, start: [252, MIDDLE], end: [294, n.y] };
+};
 const place = (x, y) => ({ left: `${(x / WIDTH) * 100}%`, top: `${(y / HEIGHT) * 100}%` });
 
 export default function HeroHub() {
@@ -47,13 +52,6 @@ export default function HeroHub() {
     if (found >= 0) setStep(found);
   };
 
-  const line = (id, d, active, delay) => (
-    <g key={id}>
-      <path d={d} fill="none" stroke={active ? '#F97316' : 'rgb(255 255 255 / 0.18)'} strokeWidth={active ? 2 : 1.5} strokeDasharray={active ? undefined : '3 5'} />
-      {active && <path key={step} d={d} pathLength="100" fill="none" stroke="#FFE3C2" strokeWidth="6" strokeLinecap="round" className="hub-bead" style={{ '--delay': delay }} />}
-    </g>
-  );
-
   return (
     <figure
       className="mx-auto w-full max-w-[460px]"
@@ -63,9 +61,50 @@ export default function HeroHub() {
       onBlur={() => setHeld(false)}
     >
       <div className="relative w-full" style={{ aspectRatio: `${WIDTH} / ${HEIGHT}` }}>
-        <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="absolute inset-0 h-full w-full" aria-hidden="true">
-          {CHANNELS.map((id) => line(id, inPath(NODES[id]), story.from === id, '0.15s'))}
-          {TOOLS.map((id) => line(id, outPath(NODES[id]), story.to === id, '1.25s'))}
+        <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+          {/* Always connected: each wire plugs in once, then data keeps trickling along it. */}
+          {Object.keys(NODES).map((id, i) => {
+            const { d, start, end } = wire(id);
+            const delay = `${0.15 + i * 0.16}s`;
+            return (
+              <g key={id}>
+                <path d={d} pathLength="100" fill="none" stroke="rgb(255 255 255 / 0.16)" strokeWidth="2" className="hub-draw" style={{ '--delay': delay }} />
+                <g className="hub-appear" style={{ '--delay': `${0.75 + i * 0.16}s` }}>
+                  <path d={d} pathLength="100" fill="none" stroke={NODES[id].tint} strokeOpacity="0.75" strokeWidth="2.5" strokeLinecap="round" className="hub-flow" />
+                  {[start, end].map(([x, y], p) => (
+                    <circle key={p} cx={x} cy={y} r="3.5" fill="#0D0B24" stroke={NODES[id].tint} strokeWidth="1.8" />
+                  ))}
+                </g>
+              </g>
+            );
+          })}
+
+          {/* The conversation happening now: the wire lights up, a spark crosses it
+              and the plug at the far end flashes. */}
+          {[
+            [story.from, 0.1],
+            [story.to, 1.15]
+          ].map(([id, at]) => {
+            const { d, start, end } = wire(id);
+            return (
+              <g key={`${step}-${id}`}>
+                <path d={d} pathLength="100" fill="none" stroke="#F97316" strokeOpacity="0.35" strokeWidth="9" strokeLinecap="round" className="hub-connect" style={{ '--delay': `${at}s` }} />
+                <path d={d} pathLength="100" fill="none" stroke="#FDBA74" strokeWidth="2.5" strokeLinecap="round" className="hub-connect" style={{ '--delay': `${at}s` }} />
+                <path d={d} pathLength="100" fill="none" stroke="#FFFFFF" strokeWidth="6" strokeLinecap="round" className="hub-bead" style={{ '--delay': `${at}s` }} />
+                {[
+                  [start, at],
+                  [end, at + 0.75]
+                ].map(([[x, y], when], p) => (
+                  <g key={p}>
+                    <circle cx={x} cy={y} r="5" fill="#FDBA74" className="hub-appear" style={{ '--delay': `${when}s` }} />
+                    <circle cx={x} cy={y} r="6" fill="none" stroke="#FDBA74" strokeWidth="2" className="hub-spark" style={{ '--delay': `${when}s` }} />
+                  </g>
+                ))}
+              </g>
+            );
+          })}
+
+          <circle cx={WIDTH / 2} cy={MIDDLE} r="64" fill="none" stroke="rgb(249 115 22 / 0.45)" strokeWidth="1.5" strokeDasharray="2 9" strokeLinecap="round" className="hub-orbit" />
         </svg>
 
         {/* Sheuli in the middle: the twisted petals turn when a message lands. */}
@@ -94,9 +133,10 @@ export default function HeroHub() {
               aria-pressed={on}
               style={place(node.x, node.y)}
               className={`absolute flex h-[22%] w-[26%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-1 rounded-2xl border px-1 transition-colors duration-500 ${
-                on ? 'border-saffron/70 bg-white/[0.14]' : 'border-white/10 bg-white/[0.05] hover:bg-white/10'
+                on ? 'border-saffron bg-white/[0.14] shadow-[0_0_28px_rgb(249_115_22_/_0.45)]' : 'border-white/10 bg-white/[0.05] hover:bg-white/10'
               }`}
             >
+              <span className="hub-appear absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-emerald-400" style={{ '--delay': '1.7s' }} aria-hidden="true" />
               <node.icon className="h-5 w-5 sm:h-6 sm:w-6" style={{ color: node.tint }} aria-hidden="true" />
               <span className="text-xs font-semibold sm:text-sm">{node.name}</span>
               {node.note && <span className="text-[10px] leading-none text-white/55">{node.note}</span>}
