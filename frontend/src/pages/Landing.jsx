@@ -406,7 +406,7 @@ export default function Landing() {
           <FallingShiuli />
           <div className="relative mx-auto grid min-h-[calc(100svh-4rem)] max-w-6xl items-center gap-14 px-4 pb-32 pt-14 sm:px-6 sm:pb-40 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pt-8">
             <div>
-              <h1 className="hub-after max-w-[12ch] font-display text-[46px] font-normal leading-[1.04] tracking-[-0.02em] text-transparent sm:text-[64px] lg:text-[76px] lg:tracking-[-0.03em]" style={{ '--delay': '0.05s' }}>
+              <h1 className="hub-after max-w-[12ch] font-display text-[46px] font-normal leading-[1.04] tracking-[-0.02em] sm:text-[64px] lg:text-[76px] lg:tracking-[-0.03em]" style={{ '--delay': '0.05s' }}>
                 {tr('When you can’t reply, Sheuli does.')}
               </h1>
               <p className="hub-after mt-6 max-w-[34rem] text-lg leading-8 text-white/75" style={{ '--delay': '0.2s' }}>
