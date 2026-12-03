@@ -97,7 +97,7 @@ export default function TestChat() {
       {error && <p className="text-sm text-red-700 dark:text-red-300">{error}</p>}
 
       <form onSubmit={send} className="flex gap-2">
-        <input value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} placeholder={tr('Type a message…')} className={FIELD} />
+        <input value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} placeholder={tr('Type a message…')} aria-label={tr('Message to test')} className={FIELD} />
         <button
           type="submit"
           disabled={busy || !text.trim()}

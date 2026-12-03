@@ -150,7 +150,7 @@ export default function Logs() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="page-title">{tr('Logs')}</h1>
-          <p className="text-sm text-muted">{tr('Every message event {assistant} has recorded, and its daily summaries.', { assistant })}</p>
+          <p className="page-lede">{tr('Every message event {assistant} has recorded, and its daily summaries.', { assistant })}</p>
         </div>
         {tab === 'logs' && (
           <div className="flex flex-wrap gap-2">

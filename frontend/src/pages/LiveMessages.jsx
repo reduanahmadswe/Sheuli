@@ -285,7 +285,7 @@ export default function LiveMessages() {
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="page-title">{tr('Live Messages')}</h1>
-        <p className="text-sm text-muted">{tr('Conversations of {assistant}, one contact at a time.', { assistant })}</p>
+        <p className="page-lede">{tr('Conversations of {assistant}, one contact at a time.', { assistant })}</p>
       </div>
 
       {drafts.length > 0 && (
@@ -316,12 +316,16 @@ export default function LiveMessages() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={tr('Search chats…')}
+              type="search"
+              aria-label={tr('Search chats')}
               className="w-full rounded-xl border border-line bg-soft px-3 py-2 text-sm text-ink outline-none ring-accent/50 focus:ring-2"
             />
           </div>
           <div className="flex-1 overflow-y-auto">
             {filteredChats.length === 0 && (
-              <p className="p-6 text-center text-sm text-muted">{tr('No conversations yet.')}</p>
+              <p className="p-6 text-center text-sm text-muted">
+                {search.trim() ? tr('No chat matches “{q}”.', { q: search.trim() }) : tr('No conversations yet. Chats appear here when someone messages you.')}
+              </p>
             )}
             {filteredChats.map((chat) => (
               <ChatListItem

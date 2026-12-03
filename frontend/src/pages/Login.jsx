@@ -33,6 +33,13 @@ export default function Login() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // Say what is missing and put the cursor there, instead of a silent grey button.
+    const missing = !email.trim() ? ['email', tr('Enter your email.')] : !password ? ['password', tr('Enter your password.')] : null;
+    if (missing) {
+      setError(missing[1]);
+      document.getElementById(missing[0])?.focus();
+      return;
+    }
     setError('');
     setLoading(true);
     try {
@@ -54,13 +61,10 @@ export default function Login() {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1fr_1.05fr]">
       {/* Brand panel (desktop) */}
-      <aside className="relative hidden overflow-hidden bg-[#15123A] p-12 text-white lg:flex lg:flex-col">
-        <div className="absolute inset-0" aria-hidden="true" />
-        <div
-          className="absolute inset-0"
-          style={{ background: 'radial-gradient(70% 50% at 70% 40%, rgb(249 115 22 / 0.25), transparent 70%), linear-gradient(180deg, #1E1B4B, #0F0C29)', opacity: 0.9 }}
-          aria-hidden="true"
-        />
+      <aside
+        className="relative hidden overflow-hidden p-12 text-white dark:border-r dark:border-line lg:flex lg:flex-col"
+        style={{ background: 'linear-gradient(180deg, rgb(var(--band-from)), rgb(var(--band-to)))' }}
+      >
         <Link to="/" className="relative flex items-center gap-2.5 self-start rounded-xl">
           <Logo size={40} />
           <span className="font-display text-xl font-medium tracking-tight">Sheuli</span>
@@ -199,7 +203,7 @@ export default function Login() {
               </p>
             )}
 
-            <button type="submit" disabled={loading || !email || !password} className="btn-primary h-12 w-full text-base">
+            <button type="submit" disabled={loading} aria-busy={loading || undefined} className="btn-primary h-12 w-full text-base">
               {loading && <LuLoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {loading ? tr('Please wait…') : isSignup ? tr('Create account') : tr('Log in')}
             </button>

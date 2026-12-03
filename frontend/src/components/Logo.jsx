@@ -17,7 +17,7 @@ export default function Logo({ size = 40, className = '', title }) {
       aria-label={title}
       aria-hidden={title ? undefined : true}
     >
-      <rect width="64" height="64" rx="16" fill="#1E1B4B" />
+      <rect width="64" height="64" rx="16" fill="#171717" />
       <g fill="#FFFFFF">
         {ANGLES.map((deg) => (
           <path key={deg} d={PETAL} transform={deg ? `rotate(${deg} 32 32)` : undefined} />

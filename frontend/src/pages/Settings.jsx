@@ -94,7 +94,7 @@ function Choice({ selected, onClick, title, text }) {
 }
 
 // Saves when the field is left (or Enter is pressed), and only if it changed.
-function NameField({ value, placeholder, onSave }) {
+function NameField({ value, placeholder, onSave, label }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
 
@@ -103,6 +103,7 @@ function NameField({ value, placeholder, onSave }) {
       value={draft}
       maxLength={40}
       placeholder={placeholder}
+      aria-label={label}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => draft.trim() !== value && onSave(draft.trim())}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
@@ -182,10 +183,10 @@ export default function Settings() {
     : [Number(settings.costLimitDaily), ...COST_LIMITS];
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 sm:gap-6">
+    <div className="flex max-w-3xl flex-col gap-4 sm:gap-6">
       <div>
         <h1 className="page-title">{tr('Replies')}</h1>
-        <p className="text-sm text-muted">{tr('Changes are saved automatically.')}</p>
+        <p className="page-lede">{tr('Changes are saved automatically.')}</p>
       </div>
 
       <div role="tablist" className="card grid grid-cols-3 gap-1 p-1">
@@ -210,10 +211,10 @@ export default function Settings() {
         <>
           <Card title={tr('Names')}>
             <Row label={tr('Assistant name')} hint={tr('What your assistant calls itself.')}>
-              <NameField value={settings.assistantName} placeholder="Sheuli" onSave={(v) => save({ assistantName: v })} />
+              <NameField value={settings.assistantName} placeholder="Sheuli" label={tr('Assistant name')} onSave={(v) => save({ assistantName: v })} />
             </Row>
             <Row label={tr('Your name')} hint={tr('Empty means your WhatsApp account name.')}>
-              <NameField value={settings.ownerName} placeholder={settings.effectiveOwnerName} onSave={(v) => save({ ownerName: v })} />
+              <NameField value={settings.ownerName} placeholder={settings.effectiveOwnerName} label={tr('Your name')} onSave={(v) => save({ ownerName: v })} />
             </Row>
           </Card>
 

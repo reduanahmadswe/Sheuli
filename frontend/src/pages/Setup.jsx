@@ -72,7 +72,7 @@ function LinkStep({ onLinked }) {
       </ol>
       {qr ? (
         <div className="rounded-2xl bg-white p-3">
-          <img src={qr} alt={tr('Scan this QR code with WhatsApp')} className="h-52 w-52 max-w-full" />
+          <img src={qr} alt={tr('Scan this QR code with WhatsApp')} width={208} height={208} className="h-52 w-52 max-w-full" />
         </div>
       ) : (
         <p className="animate-pulse py-10 text-sm text-muted">{tr('Preparing the code… this can take a minute.')}</p>

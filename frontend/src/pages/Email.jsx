@@ -200,9 +200,11 @@ export default function Email() {
   const save = (change) => run(() => api.put('/email/settings', change), tr('Saved'));
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <h1 className="page-title">{tr('Email')}</h1>
-      <p className="text-sm text-muted">{tr('Your assistant answers new email from your business information and product list.')}</p>
+    <div className="max-w-3xl space-y-4">
+      <div>
+        <h1 className="page-title">{tr('Email')}</h1>
+        <p className="page-lede">{tr('Your assistant answers new email from your business information and product list.')}</p>
+      </div>
       <Notice notice={notice} />
 
       <Card title="Gmail" hint={google.connected ? google.email : tr('Only email that arrives after you connect is looked at. Newsletters and no-reply senders are never answered.')}>
@@ -247,7 +249,7 @@ export default function Email() {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted">{tr('No email here yet.')}</p>
+          <p className="text-sm text-muted">{tr('No email yet. New email that arrives after you connect Gmail shows up here.')}</p>
         )}
       </Card>
 

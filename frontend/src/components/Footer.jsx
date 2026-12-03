@@ -164,7 +164,7 @@ export function SiteFooter() {
 export function AppFooter() {
   return (
     <footer className="mt-12 flex flex-col items-center justify-between gap-2 border-t border-line pt-5 text-xs text-muted sm:flex-row">
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <p className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
         <span>© {new Date().getFullYear()} Sheuli</span>
         {LEGAL_LINKS.map((l) => (
           <Link key={l.to} to={l.to} className="transition-colors hover:text-ink">
@@ -175,7 +175,7 @@ export function AppFooter() {
           {tr('FAQ')}
         </Link>
       </p>
-      <MadeBy />
+      <MadeBy className="shrink-0 whitespace-nowrap" />
     </footer>
   );
 }

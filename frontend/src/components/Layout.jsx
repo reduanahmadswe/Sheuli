@@ -313,8 +313,10 @@ export default function Layout({ children }) {
         </header>
 
         {/* Bottom padding keeps content clear of the phone tab bar. */}
-        <main id="main" className="flex-1 px-4 pb-28 pt-5 sm:px-6 md:pt-8 lg:px-10 lg:pb-10">
-          <div className="mx-auto max-w-6xl">
+        <main id="main" className="flex flex-1 flex-col px-4 pb-28 pt-5 sm:px-6 md:pt-8 lg:px-10 lg:pb-10">
+          {/* A column, so the footer stays at the bottom of short pages. */}
+          <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col">
+            <div className="flex-1">
             {user && !admin && user.balance <= 0 && (
               <div role="alert" className="mb-5 flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300">
                 <LuTriangleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
@@ -339,6 +341,7 @@ export default function Layout({ children }) {
             )}
             {!admin && SETTINGS_PATHS.includes(location.pathname) && <SettingsTabs />}
             {children}
+            </div>
             <AppFooter />
           </div>
         </main>

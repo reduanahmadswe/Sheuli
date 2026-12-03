@@ -88,7 +88,7 @@ export default function Contacts() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="page-title">{tr('Contacts')}</h1>
-          <p className="text-sm text-muted">{tr('Everyone who has messaged you, and how {assistant} treats them.', { assistant })}</p>
+          <p className="page-lede">{tr('Everyone who has messaged you, and how {assistant} treats them.', { assistant })}</p>
         </div>
         <button
           onClick={syncContacts}
@@ -103,6 +103,8 @@ export default function Contacts() {
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         placeholder={tr('Search by name or number…')}
+        type="search"
+        aria-label={tr('Search contacts')}
         className="w-full max-w-sm rounded-xl border border-line bg-card px-4 py-2.5 text-sm text-ink outline-none ring-accent/50 focus:ring-2"
       />
 
@@ -166,7 +168,7 @@ export default function Contacts() {
             {!loading && contacts.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-8 text-center text-muted">
-                  {tr('No contacts yet.')}
+                  {search.trim() ? tr('Nobody matches “{q}”. Clear the search to see everyone.', { q: search.trim() }) : tr('No contacts yet. People who message you show up here.')}
                 </td>
               </tr>
             )}

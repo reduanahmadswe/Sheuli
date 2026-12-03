@@ -222,8 +222,11 @@ export default function Orders() {
   const tabs = [['', tr('All'), total], ...STATUSES.map(([value, label]) => [value, label, data.counts[value]])];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <h1 className="page-title">{tr('Orders')}</h1>
+    <div className="max-w-3xl space-y-4">
+      <div>
+        <h1 className="page-title">{tr('Orders')}</h1>
+        <p className="page-lede">{tr('Orders your assistant took in chat, newest first.')}</p>
+      </div>
       <Notice notice={notice} />
       <div className="flex flex-wrap gap-2">
         {tabs.map(([value, label, count]) => (
@@ -241,7 +244,11 @@ export default function Orders() {
           </button>
         ))}
       </div>
-      {!data.orders.length && <p className="card p-4 text-sm text-muted">{tr('No orders here yet.')}</p>}
+      {!data.orders.length && (
+        <p className="card p-4 text-sm text-muted">
+          {status ? tr('No orders with this status.') : tr('No orders yet. When a customer confirms an order in chat, it shows up here.')}
+        </p>
+      )}
       {data.orders.map((order) => (
         <OrderCard
           key={order.id}

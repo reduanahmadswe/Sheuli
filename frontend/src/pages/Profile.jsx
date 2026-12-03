@@ -203,7 +203,7 @@ export default function Profile() {
     <div className="space-y-5">
       <div className="hero p-5 sm:p-7">
         <h1 className="page-title">{tr('My assistant')}</h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted">
+        <p className="page-lede">
           {tr('Tell {assistant} who you are and how you like to talk. These rules are used in every reply, so the answers sound like you — friendly, warm and human.', { assistant })}
         </p>
       </div>
@@ -362,6 +362,7 @@ export default function Profile() {
       >
         <textarea
           value={samples}
+          aria-label={tr('My writing style')}
           rows={6}
           placeholder={'ha bhai, ektu pore janacchi\naccha thik ache, kal dekha hobe inshaAllah'}
           onChange={(e) => setSamples(e.target.value)}
@@ -389,6 +390,7 @@ export default function Profile() {
       >
         <textarea
           value={instructions}
+          aria-label={tr('Extra instructions')}
           maxLength={1500}
           rows={5}
           placeholder={tr('Write your own rules here…')}

@@ -325,7 +325,7 @@ export default function Overview() {
     <div className="flex flex-col gap-5 sm:gap-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page-title">{tr('Dashboard')}</h1>
-        <p className="text-sm text-muted">{new Date().toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+        <p className="page-lede">{new Date().toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
       </div>
 
       {stats.costLimitReached && (
@@ -388,7 +388,7 @@ export default function Overview() {
             </p>
           )}
           <div className="rounded-2xl border border-line bg-white p-3 shadow-card">
-            <img src={qr} alt={tr('Scan this QR code with WhatsApp')} className="h-52 w-52 max-w-full" />
+            <img src={qr} alt={tr('Scan this QR code with WhatsApp')} width={208} height={208} className="h-52 w-52 max-w-full" />
           </div>
           <p className="text-xs text-muted">{tr('Open WhatsApp → Linked Devices → Link a Device, then scan this code.')}</p>
           <p className="text-xs text-muted">{tr('QR refreshes automatically (~every 60s).')}</p>

@@ -1,33 +1,25 @@
-import { LuCheck, LuChevronDown, LuInfo } from 'react-icons/lu';
-import Logo from './Logo.jsx';
+import { useRef } from 'react';
+import { LuCheck, LuChevronDown, LuInfo, LuUser } from 'react-icons/lu';
+import { Bubble, DayChip, PhoneFrame, ReplayButton, usePlayOnView } from './Phone.jsx';
 import { tr } from '../lib/i18n.js';
 
 // How to control the assistant from the owner's own "Message yourself" chat.
 // The commands and replies mirror backend/whatsapp.js, and the numbered mode
 // list mirrors backend/modeCommands.js — keep them in step.
 
-const STEPS = [
-  { title: tr('Open your own chat'), text: tr('In WhatsApp, search your own name or number and open “Message yourself”.') },
-  { title: tr('Send a command'), text: tr('Type a command that starts with “/”, for example /on, and send it like any message.') },
-  { title: tr('Read the reply'), text: tr('Your assistant answers in the same chat, so you know the change is done.') }
-];
-
 const CHAT = [
-  { from: 'you', text: '/on' },
-  { from: 'bot', text: tr('Sheuli is now ON') },
-  { from: 'you', text: '/' },
+  { from: 'you', text: '/on', time: '1:28 PM' },
+  { from: 'bot', text: tr('Sheuli is now ON'), time: '1:28 PM' },
+  { from: 'you', text: '/', time: '1:29 PM' },
   {
     from: 'bot',
-    text: tr('Modes\n\n1. Normal (now)\n8. Lunch Break\n13. Sleep\n33. Class\n…\nSend /number or /name. Add a time if you like: /8 30m or /lunch 1h')
+    text: tr('Modes\n\n1. Normal (now)\n8. Lunch Break\n13. Sleep\n33. Class\n…\nSend /number or /name. Add a time if you like: /8 30m or /lunch 1h'),
+    time: '1:29 PM'
   },
-  { from: 'you', text: '/lunch 1h' },
-  { from: 'bot', text: tr('Mode: Lunch Break until 2:30 PM') },
-  { from: 'you', text: '/13' },
-  { from: 'bot', text: tr('Mode: Sleep') },
-  { from: 'you', text: '/summary' },
-  { from: 'bot', text: tr('Sheuli Daily Summary — 30 November\n\nমোট: ৩ জন থেকে ৫টা message, আমি ৪টার reply দিয়েছি। …') },
-  { from: 'you', text: '/off' },
-  { from: 'bot', text: tr('Sheuli is now OFF') }
+  { from: 'you', text: '/lunch 1h', time: '1:30 PM' },
+  { from: 'bot', text: tr('Mode: Lunch Break until 2:30 PM'), time: '1:30 PM' },
+  { from: 'you', text: '/off', time: '1:31 PM' },
+  { from: 'bot', text: tr('Sheuli is now OFF'), time: '1:31 PM' }
 ];
 
 const COMMANDS = [
@@ -68,59 +60,59 @@ const MODE_GROUPS = [
   { title: tr('Travel'), start: 38, modes: ['Commute', 'Driving', 'Travel', 'Outdoors', 'Rainy/Jam'] }
 ];
 
+// The owner's own "Message yourself" chat on a phone: commands go out on the
+// right, the assistant's answers come back on the left, one by one.
 function SelfChat() {
+  const ref = useRef(null);
+  const { shown, done, replay } = usePlayOnView(ref, CHAT.length, 850);
+
   return (
-    <figure className="card mx-auto w-full max-w-md overflow-hidden">
-      <div className="flex items-center gap-3 bg-[rgb(var(--band-from))] px-4 py-3 text-white">
-        <Logo size={32} />
-        <div>
-          <p className="text-sm font-semibold">{tr('You')}</p>
-          <p className="text-[11px] text-white/70">{tr('Message yourself')}</p>
-        </div>
-      </div>
-      <div className="space-y-2.5 bg-soft p-4">
-        {CHAT.map((m, i) => (
-          <div key={i} className={`flex ${m.from === 'you' ? 'justify-end' : 'justify-start'}`}>
-            <div
-              className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm shadow-sm ${
-                m.from === 'you' ? 'rounded-br-md bg-accent font-mono font-semibold text-white' : 'rounded-bl-md bg-card text-ink'
-              }`}
-            >
-              {m.from === 'bot' && <p className="mb-0.5 text-[11px] font-semibold text-accent-strong">Sheuli</p>}
-              <p className="whitespace-pre-line">{m.text}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-      <figcaption className="border-t border-line px-4 py-2.5 text-center text-xs text-muted">
-        {tr('Example chat. Replies use the name you give your assistant.')}
+    <figure ref={ref} className="mx-auto w-[296px] sm:w-[340px]">
+      <figcaption className="mb-4 flex items-center justify-between gap-3 px-2 text-sm text-muted">
+        <span>{tr('Example chat. Replies use the name you give your assistant.')}</span>
+        {done && <ReplayButton onClick={replay} />}
       </figcaption>
+      <PhoneFrame
+        time="1:31"
+        name={tr('You')}
+        status={tr('Message yourself')}
+        composer={tr('Message')}
+        avatar={
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#DFE5E7] text-[#8696A0] dark:bg-[#6A7175] dark:text-[#CFD4D6]" aria-hidden="true">
+            <LuUser className="h-5 w-5" />
+          </span>
+        }
+      >
+        {/* Like a real chat, the newest message sits just above the message box
+            and older ones move up and out of view. */}
+        <div className="flex h-[460px] flex-col justify-end gap-2 overflow-hidden px-3 pt-4 sm:h-[500px]">
+          <DayChip>{tr('Today')}</DayChip>
+          {CHAT.slice(0, shown).map((m, i) => (
+            <div key={i} className={`flex shrink-0 ${m.from === 'you' ? 'justify-end' : 'justify-start'}`}>
+              <Bubble out={m.from === 'you'} sender={m.from === 'bot' ? 'Sheuli' : null} time={m.time} className="animate-rise">
+                <p className={`whitespace-pre-line ${m.from === 'you' ? 'font-semibold tracking-wide' : ''}`}>{m.text}</p>
+              </Bubble>
+            </div>
+          ))}
+        </div>
+      </PhoneFrame>
     </figure>
   );
 }
 
 export default function CommandGuide() {
   return (
-    <section id="guide" className="scroll-mt-20 px-4 py-16 sm:px-6">
+    <section id="guide" className="scroll-mt-20 px-4 py-20 sm:px-6 lg:py-28">
       <div className="mx-auto max-w-6xl">
-        <h2 className="text-3xl font-semibold tracking-tight text-brand">{tr('Control it from your own WhatsApp')}</h2>
-        <p className="mt-2 max-w-2xl text-muted">
+        <h2 className="section-heading">{tr('Control it from your own WhatsApp')}</h2>
+        <p className="section-lede max-w-2xl">
           {tr('No need to open the website. Message yourself to turn your assistant on or off, change its mode or ask for a summary.')}
         </p>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
+          {tr('In WhatsApp, open “Message yourself”, send a command such as /on, and the reply arrives in the same chat.')}
+        </p>
 
-        <ol className="mt-8 grid gap-4 md:grid-cols-3">
-          {STEPS.map((s, i) => (
-            <li key={s.title} className="card p-5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-soft text-sm font-semibold tabular-nums text-ink">
-                {i + 1}
-              </span>
-              <h3 className="mt-3 font-semibold text-ink">{s.title}</h3>
-              <p className="mt-1.5 text-sm text-muted">{s.text}</p>
-            </li>
-          ))}
-        </ol>
-
-        <div className="mt-8 grid items-start gap-8 lg:grid-cols-2">
+        <div className="mt-10 grid items-start gap-8 lg:grid-cols-2">
           <SelfChat />
 
           <div className="min-w-0 space-y-4">
@@ -140,23 +132,27 @@ export default function CommandGuide() {
               </dl>
             </div>
 
-            <div className="card p-5 sm:p-6">
-              <h3 className="flex items-center gap-2 text-lg font-semibold text-ink">
-                <LuInfo className="h-5 w-5 text-accent-strong" aria-hidden="true" />{' '}{tr('Good to know')}
-              </h3>
-              <ul className="mt-3 space-y-2.5">
+            <details className="card group p-5 sm:p-6">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold text-ink [&::-webkit-details-marker]:hidden">
+                <span className="flex items-center gap-2">
+                  <LuInfo className="h-5 w-5 text-accent-strong" aria-hidden="true" />
+                  {tr('Good to know')}
+                </span>
+                <LuChevronDown className="h-5 w-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <ul className="mt-4 space-y-2.5">
                 {RULES.map((rule) => (
                   <li key={rule} className="flex gap-2 text-sm text-muted">
                     <LuCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" /> {rule}
                   </li>
                 ))}
               </ul>
-            </div>
+            </details>
 
             <details className="card group p-5 sm:p-6">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold text-ink [&::-webkit-details-marker]:hidden">
                 {tr('See all 42 modes and their numbers')}
-                <LuChevronDown className="h-5 w-5 shrink-0 transition group-open:rotate-180" aria-hidden="true" />
+                <LuChevronDown className="h-5 w-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
               </summary>
               <div className="mt-4 space-y-4">
                 {MODE_GROUPS.map((group) => (

@@ -90,9 +90,11 @@ export default function Products() {
   const synced = source?.lastSyncAt ? new Date(source.lastSyncAt).toLocaleString(dateLocale, { dateStyle: 'medium', timeStyle: 'short' }) : null;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
-      <h1 className="page-title">{tr('Products')}</h1>
-      <p className="text-sm text-muted">{tr('Your assistant answers price and stock questions from this list and never makes up a price.')}</p>
+    <div className="max-w-4xl space-y-4">
+      <div>
+        <h1 className="page-title">{tr('Products')}</h1>
+        <p className="page-lede">{tr('Your assistant answers price and stock questions from this list and never makes up a price.')}</p>
+      </div>
       <Notice notice={notice} />
 
       <Card
@@ -181,7 +183,7 @@ export default function Products() {
         }
       >
         {!products.length ? (
-          <p className="text-sm text-muted">{tr('No products yet.')}</p>
+          <p className="text-sm text-muted">{tr('No products yet. Upload a file or link a Google Sheet above.')}</p>
         ) : (
           <>
             <input type="search" className="input sm:max-w-xs" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr('Search products')} aria-label={tr('Search products')} />
