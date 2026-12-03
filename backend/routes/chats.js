@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { getChats, getContactMessages, getContact, markContactRead } from '../db.js';
-import { sendFromDashboard } from '../whatsapp.js';
+import { sendFromDashboard } from '../pipeline.js';
 import { classifyChatId } from '../chatFilter.js';
+import { platformOf, isPrivateTelegramId } from '../platforms/ids.js';
 import { cleanMessage } from './messageText.js';
 
 const router = Router();
@@ -29,7 +30,8 @@ router.get('/:contactId/messages', (req, res) => {
 // The owner writing to a contact from the dashboard.
 router.post('/:contactId/send', async (req, res) => {
   const { contactId } = req.params;
-  if (!getContact(contactId) || classifyChatId(contactId)) {
+  const individual = platformOf(contactId) === 'telegram' ? isPrivateTelegramId(contactId) : !classifyChatId(contactId);
+  if (!getContact(contactId) || !individual) {
     return res.status(404).json({ error: 'Contact not found' });
   }
   const text = cleanMessage(req.body?.text);

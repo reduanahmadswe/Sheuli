@@ -2,7 +2,7 @@ import { LuChevronUp, LuChevronDown } from 'react-icons/lu';
 import { useAssistantName } from '../lib/identity.js';
 import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
-import { getDisplayName } from '../lib/formatContact.js';
+import { getDisplayName, isTelegramId } from '../lib/formatContact.js';
 import Insights from '../components/Insights.jsx';
 import { tr, dateLocale } from '../lib/i18n.js';
 
@@ -13,8 +13,10 @@ const STATUS_OPTIONS = [
   'owner',
   'skipped-owner-active',
   'reacted',
+  'welcome',
   'drafted',
   'skipped',
+  'skipped-not-whitelisted',
   'rate_limited',
   'blacklisted',
   'skipped-outside-schedule',
@@ -35,6 +37,8 @@ const STATUS_STYLE = {
   owner: 'bg-saffron/15 text-accent-strong',
   'skipped-owner-active': 'bg-line text-muted',
   reacted: 'bg-line text-muted',
+  welcome: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  'skipped-not-whitelisted': 'bg-line text-muted',
   drafted: 'bg-saffron/15 text-accent-strong',
   skipped: 'bg-line text-muted',
   rate_limited: 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-300',
@@ -98,17 +102,22 @@ export default function Logs() {
 
   const [logs, setLogs] = useState([]);
   const [status, setStatus] = useState('all');
+  const [platform, setPlatform] = useState('all');
   const [loading, setLoading] = useState(true);
 
   const [summaries, setSummaries] = useState([]);
   const [summariesLoading, setSummariesLoading] = useState(true);
   const [expandedId, setExpandedId] = useState(null);
 
-  const load = async (statusFilter) => {
+  const load = async (statusFilter, platformFilter) => {
     setLoading(true);
     try {
       const { data } = await api.get('/logs', {
-        params: { status: statusFilter === 'all' ? undefined : statusFilter, limit: 200 }
+        params: {
+          status: statusFilter === 'all' ? undefined : statusFilter,
+          platform: platformFilter === 'all' ? undefined : platformFilter,
+          limit: 200
+        }
       });
       setLogs(data);
     } finally {
@@ -127,9 +136,9 @@ export default function Logs() {
   };
 
   useEffect(() => {
-    load(status);
+    load(status, platform);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status]);
+  }, [status, platform]);
 
   useEffect(() => {
     if (tab === 'summaries') loadSummaries();
@@ -144,17 +153,30 @@ export default function Logs() {
           <p className="text-sm text-muted">{tr('Every message event {assistant} has recorded, and its daily summaries.', { assistant })}</p>
         </div>
         {tab === 'logs' && (
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            className="rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink outline-none"
-          >
-            {STATUS_OPTIONS.map((s) => (
-              <option key={s} value={s}>
-                {s === 'all' ? tr('All statuses') : tr(s.replace('_', ' '))}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap gap-2">
+            <select
+              value={platform}
+              aria-label={tr('Channel')}
+              onChange={(e) => setPlatform(e.target.value)}
+              className="rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink outline-none"
+            >
+              <option value="all">{tr('All channels')}</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="telegram">Telegram</option>
+            </select>
+            <select
+              value={status}
+              aria-label={tr('Status')}
+              onChange={(e) => setStatus(e.target.value)}
+              className="rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink outline-none"
+            >
+              {STATUS_OPTIONS.map((s) => (
+                <option key={s} value={s}>
+                  {s === 'all' ? tr('All statuses') : tr(s.replace('_', ' '))}
+                </option>
+              ))}
+            </select>
+          </div>
         )}
       </div>
 
@@ -192,7 +214,10 @@ export default function Logs() {
               {logs.map((log) => (
                 <tr key={log.id} className="border-b border-line last:border-none">
                   <td data-label="Time" className="whitespace-nowrap px-4 py-3 text-muted">{formatDate(log.created_at)}</td>
-                  <td data-label="Contact" className="px-4 py-3 text-ink">{getDisplayName(log.contact_name, null, log.contact_id)}</td>
+                  <td data-label="Contact" className="px-4 py-3 text-ink">
+                    <span>{getDisplayName(log.contact_name, null, log.contact_id)}</span>
+                    <span className="block text-xs text-muted">{isTelegramId(log.contact_id) ? 'Telegram' : 'WhatsApp'}</span>
+                  </td>
                   <td data-label="Direction" className="px-4 py-3 text-muted">{log.direction === 'in' ? tr('Received') : tr('Sent')}</td>
                   <td data-label="Message" className="px-4 py-3 text-muted sm:max-w-xs sm:truncate" title={log.body}>
                     {log.body || '—'}

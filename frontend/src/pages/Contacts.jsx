@@ -1,7 +1,7 @@
 import { useAssistantName } from '../lib/identity.js';
 import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
-import { getDisplayName, formatPhoneNumber } from '../lib/formatContact.js';
+import { getDisplayName, formatPhoneNumber, isTelegramId } from '../lib/formatContact.js';
 import ContactDetails from '../components/ContactDetails.jsx';
 import { tr, dateLocale } from '../lib/i18n.js';
 
@@ -127,6 +127,19 @@ export default function Contacts() {
                     <div className="min-w-0">
                       <p className="font-medium text-ink">{displayName}</p>
                       {displayNum !== displayName && <p className="text-xs text-muted">{displayNum}</p>}
+                      {isTelegramId(c.id) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <span className="rounded-full bg-line px-2 py-0.5 text-xs text-muted">Telegram</span>
+                          <button
+                            type="button"
+                            aria-pressed={Boolean(c.whitelisted)}
+                            onClick={() => updateContact(c.id, { whitelisted: !c.whitelisted })}
+                            className={`rounded-lg border px-2 py-0.5 text-xs font-semibold ${c.whitelisted ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'border-line text-muted hover:text-ink'}`}
+                          >
+                            {c.whitelisted ? tr('Allowed') : tr('Allow')}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </td>
                   <td data-label="Messages" className="px-4 py-3 text-muted">{c.message_count}</td>

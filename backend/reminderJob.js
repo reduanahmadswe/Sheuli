@@ -1,15 +1,16 @@
-// Sends reminders that have come due to the owner's "Message yourself" chat.
+// Sends reminders that have come due to the owner's own chat.
 import config from './config.js';
 import logger from './logger.js';
 import { getDueReminders, markReminderSent } from './db.js';
-import { sendSelfMessage } from './whatsapp.js';
+import { sendOwnerNote } from './platforms/registry.js';
+import { platformOf } from './platforms/ids.js';
 import { formatWhen } from './reminders.js';
 import { notify } from './push.js';
 
 // A reminder this late (the app was off) is no longer useful.
 const TOO_LATE_MS = 24 * 60 * 60 * 1000;
 let running = false;
-// So a reminder waiting for WhatsApp does not notify the phone every minute.
+// So a reminder waiting for a connection does not notify the phone every minute.
 const notified = new Set();
 
 export async function sendDueReminders(now = new Date()) {
@@ -25,11 +26,13 @@ export async function sendDueReminders(now = new Date()) {
           await notify('reminder', `${who}${reminder.text}`).catch(() => {});
         }
         try {
-          await sendSelfMessage(`*Reminder* (${formatWhen(due, config.timezone)})\n${who}"${reminder.text}"`);
+          await sendOwnerNote(`*Reminder* (${formatWhen(due, config.timezone)})\n${who}"${reminder.text}"`, {
+            prefer: platformOf(reminder.contact_id)
+          });
         } catch (err) {
           // Not connected: try again on the next tick.
-          logger.debug({ err: err?.message || err }, 'Reminder waiting for WhatsApp');
-          return;
+          logger.debug({ err: err?.message || err }, 'Reminder waiting for a connection');
+          continue;
         }
       }
       markReminderSent(reminder.id);

@@ -98,7 +98,10 @@ export const config = {
     scheduleModeId: '', // mode used inside the reply timetable; '' = none
     calendarPrivacy: 'private', // 'private' | 'busy' | 'public'
     calendarShareTitle: false, // only with 'public'
-    calendarShareLocation: false
+    calendarShareLocation: false,
+    telegramWelcomeEnabled: true, // answer /start with a welcome message
+    telegramWelcome: '', // '' = the built-in greeting
+    telegramWhitelistOnly: false // answer only Telegram contacts the owner allowed
   }
 };
 

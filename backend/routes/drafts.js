@@ -1,7 +1,7 @@
 // Replies waiting for the owner's approval.
 import { Router } from 'express';
 import { listDrafts, discardDraft } from '../db.js';
-import { sendDraft } from '../whatsapp.js';
+import { sendDraft } from '../pipeline.js';
 import { cleanMessage } from './messageText.js';
 
 const router = Router();

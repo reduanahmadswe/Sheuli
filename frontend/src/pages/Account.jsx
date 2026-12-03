@@ -5,12 +5,13 @@ import { setAccount, useAccount } from '../lib/account.js';
 import AccountTypeChoice from '../components/AccountTypeChoice.jsx';
 import BusinessForm from '../components/BusinessForm.jsx';
 import GoogleButton from '../components/GoogleButton.jsx';
+import TelegramCard, { telegramStateLabel, useTelegram } from '../components/TelegramCard.jsx';
 import { googleError, googleUrl } from '../lib/google.js';
 import { tr } from '../lib/i18n.js';
 
-function Card({ title, hint, children }) {
+function Card({ id, title, hint, children }) {
   return (
-    <section className="card p-4 sm:p-6">
+    <section id={id} className="card scroll-mt-20 p-4 sm:p-6">
       <h2 className="section-title">{title}</h2>
       {hint && <p className="mt-1.5 text-sm text-muted">{hint}</p>}
       <div className="mt-4">{children}</div>
@@ -37,6 +38,7 @@ export default function Account() {
   const { user } = useAccount();
   const [params] = useSearchParams();
   const [info, setInfo] = useState(null);
+  const telegram = useTelegram();
   const [whatsapp, setWhatsapp] = useState('');
   const [password, setPassword] = useState('');
   const [notice, setNotice] = useState(() => {
@@ -109,7 +111,11 @@ export default function Account() {
           >
             <Link to="/calendar" className="btn-secondary px-4">{tr('Manage')}</Link>
           </Integration>
-          <Integration name="Telegram" good={false} status={tr('Coming soon')} />
+          <Integration name="Telegram" good={telegram.info?.state === 'running'} status={telegram.failed ? tr('Not available right now') : telegramStateLabel(telegram.info)}>
+            <button type="button" onClick={() => document.getElementById('telegram')?.scrollIntoView({ behavior: 'smooth' })} className="btn-secondary px-4">
+              {tr('Manage')}
+            </button>
+          </Integration>
           <Integration name={tr('Google sign in')} good={Boolean(user.google)} status={user.google ? user.google.email : tr('Not connected')}>
             {user.google ? (
               <button type="button" disabled={!user.hasPassword} onClick={() => run(() => api.delete('/account/google'), tr('Disconnected'))} className="btn-secondary px-4 disabled:opacity-50">
@@ -120,6 +126,10 @@ export default function Account() {
             ) : null}
           </Integration>
         </div>
+      </Card>
+
+      <Card id="telegram" title={tr('Telegram bot')} hint={tr('A second channel beside WhatsApp, with the same assistant, contacts, drafts, reminders and credit.')}>
+        <TelegramCard telegram={telegram} onNotice={setNotice} />
       </Card>
 
       {!user.hasPassword && (
