@@ -12,3 +12,6 @@ tenants/
 *.log
 .DS_Store
 deleted/
+
+# Claude Code skills installed locally
+.claude/skills/
