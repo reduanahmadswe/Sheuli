@@ -21,6 +21,15 @@ export function isOwnerCommand(body) {
   return COMMAND_RE.test(body) || body.toLowerCase().startsWith(named);
 }
 
+// The command the owner typed in "Message yourself", or null. WhatsApp reports
+// the assistant's own messages there the same way, so nothing `sends` (see
+// createSendTracker) sent is ever a command.
+export async function ownerTypedCommand(message, sends) {
+  const body = (message.body || '').trim();
+  if (!isOwnerCommand(body) || (await sends.isOwnSend(message))) return null;
+  return body;
+}
+
 // "/" lists the modes; "/<number or name> [time]" switches to one.
 async function runModeCommand(body, { reply, io }) {
   const request = parseModeCommand(body);
@@ -95,7 +104,7 @@ export async function runOwnerCommand(body, { reply, io = null, platform = 'what
       }
       await reply(`Event scheduled!\n**${saved.summary}**\n${saved.displayDate} at ${saved.displayTime}\nAdded to your Calendar.`);
     } catch (err) {
-      await reply(`Schedule save failed: ${err.message}`);
+      await reply(`Could not save the event: ${err.message}`);
     }
     return true;
   }

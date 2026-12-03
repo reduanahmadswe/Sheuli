@@ -34,7 +34,10 @@ function describe(events, timezone, now) {
     .join('\n');
 }
 
+// No reply may start like a command: in "Message yourself" it could be read
+// back as one, answered again, and never stop.
 const HELP = [
+  '*Calendar commands*',
   '/calendar — coming events',
   '/calendar today | week',
   '/calendar add dentist tomorrow 5pm',

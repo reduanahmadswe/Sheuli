@@ -9,7 +9,7 @@ import { classifyChatId, describeContent } from './chatFilter.js';
 import { readChatDirectory } from './chatDirectory.js';
 import { createSendTracker } from './conversation.js';
 import { notify } from './push.js';
-import { isOwnerCommand, runOwnerCommand } from './ownerCommands.js';
+import { ownerTypedCommand, runOwnerCommand } from './ownerCommands.js';
 import { receiveMessage, recordOwnerReply, logSkip, dropPending, setPipelineIo } from './pipeline.js';
 import { registerPlatform } from './platforms/registry.js';
 import {
@@ -289,7 +289,6 @@ async function deliverText(contactId, text) {
 // never emits 'message' for them.
 async function handleOwnMessage(message) {
   if (switchingAccount || !message.fromMe) return;
-  const body = (message.body || '').trim();
   // Groups, channels and status updates are none of the assistant's business.
   if (classifyChatId(message.to)) return;
 
@@ -302,7 +301,8 @@ async function handleOwnMessage(message) {
     await handleOwnerMessage(message);
     return;
   }
-  if (!isOwnerCommand(body)) return;
+  const body = await ownerTypedCommand(message, assistantSends);
+  if (!body) return;
 
   const messageId = message.id?._serialized;
   if (messageId) {
@@ -312,7 +312,8 @@ async function handleOwnMessage(message) {
   }
 
   logger.info({ command: body.split(/\s+/)[0] }, 'Self-chat command received');
-  await runOwnerCommand(body, { reply: (text) => message.reply(text), io: ioRef, platform: 'whatsapp' });
+  const reply = (text) => assistantSends.track({ body: text }, () => message.reply(text));
+  await runOwnerCommand(body, { reply, io: ioRef, platform: 'whatsapp' });
 }
 
 // FIX 5: unconditional visibility into whether messages are arriving at all —
@@ -499,7 +500,7 @@ export async function sendSelfMessage(text) {
   if (!client || !selfId) {
     throw new Error('WhatsApp client is not connected');
   }
-  await client.sendMessage(selfId, text, { linkPreview: false });
+  await deliverText(selfId, text);
 }
 
 async function getBrowserExecutablePath() {
