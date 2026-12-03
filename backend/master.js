@@ -45,7 +45,67 @@ export function openMasterDb(dbPath) {
       PRIMARY KEY (user_id, date, kind)
     );
   `);
+  migrateMasterDb(db);
   return db;
+}
+
+// Additive only: new columns get defaults, so existing accounts keep working
+// (every existing account becomes a personal account with no Google link).
+function addColumn(d, table, column, definition) {
+  const has = d.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+  if (!has) d.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
+
+function migrateMasterDb(d) {
+  addColumn(d, 'users', 'account_type', "TEXT NOT NULL DEFAULT 'personal'");
+  addColumn(d, 'users', 'google_id', 'TEXT');
+  addColumn(d, 'users', 'google_email', 'TEXT');
+  addColumn(d, 'users', 'avatar_url', 'TEXT');
+  d.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS users_google_id ON users (google_id) WHERE google_id IS NOT NULL;
+
+    -- One business per owner today; business_members lets staff join later
+    -- without changing this table.
+    CREATE TABLE IF NOT EXISTS businesses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_user_id INTEGER NOT NULL UNIQUE,
+      name TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      website TEXT NOT NULL DEFAULT '',
+      email TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      address TEXT NOT NULL DEFAULT '',
+      working_days TEXT NOT NULL DEFAULT '["Sat","Sun","Mon","Tue","Wed","Thu"]',
+      open_time TEXT NOT NULL DEFAULT '09:00',
+      close_time TEXT NOT NULL DEFAULT '18:00',
+      timezone TEXT NOT NULL DEFAULT 'Asia/Dhaka',
+      logo_url TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS business_members (
+      business_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      role TEXT NOT NULL DEFAULT 'owner',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (business_id, user_id)
+    );
+
+    -- Google Calendar access per user. Tokens are encrypted (secrets.js).
+    CREATE TABLE IF NOT EXISTS google_calendar (
+      user_id INTEGER PRIMARY KEY,
+      google_email TEXT NOT NULL DEFAULT '',
+      access_token TEXT,
+      refresh_token TEXT,
+      expires_at INTEGER NOT NULL DEFAULT 0,
+      scope TEXT NOT NULL DEFAULT '',
+      calendars TEXT NOT NULL DEFAULT '["primary"]',
+      connected_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_sync_at TEXT,
+      last_error TEXT
+    );
+  `);
 }
 
 function requireDb() {
@@ -84,6 +144,10 @@ export function publicUser(row) {
     email: row.email,
     name: row.name,
     role: row.role,
+    accountType: row.account_type === 'business' ? 'business' : 'personal',
+    avatarUrl: row.avatar_url || '',
+    google: row.google_id ? { email: row.google_email || row.email } : null,
+    hasPassword: Boolean(row.password_hash),
     credit: round(row.credit_usd),
     used: round(row.used_usd),
     balance: round(balance),
@@ -103,10 +167,28 @@ export function getUserByEmail(email) {
   return requireDb().prepare('SELECT * FROM users WHERE email = ?').get(String(email || '').trim());
 }
 
-export function createUser({ email, name, password, role = 'user', credit = 0 }) {
+export const ACCOUNT_TYPES = ['personal', 'business'];
+
+// `password` may be empty for Google-only accounts: they get no password hash,
+// so password login is impossible until they set one.
+export function createUser({ email, name, password, role = 'user', credit = 0, accountType = 'personal', google = null }) {
+  const type = ACCOUNT_TYPES.includes(accountType) ? accountType : 'personal';
   const info = requireDb()
-    .prepare('INSERT INTO users (email, name, password_hash, role, credit_usd) VALUES (?, ?, ?, ?, ?)')
-    .run(String(email).trim().toLowerCase(), String(name || '').trim().slice(0, 60), hashPassword(password), role, credit);
+    .prepare(
+      `INSERT INTO users (email, name, password_hash, role, credit_usd, account_type, google_id, google_email, avatar_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      String(email).trim().toLowerCase(),
+      String(name || '').trim().slice(0, 60),
+      password ? hashPassword(password) : '',
+      role,
+      credit,
+      type,
+      google?.id || null,
+      google?.email || null,
+      google?.picture || null
+    );
   if (credit) {
     requireDb()
       .prepare('INSERT INTO credit_log (user_id, amount, note) VALUES (?, ?, ?)')
