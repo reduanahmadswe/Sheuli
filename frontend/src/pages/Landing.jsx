@@ -27,7 +27,7 @@ import { Link } from 'react-router-dom';
 import PublicHeader from '../components/PublicHeader.jsx';
 import CommandGuide from '../components/CommandGuide.jsx';
 import BusinessShowcase from '../components/ConnectDiagram.jsx';
-import HeroHub from '../components/HeroHub.jsx';
+import HeroHub, { NightSky } from '../components/HeroHub.jsx';
 import { SiteFooter } from '../components/Footer.jsx';
 import { tr } from '../lib/i18n.js';
 
@@ -401,18 +401,19 @@ export default function Landing() {
       <main id="main">
         {/* Hero: a night courtyard where shiuli have fallen; beside the words, everything connects to Sheuli */}
         <section className="relative overflow-clip bg-gradient-to-b from-[#16133B] to-[#1B1847] text-white">
+          <NightSky />
           <Ground />
           <FallingShiuli />
           <div className="relative mx-auto grid min-h-[calc(100svh-4rem)] max-w-6xl items-center gap-14 px-4 pb-32 pt-14 sm:px-6 sm:pb-40 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pt-8">
             <div>
-              <h1 className="max-w-[12ch] font-display text-[44px] font-normal leading-[1.04] tracking-[-0.02em] sm:text-[60px] lg:text-[68px] lg:tracking-[-0.03em]">
+              <h1 className="hub-after max-w-[12ch] font-display text-[46px] font-normal leading-[1.04] tracking-[-0.02em] text-transparent sm:text-[64px] lg:text-[76px] lg:tracking-[-0.03em]" style={{ '--delay': '0.05s' }}>
                 {tr('When you can’t reply, Sheuli does.')}
               </h1>
-              <p className="mt-6 max-w-[34rem] text-lg leading-8 text-white/75">
+              <p className="hub-after mt-6 max-w-[34rem] text-lg leading-8 text-white/75" style={{ '--delay': '0.2s' }}>
                 {tr('Sheuli answers your WhatsApp in Bangla, Banglish or English, the way you would. For a business it also quotes prices, takes orders and answers email.')}
               </p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <Link to="/login?mode=signup" className="btn-primary h-12 px-5 text-base">
+              <div className="hub-after mt-8 flex flex-wrap gap-3" style={{ '--delay': '0.35s' }}>
+                <Link to="/login?mode=signup" className="btn-primary h-12 px-6 text-base shadow-[0_10px_40px_rgb(249_115_22_/_0.45)]">
                   {tr('Register free')}
                   <LuArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
