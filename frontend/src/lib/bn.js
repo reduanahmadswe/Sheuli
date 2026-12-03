@@ -1078,5 +1078,7 @@ export default {
   'The welcome message can be at most 1000 characters.': 'স্বাগত মেসেজ সর্বোচ্চ ১০০০ অক্ষরের হতে পারে।',
   'That setting must be on or off.': 'এই সেটিংস চালু বা বন্ধ হতে হবে।',
   'Telegram is not connected right now.': 'Telegram এখন যুক্ত নেই।',
-  'Telegram did not accept the message.': 'Telegram মেসেজটি নেয়নি।'
+  'Telegram did not accept the message.': 'Telegram মেসেজটি নেয়নি।',
+  "Telegram too": "Telegram-এও",
+  "Connect your own Telegram bot. Anyone who messages it gets the same smart replies, next to WhatsApp.": "নিজের Telegram বট যুক্ত করুন। WhatsApp-এর পাশাপাশি যে কেউ বটে মেসেজ দিলে একই রকম স্মার্ট উত্তর পাবে।"
 };

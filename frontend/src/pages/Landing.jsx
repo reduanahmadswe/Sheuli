@@ -10,6 +10,7 @@ import {
   LuMic,
   LuMoon,
   LuQrCode,
+  LuSend,
   LuShieldCheck,
   LuSmile,
   LuStore,
@@ -61,6 +62,11 @@ const FEATURES = [
     icon: LuMoon,
     title: tr('Schedule & modes'),
     text: tr('Auto-on at night, or set a mode like class, lunch or prayer, and replies adjust to it.')
+  },
+  {
+    icon: LuSend,
+    title: tr('Telegram too'),
+    text: tr('Connect your own Telegram bot. Anyone who messages it gets the same smart replies, next to WhatsApp.')
   },
   {
     icon: LuCalendarDays,
