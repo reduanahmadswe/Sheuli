@@ -38,7 +38,11 @@ const COMMANDS = [
   { command: '/lunch 1h  or  /8 30m', text: tr('Use a mode for a set time (up to 24 hours), then go back to Normal.') },
   { command: '/normal', text: tr('Go back to the normal mode.') },
   { command: '/summary', text: tr('Get a summary of the messages since the last one.') },
-  { command: '/remind kal 5 tay …', text: tr('Set a reminder. It arrives in this chat at that time.') }
+  { command: '/remind kal 5 tay …', text: tr('Set a reminder. It arrives in this chat at that time.') },
+  { command: '/calendar  or  /calendar week', text: tr('See your coming events, today or this week.') },
+  { command: '/calendar add dentist kal 5pm', text: tr('Add an event to your calendar. Edit or delete with /calendar edit 2 … and /calendar delete 2.') },
+  { command: '/availability', text: tr('See if you look busy or free right now, and why.') },
+  { command: '/busy 1h  or  /free', text: tr('Mark yourself busy for a while, or available again.') }
 ];
 
 const RULES = [

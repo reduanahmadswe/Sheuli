@@ -1,6 +1,10 @@
 import {
   LuArrowRight,
+  LuCalendarClock,
+  LuCalendarDays,
+  LuCheck,
   LuClock,
+  LuEyeOff,
   LuImage,
   LuLanguages,
   LuMic,
@@ -8,6 +12,8 @@ import {
   LuQrCode,
   LuShieldCheck,
   LuSmile,
+  LuStore,
+  LuUser,
   LuPenLine,
   LuUserPlus,
   LuWallet
@@ -57,6 +63,21 @@ const FEATURES = [
     text: tr('Auto-on at night, or set a mode like class, lunch or prayer, and replies adjust to it.')
   },
   {
+    icon: LuCalendarDays,
+    title: tr('Knows your calendar'),
+    text: tr('Connect Google Calendar. In a meeting till 11? It tells people you are busy and free after 11.')
+  },
+  {
+    icon: LuCalendarClock,
+    title: tr('Smart availability'),
+    text: tr('Your own mode comes first, then your calendar, then your schedule. You choose the order.')
+  },
+  {
+    icon: LuEyeOff,
+    title: tr('Calendar stays private'),
+    text: tr('Event names, places and guests are never shared. People only hear “busy” or “in a meeting”.')
+  },
+  {
     icon: LuShieldCheck,
     title: tr('Private & safe'),
     text: tr('Your own separate assistant and data. Never shares your private info or makes promises for you.')
@@ -64,9 +85,36 @@ const FEATURES = [
 ];
 
 const STEPS = [
-  { icon: LuUserPlus, title: tr('Create an account'), text: tr('Sign up with your email — 10,000 free points are added right away.') },
+  { icon: LuUserPlus, title: tr('Create an account'), text: tr('Sign up with Google or email, as Personal or Business — 10,000 free points are added right away.') },
   { icon: LuQrCode, title: tr('Link WhatsApp'), text: tr('Scan the QR code from WhatsApp → Linked devices, just like WhatsApp Web.') },
   { icon: LuPenLine, title: tr('Set your style'), text: tr('Add your greeting, answers and rules, switch it on — done.') }
+];
+
+// Two kinds of account share one assistant; mirrors the sign-up choice
+// (AccountTypeChoice.jsx).
+const ACCOUNT_TYPES = [
+  {
+    icon: LuUser,
+    title: tr('Personal'),
+    text: tr('For you: family, friends and work chats.'),
+    points: [
+      tr('Replies in your own style'),
+      tr('Sleep, Class, Exam, Meeting and 30+ modes'),
+      tr('Reminders and Google Calendar'),
+      tr('Daily summary every morning')
+    ]
+  },
+  {
+    icon: LuStore,
+    title: tr('Business'),
+    text: tr('For shops, agencies, freelancers and teams.'),
+    points: [
+      tr('Your business name, hours and contact'),
+      tr('Answers from your FAQ, products and prices'),
+      tr('Says when you are closed and when you open'),
+      tr('Every customer chat in one place')
+    ]
+  }
 ];
 
 // The hero's story: it is late, Rahim is asleep, his mother writes in Bangla
@@ -375,6 +423,33 @@ export default function Landing() {
                 </li>
               ))}
             </ul>
+          </div>
+        </section>
+
+        {/* Personal or business */}
+        <section id="accounts" className="scroll-mt-20 border-t border-line px-4 py-20 sm:px-6 lg:py-28">
+          <div className="mx-auto max-w-6xl">
+            <h2 className="font-display text-[32px] font-normal leading-tight tracking-[-0.01em] text-brand sm:text-[40px]">
+              {tr('For you, or for your business')}
+            </h2>
+            <p className="mt-4 max-w-xl text-muted">{tr('Choose when you sign up. One login with Google, and the assistant fits the way you work.')}</p>
+            <div className="mt-12 grid gap-6 md:grid-cols-2">
+              {ACCOUNT_TYPES.map((a) => (
+                <div key={a.title} className="card p-6 sm:p-8">
+                  <a.icon className="h-6 w-6 text-saffron" strokeWidth={1.5} aria-hidden="true" />
+                  <h3 className="mt-4 text-xl font-medium text-ink">{a.title}</h3>
+                  <p className="mt-1 text-sm text-muted">{a.text}</p>
+                  <ul className="mt-6 space-y-3 text-sm text-ink">
+                    {a.points.map((p) => (
+                      <li key={p} className="flex items-start gap-2.5">
+                        <LuCheck className="mt-0.5 h-4 w-4 shrink-0 text-saffron" aria-hidden="true" />
+                        {p}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
