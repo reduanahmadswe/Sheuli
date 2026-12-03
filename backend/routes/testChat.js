@@ -7,7 +7,8 @@ import { getAllSettings, getContact, getDb } from '../db.js';
 import { hasCredit } from '../credits.js';
 import { isCostLimitReached, recordApiCost } from '../costGuard.js';
 import { getCurrentActivity, getActivitySystemInstruction } from '../modes.js';
-import { getScheduleSummaryForDate } from '../services/googleCalendar.js';
+import { calendarService } from '../services/calendar.js';
+import { availabilityContext } from '../availability.js';
 import { createThrottle } from '../conversation.js';
 import { cleanMessage } from './messageText.js';
 
@@ -31,14 +32,15 @@ router.post('/', async (req, res) => {
     .filter((m) => m.body);
 
   const settings = getAllSettings();
-  const activity = getActivitySystemInstruction(getCurrentActivity(settings, getDb(), new Date()), settings);
+  const events = await calendarService().eventsForReply();
+  const activity = getActivitySystemInstruction(getCurrentActivity(settings, getDb(), new Date(), events), settings);
   const result = await generateReply({
     contactId: contactId || 'test-chat',
     incomingBody: message,
     history,
     isFirstReply: history.length === 0,
     activityContext: activity,
-    scheduleContext: getScheduleSummaryForDate(getDb())
+    scheduleContext: availabilityContext(settings, events)
   });
   if (result.fallback) return res.status(502).json({ error: 'The AI could not be reached. Try again.' });
 

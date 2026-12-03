@@ -31,6 +31,9 @@ import remindersRoutes from './routes/reminders.js';
 import testChatRoutes from './routes/testChat.js';
 import insightsRoutes from './routes/insights.js';
 import pushRoutes from './routes/push.js';
+import calendarRoutes from './routes/calendar.js';
+import telegramRoutes from './routes/telegram.js';
+import { startTelegram, shutdownTelegram } from './telegram/service.js';
 
 fs.mkdirSync(config.dataDir, { recursive: true });
 fs.mkdirSync(config.logsDir, { recursive: true });
@@ -92,6 +95,8 @@ app.use('/api/reminders', requireAuth, remindersRoutes);
 app.use('/api/test-chat', requireAuth, testChatRoutes);
 app.use('/api/insights', requireAuth, insightsRoutes);
 app.use('/api/push', requireAuth, pushRoutes);
+app.use('/api/calendar', requireAuth, calendarRoutes);
+app.use('/api/telegram', requireAuth, telegramRoutes);
 
 const dashboardDist = path.join(config.rootDir, 'frontend', 'dist');
 if (fs.existsSync(dashboardDist)) {
@@ -159,6 +164,8 @@ server.listen(config.port, listenHost, () => {
   logger.info(`Sheuli ${config.tenantMode ? `bot for user ${config.tenantId}` : 'dashboard + API'} listening on ${listenHost}:${config.port}`);
   setSocketIo(io);
   startBackgroundJobs();
+  // Independent of WhatsApp: neither waits for, or can stop, the other.
+  startTelegram(io);
   initWhatsApp(io).catch((err) => {
     logger.error({ err: err.message }, 'Failed to initialize WhatsApp client');
   });
@@ -182,7 +189,7 @@ async function gracefulShutdown(signal) {
   // Railway sends SIGTERM on every redeploy/restart — close the WhatsApp
   // client and the DB cleanly so nothing is left mid-write.
   logger.info(`Received ${signal} — shutting down Sheuli gracefully...`);
-  await destroyClient();
+  await Promise.all([shutdownTelegram(), destroyClient()]);
   try {
     closeDb();
   } catch (err) {

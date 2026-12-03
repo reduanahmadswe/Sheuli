@@ -45,7 +45,67 @@ export function openMasterDb(dbPath) {
       PRIMARY KEY (user_id, date, kind)
     );
   `);
+  migrateMasterDb(db);
   return db;
+}
+
+// Additive only: new columns get defaults, so existing accounts keep working
+// (every existing account becomes a personal account with no Google link).
+function addColumn(d, table, column, definition) {
+  const has = d.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+  if (!has) d.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
+
+function migrateMasterDb(d) {
+  addColumn(d, 'users', 'account_type', "TEXT NOT NULL DEFAULT 'personal'");
+  addColumn(d, 'users', 'google_id', 'TEXT');
+  addColumn(d, 'users', 'google_email', 'TEXT');
+  addColumn(d, 'users', 'avatar_url', 'TEXT');
+  d.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS users_google_id ON users (google_id) WHERE google_id IS NOT NULL;
+
+    -- One business per owner today; business_members lets staff join later
+    -- without changing this table.
+    CREATE TABLE IF NOT EXISTS businesses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_user_id INTEGER NOT NULL UNIQUE,
+      name TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      website TEXT NOT NULL DEFAULT '',
+      email TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      address TEXT NOT NULL DEFAULT '',
+      working_days TEXT NOT NULL DEFAULT '["Sat","Sun","Mon","Tue","Wed","Thu"]',
+      open_time TEXT NOT NULL DEFAULT '09:00',
+      close_time TEXT NOT NULL DEFAULT '18:00',
+      timezone TEXT NOT NULL DEFAULT 'Asia/Dhaka',
+      logo_url TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS business_members (
+      business_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      role TEXT NOT NULL DEFAULT 'owner',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (business_id, user_id)
+    );
+
+    -- Google Calendar access per user. Tokens are encrypted (secrets.js).
+    CREATE TABLE IF NOT EXISTS google_calendar (
+      user_id INTEGER PRIMARY KEY,
+      google_email TEXT NOT NULL DEFAULT '',
+      access_token TEXT,
+      refresh_token TEXT,
+      expires_at INTEGER NOT NULL DEFAULT 0,
+      scope TEXT NOT NULL DEFAULT '',
+      calendars TEXT NOT NULL DEFAULT '["primary"]',
+      connected_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_sync_at TEXT,
+      last_error TEXT
+    );
+  `);
 }
 
 function requireDb() {
@@ -84,6 +144,10 @@ export function publicUser(row) {
     email: row.email,
     name: row.name,
     role: row.role,
+    accountType: row.account_type === 'business' ? 'business' : 'personal',
+    avatarUrl: row.avatar_url || '',
+    google: row.google_id ? { email: row.google_email || row.email } : null,
+    hasPassword: Boolean(row.password_hash),
     credit: round(row.credit_usd),
     used: round(row.used_usd),
     balance: round(balance),
@@ -103,10 +167,28 @@ export function getUserByEmail(email) {
   return requireDb().prepare('SELECT * FROM users WHERE email = ?').get(String(email || '').trim());
 }
 
-export function createUser({ email, name, password, role = 'user', credit = 0 }) {
+export const ACCOUNT_TYPES = ['personal', 'business'];
+
+// `password` may be empty for Google-only accounts: they get no password hash,
+// so password login is impossible until they set one.
+export function createUser({ email, name, password, role = 'user', credit = 0, accountType = 'personal', google = null }) {
+  const type = ACCOUNT_TYPES.includes(accountType) ? accountType : 'personal';
   const info = requireDb()
-    .prepare('INSERT INTO users (email, name, password_hash, role, credit_usd) VALUES (?, ?, ?, ?, ?)')
-    .run(String(email).trim().toLowerCase(), String(name || '').trim().slice(0, 60), hashPassword(password), role, credit);
+    .prepare(
+      `INSERT INTO users (email, name, password_hash, role, credit_usd, account_type, google_id, google_email, avatar_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      String(email).trim().toLowerCase(),
+      String(name || '').trim().slice(0, 60),
+      password ? hashPassword(password) : '',
+      role,
+      credit,
+      type,
+      google?.id || null,
+      google?.email || null,
+      google?.picture || null
+    );
   if (credit) {
     requireDb()
       .prepare('INSERT INTO credit_log (user_id, amount, note) VALUES (?, ?, ?)')
@@ -184,6 +266,146 @@ export function getUsage(userId, days = 30) {
        WHERE user_id = ? AND date >= date('now', ?) ORDER BY date DESC, kind`
     )
     .all(userId, `-${days} days`);
+}
+
+// ── Google sign-in link ─────────────────────────────────────────────────
+
+export function getUserByGoogleId(googleId) {
+  if (!googleId) return null;
+  return requireDb().prepare('SELECT * FROM users WHERE google_id = ?').get(String(googleId));
+}
+
+export function linkGoogle(userId, { id, email, picture }) {
+  requireDb()
+    .prepare('UPDATE users SET google_id = ?, google_email = ?, avatar_url = COALESCE(?, avatar_url) WHERE id = ?')
+    .run(String(id), email || null, picture || null, userId);
+  return getUserById(userId);
+}
+
+export function unlinkGoogle(userId) {
+  requireDb().prepare('UPDATE users SET google_id = NULL, google_email = NULL WHERE id = ?').run(userId);
+  return getUserById(userId);
+}
+
+export function setAccountType(userId, accountType) {
+  if (!ACCOUNT_TYPES.includes(accountType)) throw new Error('Unknown account type');
+  requireDb().prepare('UPDATE users SET account_type = ? WHERE id = ?').run(accountType, userId);
+  return getUserById(userId);
+}
+
+// ── Business profile ────────────────────────────────────────────────────
+
+const BUSINESS_FIELDS = [
+  'name', 'category', 'description', 'website', 'email', 'phone', 'address',
+  'working_days', 'open_time', 'close_time', 'timezone', 'logo_url'
+];
+
+export function getBusiness(ownerUserId) {
+  const row = requireDb().prepare('SELECT * FROM businesses WHERE owner_user_id = ?').get(ownerUserId);
+  if (!row) return null;
+  let days = [];
+  try {
+    days = JSON.parse(row.working_days);
+  } catch {
+    days = [];
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    category: row.category,
+    description: row.description,
+    website: row.website,
+    email: row.email,
+    phone: row.phone,
+    address: row.address,
+    workingDays: Array.isArray(days) ? days : [],
+    openTime: row.open_time,
+    closeTime: row.close_time,
+    timezone: row.timezone,
+    logoUrl: row.logo_url,
+    updatedAt: row.updated_at
+  };
+}
+
+// `value` is already validated (business.js#validateBusiness).
+export function saveBusiness(ownerUserId, value) {
+  const d = requireDb();
+  const row = {
+    name: value.name,
+    category: value.category,
+    description: value.description,
+    website: value.website,
+    email: value.email,
+    phone: value.phone,
+    address: value.address,
+    working_days: JSON.stringify(value.workingDays),
+    open_time: value.openTime,
+    close_time: value.closeTime,
+    timezone: value.timezone,
+    logo_url: value.logoUrl
+  };
+  d.transaction(() => {
+    const existing = d.prepare('SELECT id FROM businesses WHERE owner_user_id = ?').get(ownerUserId);
+    if (existing) {
+      d.prepare(
+        `UPDATE businesses SET ${BUSINESS_FIELDS.map((f) => `${f} = @${f}`).join(', ')}, updated_at = datetime('now') WHERE id = @id`
+      ).run({ ...row, id: existing.id });
+    } else {
+      const info = d
+        .prepare(`INSERT INTO businesses (owner_user_id, ${BUSINESS_FIELDS.join(', ')}) VALUES (@owner, ${BUSINESS_FIELDS.map((f) => `@${f}`).join(', ')})`)
+        .run({ ...row, owner: ownerUserId });
+      d.prepare("INSERT OR IGNORE INTO business_members (business_id, user_id, role) VALUES (?, ?, 'owner')").run(info.lastInsertRowid, ownerUserId);
+    }
+  })();
+  return getBusiness(ownerUserId);
+}
+
+// ── Google Calendar connection (tokens are stored encrypted) ────────────
+
+export function getCalendarConnection(userId) {
+  const row = requireDb().prepare('SELECT * FROM google_calendar WHERE user_id = ?').get(userId);
+  if (!row) return null;
+  let calendars = ['primary'];
+  try {
+    const parsed = JSON.parse(row.calendars);
+    if (Array.isArray(parsed) && parsed.length) calendars = parsed.map(String);
+  } catch {
+    // keep the default
+  }
+  return { ...row, calendars };
+}
+
+export function saveCalendarConnection(userId, { googleEmail, accessToken, refreshToken, expiresAt, scope }) {
+  requireDb()
+    .prepare(
+      `INSERT INTO google_calendar (user_id, google_email, access_token, refresh_token, expires_at, scope, connected_at, last_error)
+       VALUES (?, ?, ?, ?, ?, ?, datetime('now'), NULL)
+       ON CONFLICT(user_id) DO UPDATE SET google_email = excluded.google_email, access_token = excluded.access_token,
+         refresh_token = COALESCE(excluded.refresh_token, google_calendar.refresh_token), expires_at = excluded.expires_at,
+         scope = excluded.scope, connected_at = excluded.connected_at, last_error = NULL`
+    )
+    .run(userId, googleEmail || '', accessToken, refreshToken, Number(expiresAt) || 0, scope || '');
+  return getCalendarConnection(userId);
+}
+
+export function updateCalendarAccess(userId, { accessToken, expiresAt }) {
+  requireDb()
+    .prepare('UPDATE google_calendar SET access_token = ?, expires_at = ?, last_error = NULL WHERE user_id = ?')
+    .run(accessToken, Number(expiresAt) || 0, userId);
+}
+
+export function setCalendarStatus(userId, { error = null, synced = false } = {}) {
+  requireDb()
+    .prepare(`UPDATE google_calendar SET last_error = ?, last_sync_at = CASE WHEN ? THEN datetime('now') ELSE last_sync_at END WHERE user_id = ?`)
+    .run(error ? String(error).slice(0, 300) : null, synced ? 1 : 0, userId);
+}
+
+export function setCalendarSelection(userId, calendars) {
+  requireDb().prepare('UPDATE google_calendar SET calendars = ? WHERE user_id = ?').run(JSON.stringify(calendars), userId);
+}
+
+export function deleteCalendarConnection(userId) {
+  requireDb().prepare('DELETE FROM google_calendar WHERE user_id = ?').run(userId);
 }
 
 export function closeMasterDb() {

@@ -15,6 +15,8 @@ import Admin from './pages/Admin.jsx';
 import Landing from './pages/Landing.jsx';
 import Faq from './pages/Faq.jsx';
 import BuyCredit from './pages/BuyCredit.jsx';
+import Account from './pages/Account.jsx';
+import Calendar from './pages/Calendar.jsx';
 import Terms from './pages/legal/Terms.jsx';
 import Privacy from './pages/legal/Privacy.jsx';
 import Cookies from './pages/legal/Cookies.jsx';
@@ -104,6 +106,22 @@ export default function App() {
         element={
           <ProtectedRoute>
             <BuyCredit />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/account"
+        element={
+          <ProtectedRoute>
+            <Account />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/calendar"
+        element={
+          <ProtectedRoute>
+            <Calendar />
           </ProtectedRoute>
         }
       />

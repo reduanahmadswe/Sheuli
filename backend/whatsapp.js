@@ -5,56 +5,23 @@ import qrcode from 'qrcode';
 import pkg from 'whatsapp-web.js';
 import config from './config.js';
 import logger from './logger.js';
-import { generateReply, describeImage } from './ai.js';
 import { classifyChatId, describeContent } from './chatFilter.js';
-import { isAssistantActive } from './schedule.js';
-import { isCostLimitReached, recordApiCost, recordExtraCost } from './costGuard.js';
-import { hasCredit } from './credits.js';
-import { runDailySummary } from './summary.js';
-import { transcribeAudioMedia, generateVoiceReplyAudio } from './services/voiceHandler.js';
-import {
-  MODES,
-  getActiveModeDetails,
-  getModeSystemInstruction,
-  getCurrentActivity,
-  getActivitySystemInstruction,
-  isEmergencyMessage
-} from './modes.js';
 import { readChatDirectory } from './chatDirectory.js';
-import { buildModeList, parseModeCommand } from './modeCommands.js';
-import {
-  typingDelayMs,
-  isOwnerActive,
-  createBurstBuffer,
-  createSendTracker,
-  createThrottle
-} from './conversation.js';
-import { quietReaction, splitReply } from './personal.js';
-import { learnFromChat } from './memory.js';
-import { detectReminder, parseWhen, formatWhen } from './reminders.js';
+import { createSendTracker } from './conversation.js';
 import { notify } from './push.js';
-import { parseNaturalLanguageEvent, saveCalendarEvent, getScheduleSummaryForDate } from './services/googleCalendar.js';
+import { ownerTypedCommand, runOwnerCommand } from './ownerCommands.js';
+import { receiveMessage, recordOwnerReply, logSkip, dropPending, setPipelineIo } from './pipeline.js';
+import { registerPlatform } from './platforms/registry.js';
 import {
   upsertContact,
   isRawId,
-  touchContact,
   getContact,
   logMessage,
-  getRecentConversation,
   getAllSettings,
   setSetting,
   hasProcessedMessage,
   markMessageProcessed,
-  isIntroDue,
-  setIntroSent,
-  countRepliesInLastHour,
-  clearAllChatHistory,
-  setModeTimer,
-  markOwnerReplied,
-  saveDraft,
-  takeDraft,
-  discardDraftsFor,
-  addReminder,
+  clearChatHistory,
   getDb
 } from './db.js';
 
@@ -120,22 +87,9 @@ function waitForFreshQr(timeoutMs) {
   });
 }
 
-// In-memory de-dup cache (mirrors the processed_messages table for fast-path checks)
-// and a per-contact busy lock. Messages arriving while a reply is in progress
-// wait in pendingJobs and are answered together right after it.
+// In-memory de-dup cache (mirrors the processed_messages table for fast-path checks).
 const processedMessageIds = new Set();
-const busyContacts = new Set();
-const pendingJobs = new Map();
-// New messages wait here briefly so a burst is answered once.
-const incomingBursts = createBurstBuffer({
-  onFlush: (chatId, jobs) => {
-    enqueueReply(mergeJobs(chatId, jobs, jobs[0].priorContact)).catch((err) => {
-      logger.error({ err: err?.message || err }, 'Unhandled error while replying');
-    });
-  }
-});
 const assistantSends = createSendTracker();
-const shouldAlertOwner = createThrottle(15 * 60000);
 
 // FEATURE 1: tracks whether the last connection event was a disconnect/auth
 // failure, so a subsequent 'ready' event knows to send a "back online"
@@ -218,25 +172,6 @@ function emitStatus(status, extra = {}) {
   ioRef?.emit('whatsapp:status', payload);
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-// "ok", "thanks" or "bye" after an answer needs no more words.
-function closingReaction(body, history, settings) {
-  if (!settings.quietEndings) return null;
-  const quiet = quietReaction(body);
-  if (!quiet) return null;
-  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
-  const answeredLately = history.some(
-    (m) => m.direction === 'out' && Date.parse(`${String(m.created_at).replace(' ', 'T')}Z`) > dayAgo
-  );
-  return quiet.needsEarlierReply && !answeredLately ? null : quiet;
-}
-
-const ownerIsChatting = (chatId, settings = getAllSettings()) =>
-  isOwnerActive(getContact(chatId)?.owner_replied_at, settings.ownerPauseMinutes);
-
 // "typing…" / "recording…" is sent by chat ID, not through a Chat object:
 // loading the Chat fails for @lid contacts, which left them with no indicator.
 // WhatsApp only shows it while we appear online, and drops it after ~25s.
@@ -286,136 +221,6 @@ async function downloadMediaWithRetry(message, retries = 3, delayMs = 1200) {
     }
   }
   return null;
-}
-
-// Logs (and broadcasts to the dashboard) a message that was skipped before any
-// contact record or AI call was ever created — used for chat types that are
-// never eligible for a reply (groups, channels, broadcasts, self-chat, etc.).
-function logQuickSkip(chatId, status) {
-  logMessage({ contactId: chatId, contactName: chatId, direction: 'out', body: '', status });
-  ioRef?.emit('message:new', {
-    contactId: chatId,
-    contactName: chatId,
-    direction: 'out',
-    body: '',
-    status,
-    createdAt: new Date().toISOString()
-  });
-}
-
-// "/" lists the modes; "/<number or name> [time]" switches to one.
-async function handleModeCommand(message, body) {
-  const request = parseModeCommand(body);
-  if (request.type === 'list') {
-    await message.reply(buildModeList(getAllSettings().activeMode));
-    return;
-  }
-  if (request.type === 'unknown') {
-    await message.reply('No such command. Send / to see the mode list.');
-    return;
-  }
-
-  setSetting('activeMode', request.id);
-  setModeTimer(request.id, request.minutes);
-  const settings = getAllSettings();
-  ioRef?.emit('settings:updated', settings);
-
-  const until = settings.modeUntil
-    ? ` until ${new Date(settings.modeUntil).toLocaleTimeString('en-US', { timeZone: settings.timezone, hour: 'numeric', minute: '2-digit' })}`
-    : '';
-  // A mode alone sends nothing while auto-reply is off, so say so.
-  const off = isAssistantActive(settings) ? '' : `\n${settings.assistantName} is OFF — send /on to start replying.`;
-  await message.reply(`Mode: ${MODES[request.id].name}${until}${off}`);
-}
-
-async function handleSelfCommand(message, body) {
-  const command = body.trim().toLowerCase();
-
-  // FEATURE 4: on-demand daily summary, covering everything since the last
-  // summary was sent (scheduled or manual). Same fromMe-only / self-chat-only
-  // protection as /on and /off, since this is only ever reached from there.
-  if (command === '/summary') {
-    try {
-      const result = await runDailySummary('manual');
-      if (result?.reason === 'no-credit') {
-        await message.reply('Credit শেষ, তাই summary বানানো যাচ্ছে না। Admin-এর কাছ থেকে credit নিন।');
-      }
-    } catch (err) {
-      logger.error({ err: err?.message || err }, 'Manual /summary command failed');
-      try {
-        await message.reply('Summary বানাতে সমস্যা হয়েছে, একটু পরে আবার চেষ্টা করো।');
-      } catch {
-        // Ignore — best-effort error notice only.
-      }
-    }
-    return true;
-  }
-
-  if (command.startsWith('/schedule') || command.startsWith(`${getAllSettings().assistantName.toLowerCase()}, schedule`) || command.startsWith('schedule ')) {
-    try {
-      const parsed = parseNaturalLanguageEvent(body);
-      const saved = saveCalendarEvent(getDb(), parsed);
-      await message.reply(
-        `Event scheduled!\n**${saved.summary}**\n${saved.displayDate} at ${saved.displayTime}\nAdded to your Calendar.`
-      );
-    } catch (err) {
-      await message.reply(`Schedule save failed: ${err.message}`);
-    }
-    return true;
-  }
-
-  if (command === '/remind' || command.startsWith('/remind ')) {
-    const settings = getAllSettings();
-    const text = body.slice('/remind'.length).trim();
-    const when = parseWhen(text, new Date(), settings.timezone);
-    if (!when) {
-      await message.reply('When? For example: /remind kal 5 tay Rafi ke call');
-      return true;
-    }
-    addReminder({ contactId: 'self', contactName: null, text, dueAt: when.at });
-    ioRef?.emit('reminders:updated');
-    await message.reply(`Reminder set for ${formatWhen(when.at, settings.timezone)}`);
-    return true;
-  }
-
-  if (command !== '/on' && command !== '/off') {
-    if (!command.startsWith('/')) return false;
-    await handleModeCommand(message, body);
-    return true;
-  }
-
-  const settings = getAllSettings();
-
-  // FEATURE 2: while schedule mode is in control, /on and /off don't toggle
-  // anything — the schedule is the single source of truth for when Sheuli replies.
-  if (settings.mode === 'schedule') {
-    await message.reply(
-      `${settings.assistantName} is in schedule mode (${settings.scheduleStart}–${settings.scheduleEnd}). ` +
-        'Switch to manual mode from the dashboard to control it manually.'
-    );
-    return true;
-  }
-
-  if (command === '/on') {
-    setSetting('autoReplyEnabled', true);
-    ioRef?.emit('settings:updated', getAllSettings());
-    await message.reply(`${settings.assistantName} is now ON`);
-    return true;
-  }
-
-  setSetting('autoReplyEnabled', false);
-  ioRef?.emit('settings:updated', getAllSettings());
-  await message.reply(`${settings.assistantName} is now OFF`);
-  return true;
-}
-
-// Only these are ever treated as commands, so ordinary outgoing messages are
-// dismissed before any chat-ID lookup.
-const SELF_COMMAND_RE = /^(\/|schedule )/i;
-
-function isSelfCommand(body) {
-  const named = `${getAllSettings().assistantName.toLowerCase()}, schedule`;
-  return SELF_COMMAND_RE.test(body) || body.toLowerCase().startsWith(named);
 }
 
 // "Message Yourself" can be addressed by the account's phone-number ID (@c.us)
@@ -473,85 +278,17 @@ async function handleOwnerMessage(message) {
   recordOwnerReply(contact, ids, body);
 }
 
-function recordOwnerReply(contact, ids, body) {
-  logMessage({ contactId: contact.id, contactName: contact.name, direction: 'out', body, status: 'owner' });
-  let hadDraft = false;
-  for (const id of new Set([contact.id, ...ids])) {
-    markOwnerReplied(id);
-    // Whatever was still waiting for an answer has now been answered.
-    incomingBursts.cancel(id);
-    pendingJobs.delete(id);
-    hadDraft = discardDraftsFor(id) || hadDraft;
-  }
-  if (hadDraft) ioRef?.emit('drafts:updated');
-  ioRef?.emit('message:new', {
-    contactId: contact.id,
-    contactName: contact.name,
-    direction: 'out',
-    body,
-    status: 'owner',
-    createdAt: new Date().toISOString()
-  });
-}
-
 const isConnected = () => Boolean(client) && (connectionStatus === 'ready' || connectionStatus === 'connected');
-const NOT_CONNECTED = { ok: false, status: 409, error: 'WhatsApp is not connected right now.' };
 
+// A plain message, as a person would send it.
 async function deliverText(contactId, text) {
   await assistantSends.track({ body: text }, () => client.sendMessage(contactId, text, { linkPreview: false }));
-}
-
-// The owner typing on the dashboard is the owner replying.
-export async function sendFromDashboard(contactId, text) {
-  if (!isConnected()) return NOT_CONNECTED;
-  try {
-    await deliverText(contactId, text);
-  } catch (err) {
-    logger.warn({ err: err?.message || err, contactId }, 'Dashboard message could not be sent');
-    return { ok: false, status: 502, error: 'WhatsApp did not accept the message.' };
-  }
-  const contact = getContact(contactId);
-  recordOwnerReply(contact, await contactIdsFor(contactId), text);
-  return { ok: true };
-}
-
-// Sends an approved draft, with the owner's edits if any.
-export async function sendDraft(draftId, editedText) {
-  if (!isConnected()) return NOT_CONNECTED;
-  const draft = takeDraft(draftId);
-  if (!draft) return { ok: false, status: 404, error: 'This draft is no longer waiting.' };
-
-  const text = editedText ?? draft.reply;
-  try {
-    await deliverText(draft.contact_id, text);
-  } catch (err) {
-    saveDraft({ contactId: draft.contact_id, contactName: draft.contact_name, incoming: draft.incoming, reply: draft.reply });
-    logger.warn({ err: err?.message || err, contactId: draft.contact_id }, 'Draft could not be sent');
-    ioRef?.emit('drafts:updated');
-    return { ok: false, status: 502, error: 'WhatsApp did not accept the message.' };
-  }
-
-  setIntroSent(draft.contact_id, true);
-  logMessage({ contactId: draft.contact_id, contactName: draft.contact_name, direction: 'out', body: text, status: 'replied' });
-  ioRef?.emit('drafts:updated');
-  ioRef?.emit('message:new', {
-    contactId: draft.contact_id,
-    contactName: draft.contact_name,
-    direction: 'out',
-    body: text,
-    status: 'replied',
-    createdAt: new Date().toISOString()
-  });
-  ioRef?.emit('stats:updated');
-  learnFromChat(draft.contact_id).catch((err) => logger.warn({ err: err?.message || err }, 'Contact memory failed'));
-  return { ok: true };
 }
 
 // The owner's own messages arrive only on 'message_create' — whatsapp-web.js
 // never emits 'message' for them.
 async function handleOwnMessage(message) {
   if (switchingAccount || !message.fromMe) return;
-  const body = (message.body || '').trim();
   // Groups, channels and status updates are none of the assistant's business.
   if (classifyChatId(message.to)) return;
 
@@ -564,7 +301,8 @@ async function handleOwnMessage(message) {
     await handleOwnerMessage(message);
     return;
   }
-  if (!isSelfCommand(body)) return;
+  const body = await ownerTypedCommand(message, assistantSends);
+  if (!body) return;
 
   const messageId = message.id?._serialized;
   if (messageId) {
@@ -574,7 +312,8 @@ async function handleOwnMessage(message) {
   }
 
   logger.info({ command: body.split(/\s+/)[0] }, 'Self-chat command received');
-  await handleSelfCommand(message, body);
+  const reply = (text) => assistantSends.track({ body: text }, () => message.reply(text));
+  await runOwnerCommand(body, { reply, io: ioRef, platform: 'whatsapp' });
 }
 
 // FIX 5: unconditional visibility into whether messages are arriving at all —
@@ -638,7 +377,7 @@ async function handleIncomingMessage(message) {
         { chatId, msgSec, nowSec, ageInSeconds, readyTimestamp },
         'Skipping offline/historical message sent before bot was ready'
       );
-      logQuickSkip(chatId, 'skipped-offline-history');
+      logSkip(chatId, 'skipped-offline-history');
       return;
     }
   }
@@ -652,7 +391,7 @@ async function handleIncomingMessage(message) {
   // through unnoticed. This check runs before any contact lookup or AI call.
   const skipReason = classifyChatId(chatId);
   if (skipReason) {
-    logQuickSkip(chatId, skipReason);
+    logSkip(chatId, skipReason);
     return;
   }
 
@@ -665,7 +404,7 @@ async function handleIncomingMessage(message) {
     logger.warn({ err: err?.message || err }, 'Could not fetch chat object');
   }
   if (chat?.isGroup || chat?.isCommunity || chat?.isChannel || chat?.isReadOnly) {
-    logQuickSkip(chatId, 'skipped-group');
+    logSkip(chatId, 'skipped-group');
     return;
   }
 
@@ -698,431 +437,49 @@ async function handleIncomingMessage(message) {
   candidateJids.push(chatId);
   candidateJids = [...new Set(candidateJids.filter(Boolean))];
 
-  // Snapshot the contact BEFORE touching last_message_at, so the 24h-inactivity
-  // check for re-introduction compares against the *previous* message, not this one.
-  const priorContact = getContact(chatId);
+  const isVoice = message.hasMedia && (message.type === 'audio' || message.type === 'ptt');
+  const isImage = message.hasMedia && message.type === 'image';
 
-  upsertContact({ id: chatId, name: contactName, number: contactNumber, isGroup: false });
-  touchContact(chatId);
-
-  let incomingBody = content;
-  let isVoice = false;
-  let voiceTranscript = null;
-
-  // ── FEATURE: Voice Note Reader & Whisper Transcription ─────────────────
-  // Media reading (voice, images) costs money, so only do it when a reply can
-  // actually go out: assistant active, contact not blacklisted, credit left.
-  const canSpend = () =>
-    !priorContact?.blacklisted &&
-    !ownerIsChatting(chatId) &&
-    isAssistantActive(getAllSettings()) &&
-    hasCredit() &&
-    !isCostLimitReached();
-
-  if (message.hasMedia && (message.type === 'audio' || message.type === 'ptt')) {
-    try {
-      isVoice = true;
-      const media = canSpend() ? await downloadMediaWithRetry(message, 3, 1200) : null;
-      if (media && media.data) {
-        voiceTranscript = await transcribeAudioMedia(media);
-        // whisper-1: $0.006 per minute.
-        const minutes = Math.max(1, Number(message.duration) || 30) / 60;
-        recordExtraCost(minutes * 0.006, 'voice').catch(() => {});
-      }
-      if (voiceTranscript) {
-        incomingBody = `[Voice Note Transcribed]: "${voiceTranscript}"`;
-      } else {
-        incomingBody = '[Voice Note Received]';
-      }
-    } catch (voiceErr) {
-      logger.warn({ err: voiceErr?.message || voiceErr, chatId }, 'Voice note transcription failed');
-      incomingBody = '[Voice Note Received]';
-    }
-  }
-
-  // ── FEATURE: Image reading (low-detail vision, ~$0.0005 per image) ─────
-  if (message.hasMedia && message.type === 'image' && canSpend()) {
-    try {
-      const media = await downloadMediaWithRetry(message, 3, 1200);
-      if (media?.data && /^image\//.test(media.mimetype || '')) {
-        const caption = (message.body || '').trim();
-        const seen = await describeImage(media, caption);
-        if (seen) {
-          recordApiCost(seen.model, seen.promptTokens, seen.completionTokens, 'image', seen.cachedTokens).catch(() => {});
-          incomingBody = `[Image: ${seen.description}]${caption ? ` ${caption}` : ''}`;
-        }
-      }
-    } catch (imageErr) {
-      logger.warn({ err: imageErr?.message || imageErr, chatId }, 'Image reading failed');
-    }
-  }
-
-  // Snapshot conversation history BEFORE logging this incoming message,
-  // so it isn't counted twice (once from history, once as the new prompt).
-  const conversationHistory = getRecentConversation(chatId, config.defaults.memoryLength);
-
-  logMessage({
-    contactId: chatId,
-    contactName,
-    direction: 'in',
-    body: incomingBody,
-    status: 'received'
-  });
-  ioRef?.emit('message:new', {
-    contactId: chatId,
-    contactName,
-    direction: 'in',
-    body: incomingBody,
-    status: 'received',
-    isVoice,
-    voiceTranscript,
-    createdAt: new Date().toISOString()
-  });
-
-  noteReminder({ chatId, contactName, contactNumber, incomingBody, priorContact });
-  await alertOwnerIfUrgent({ chatId, contactName, contactNumber, incomingBody, priorContact });
-
-  incomingBursts.add(chatId, {
-    message,
-    chat,
+  await receiveMessage({
     chatId,
     contactName,
-    candidateJids,
-    incomingBody,
-    isVoice,
-    history: conversationHistory,
-    priorContact,
-    count: 1
+    contactNumber,
+    content,
+    kind: isVoice ? 'voice' : isImage ? 'image' : null,
+    caption: isImage ? (message.body || '').trim() : '',
+    durationSec: message.duration,
+    loadMedia: () => downloadMediaWithRetry(message, 3, 1200),
+    extra: { message, candidateJids }
   });
 }
 
-// "kal 5 tay call dio" becomes a reminder for the owner.
-function noteReminder({ chatId, contactName, contactNumber, incomingBody, priorContact }) {
-  const settings = getAllSettings();
-  if (!settings.remindersEnabled || priorContact?.blacklisted) return;
-  const when = detectReminder(incomingBody, new Date(), settings.timezone);
-  if (!when) return;
-  const added = addReminder({
-    contactId: chatId,
-    contactName: contactName || `+${contactNumber}`,
-    text: incomingBody,
-    dueAt: when.at
-  });
-  if (added) ioRef?.emit('reminders:updated');
-}
-
-// An urgent-sounding message while the assistant is answering for the owner is
-// copied to their "Message yourself" chat and flagged on the dashboard.
-async function alertOwnerIfUrgent({ chatId, contactName, contactNumber, incomingBody, priorContact }) {
-  const settings = getAllSettings();
-  if (!isEmergencyMessage(incomingBody)) return;
-  if (priorContact?.blacklisted || !isAssistantActive(settings) || ownerIsChatting(chatId, settings)) return;
-  if (!shouldAlertOwner(chatId)) return;
-
-  logger.warn({ chatId }, 'Urgent message detected — alerting the owner');
-  notify('urgent', contactName || `+${contactNumber}`).catch(() => {});
-  ioRef?.emit('emergency:alert', { chatId, contactName, message: incomingBody });
-  try {
-    const who = contactName || `+${contactNumber}`;
-    await sendSelfMessage(`*জরুরি মেসেজ হতে পারে*\n${who}: "${incomingBody.slice(0, 200)}"`);
-  } catch (err) {
-    logger.warn({ err: err?.message || err }, 'Could not send the urgent-message alert');
-  }
-}
-
-async function enqueueReply(job) {
-  const { chatId } = job;
-  if (busyContacts.has(chatId)) {
-    pendingJobs.set(chatId, [...(pendingJobs.get(chatId) || []), job]);
-    return;
-  }
-  busyContacts.add(chatId);
-  try {
-    let current = job;
-    while (current && !switchingAccount) {
-      await replyToContact(current);
-      current = takePendingJob(chatId);
-    }
-  } finally {
-    busyContacts.delete(chatId);
-    pendingJobs.delete(chatId);
-  }
-}
-
-// Merges everything that queued up into one job, answered with a single reply.
-function takePendingJob(chatId) {
-  const jobs = pendingJobs.get(chatId);
-  if (!jobs?.length) return null;
-  pendingJobs.delete(chatId);
-  return mergeJobs(chatId, jobs, getContact(chatId));
-}
-
-function mergeJobs(chatId, jobs, priorContact) {
-  const count = jobs.reduce((total, j) => total + j.count, 0);
-
-  // These messages are already logged, so drop them from the history or the
-  // model would see each of them twice.
-  const history = getRecentConversation(chatId, config.defaults.memoryLength);
-  let toDrop = count;
-  for (let i = history.length - 1; i >= 0 && toDrop > 0; i -= 1) {
-    if (history[i].direction === 'in') {
-      history.splice(i, 1);
-      toDrop -= 1;
-    }
-  }
-
-  return {
-    ...jobs[jobs.length - 1],
-    incomingBody: jobs.map((j) => j.incomingBody).join('\n'),
-    isVoice: jobs.some((j) => j.isVoice),
-    history,
-    priorContact,
-    count
-  };
-}
-
-async function replyToContact({
-  message,
-  chatId,
-  contactName,
-  candidateJids,
-  incomingBody,
-  isVoice,
-  history,
-  priorContact
-}) {
-  const settings = getAllSettings();
-  const contact = getContact(chatId);
-
-  const recordSkip = (status) => {
-    logMessage({ contactId: chatId, contactName, direction: 'out', body: '', status });
-    ioRef?.emit('message:new', {
-      contactId: chatId,
-      contactName,
-      direction: 'out',
-      body: '',
-      status,
-      createdAt: new Date().toISOString()
-    });
-  };
-
-  if (contact?.blacklisted) {
-    recordSkip('blacklisted');
-    return;
-  }
-
-  if (ownerIsChatting(chatId, settings)) {
-    recordSkip('skipped-owner-active');
-    return;
-  }
-
-  // ── FEATURE 2: schedule enforcement ─────────────────────────────────────
-  if (!isAssistantActive(settings)) {
-    recordSkip(settings.mode === 'schedule' ? 'skipped-outside-schedule' : 'skipped');
-    return;
-  }
-
-  const closing = closingReaction(incomingBody, history, settings);
-  if (closing) {
-    // In approval mode nothing goes out by itself, not even a reaction.
-    if (settings.draftMode) {
-      recordSkip('skipped');
-      return;
-    }
-    if (settings.emojiEnabled !== false) {
-      await sleep(1000 + Math.random() * 2000);
+// WhatsApp's side of the shared reply pipeline (platforms/registry.js).
+registerPlatform({
+  platform: 'whatsapp',
+  isConnected,
+  isPaused: () => switchingAccount,
+  startTyping,
+  react: ({ message }, emoji) => message.react(emoji),
+  async sendReply({ chatId, candidateJids, message }, text) {
+    for (const jid of new Set([chatId, ...candidateJids])) {
       try {
-        await message.react(closing.emoji);
-      } catch (err) {
-        logger.warn({ err: err?.message || err, chatId }, 'Could not react to the message');
-      }
-    }
-    recordSkip('reacted');
-    return;
-  }
-
-  const rateLimit = settings.rateLimitPerHour ?? config.defaults.rateLimitPerHour;
-  if (rateLimit > 0) {
-    const replyCount = countRepliesInLastHour(chatId);
-    if (replyCount >= rateLimit) {
-      recordSkip('rate_limited');
-      return;
-    }
-  }
-
-  if (!hasCredit()) {
-    recordSkip('skipped-no-credit');
-    return;
-  }
-
-  if (isCostLimitReached()) {
-    recordSkip('skipped-cost-limit');
-    return;
-  }
-
-  const introDue = isIntroDue(priorContact);
-
-  // ── FEATURE: Real-time Priority Activity (Calendar -> Mode) ──
-  const currentActivity = getCurrentActivity(settings, getDb(), new Date());
-  const activityContext = getActivitySystemInstruction(currentActivity, settings);
-  const scheduleContext = getScheduleSummaryForDate(getDb());
-
-  if (settings.draftMode) {
-    try {
-      const { reply, model, promptTokens, cachedTokens, completionTokens } = await generateReply({
-        contactId: chatId,
-        incomingBody,
-        history,
-        isFirstReply: introDue,
-        currentActivity,
-        activityContext,
-        modeContext: activityContext,
-        scheduleContext
-      });
-      recordApiCost(model, promptTokens, completionTokens, 'chat', cachedTokens).catch((err) => {
-        logger.warn({ err: err?.message || err }, 'Failed to record API cost');
-      });
-      if (ownerIsChatting(chatId)) {
-        recordSkip('skipped-owner-active');
+        await deliverText(jid, text);
         return;
-      }
-      saveDraft({ contactId: chatId, contactName, incoming: incomingBody, reply });
-      notify('draft', contactName || '').catch(() => {});
-      recordSkip('drafted');
-      ioRef?.emit('drafts:updated');
-    } catch (err) {
-      logger.error({ err: err?.message || err, contactId: chatId }, 'Failed to write a draft');
-      recordSkip('error');
-    }
-    return;
-  }
-
-  // ── FEATURE: Voice Auto-Reply (TTS) ──────────────────────────────────
-  const voiceMode = settings.voiceReplyMode || 'auto';
-  const shouldSendVoiceReply = voiceMode === 'voice' || (voiceMode === 'auto' && isVoice);
-
-  // Shown from the moment work starts until the reply has gone out.
-  const startedAt = Date.now();
-  const stopTyping = await startTyping(chatId, shouldSendVoiceReply ? 'recording' : 'typing');
-
-  try {
-    const { reply, model, promptTokens, cachedTokens, completionTokens } = await generateReply({
-      contactId: chatId,
-      incomingBody,
-      history,
-      isFirstReply: introDue,
-      currentActivity,
-      activityContext,
-      modeContext: activityContext,
-      scheduleContext
-    });
-
-    recordApiCost(model, promptTokens, completionTokens, 'chat', cachedTokens).catch((err) => {
-      logger.warn({ err: err?.message || err }, 'Failed to record API cost');
-    });
-
-    const parts = shouldSendVoiceReply ? [reply] : splitReply(reply);
-    await sleep(typingDelayMs(parts[0], Date.now() - startedAt));
-
-    // The owner may have answered while this was being written.
-    if (ownerIsChatting(chatId)) {
-      recordSkip('skipped-owner-active');
-      return;
-    }
-
-    let sentSuccess = false;
-    let lastErr = null;
-
-    if (shouldSendVoiceReply) {
-      try {
-        const voiceName = settings.ttsVoice || 'nova';
-        const audioReply = await generateVoiceReplyAudio(reply, voiceName);
-        if (audioReply) {
-          // tts-1: $15 per 1M characters.
-          recordExtraCost((reply.length * 15) / 1_000_000, 'tts').catch(() => {});
-          const media = new MessageMedia(audioReply.mimetype, audioReply.base64, 'reply.ogg');
-          await assistantSends.track({ voice: true }, () => client.sendMessage(chatId, media, { sendAudioAsVoice: true }));
-          sentSuccess = true;
-        }
-      } catch (voiceReplyErr) {
-        logger.warn({ err: voiceReplyErr?.message || voiceReplyErr }, 'Voice TTS reply failed, falling back to text');
+      } catch (err) {
+        logger.warn({ err: err?.message || err, jid }, `client.sendMessage failed for ${jid}`);
       }
     }
-
-    let sentText = reply;
-    if (!sentSuccess) {
-      // A plain message, as a person would send it; quoting is the last resort.
-      const sendText = async (text) => {
-        for (const jid of new Set([chatId, ...candidateJids])) {
-          try {
-            await assistantSends.track({ body: text }, () => client.sendMessage(jid, text, { linkPreview: false }));
-            return true;
-          } catch (sendErr) {
-            lastErr = sendErr;
-            logger.warn({ err: sendErr?.message || sendErr, jid }, `client.sendMessage failed for ${jid}`);
-          }
-        }
-        try {
-          await assistantSends.track({ body: text }, () => message.reply(text));
-          return true;
-        } catch (replyErr) {
-          lastErr = replyErr;
-          logger.warn({ err: replyErr?.message || replyErr, chatId }, 'message.reply() failed');
-          return false;
-        }
-      };
-
-      // A voice reply that fell back to text is still split like any other.
-      const texts = shouldSendVoiceReply ? [reply] : parts;
-      const delivered = [];
-      for (const [index, text] of texts.entries()) {
-        if (index > 0) {
-          await stopTyping.resume();
-          await sleep(typingDelayMs(text));
-          if (ownerIsChatting(chatId)) break;
-        }
-        if (!(await sendText(text))) break;
-        delivered.push(text);
-      }
-      sentSuccess = delivered.length > 0;
-      if (delivered.length < texts.length) sentText = delivered.join(' ');
-    }
-
-    if (!sentSuccess) {
-      throw lastErr || new Error('All reply candidates failed');
-    }
-
-    if (introDue) {
-      setIntroSent(chatId, true);
-    }
-
-    logMessage({
-      contactId: chatId,
-      contactName,
-      direction: 'out',
-      body: sentText,
-      status: 'replied',
-      promptTokens,
-      completionTokens
-    });
-    ioRef?.emit('message:new', {
-      contactId: chatId,
-      contactName,
-      direction: 'out',
-      body: sentText,
-      status: 'replied',
-      createdAt: new Date().toISOString()
-    });
-    ioRef?.emit('stats:updated');
-    // Runs on its own: the chat does not wait for it.
-    learnFromChat(chatId).catch((err) => logger.warn({ err: err?.message || err }, 'Contact memory failed'));
-  } catch (err) {
-    logger.error({ err: err?.message || err, contactId: chatId }, 'Failed to generate/send reply');
-    recordSkip('error');
-  } finally {
-    await stopTyping();
-  }
-}
+    // Quoting is the last resort.
+    await assistantSends.track({ body: text }, () => message.reply(text));
+  },
+  async sendVoice({ chatId }, audio) {
+    const media = new MessageMedia(audio.mimetype, audio.base64, 'reply.ogg');
+    await assistantSends.track({ voice: true }, () => client.sendMessage(chatId, media, { sendAudioAsVoice: true }));
+  },
+  sendAsOwner: deliverText,
+  contactIds: contactIdsFor,
+  notifyOwner: sendSelfMessage
+});
 
 export function getConnectionStatus() {
   return connectionStatus;
@@ -1143,7 +500,7 @@ export async function sendSelfMessage(text) {
   if (!client || !selfId) {
     throw new Error('WhatsApp client is not connected');
   }
-  await client.sendMessage(selfId, text, { linkPreview: false });
+  await deliverText(selfId, text);
 }
 
 async function getBrowserExecutablePath() {
@@ -1235,7 +592,7 @@ function cleanAllLockfiles(dirPath) {
 
 export async function destroyClient() {
   cancelPairingReload();
-  incomingBursts.clear();
+  dropPending('whatsapp');
   if (startupWatchdog) {
     clearTimeout(startupWatchdog);
     startupWatchdog = null;
@@ -1331,6 +688,7 @@ export async function initWhatsApp(io) {
 
 async function doInitWhatsApp(io) {
   ioRef = io;
+  setPipelineIo(io);
   emitStatus('initializing');
 
   if (startupWatchdog) {
@@ -1784,7 +1142,7 @@ export async function logoutWhatsApp({ clearHistory = false } = {}) {
   }
   switchingAccount = true;
   cancelPairingReload();
-  incomingBursts.clear();
+  dropPending('whatsapp');
   freshPairing = false;
   // FIX 2.2/3: a manual dashboard logout is an explicit fresh start — clear
   // any loop-guard and pairing-rejection state left over from a prior
@@ -1834,7 +1192,7 @@ export async function logoutWhatsApp({ clearHistory = false } = {}) {
     if (clearHistory) {
       logger.info('Wiping all chat history and conversation memory as requested...');
       try {
-        clearAllChatHistory();
+        clearChatHistory('whatsapp');
       } catch (err) {
         logger.error({ err: err?.message || err }, 'Failed to wipe chat history during logout');
       }

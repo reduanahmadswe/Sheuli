@@ -93,7 +93,15 @@ export const config = {
     memoryEnabled: false, // note things about contacts (a paid AI call)
     draftMode: false, // write replies but send only after the owner approves
     remindersEnabled: false, // make reminders from times mentioned in messages
-    knowledge: '' // facts the owner wants shared: prices, address, FAQ
+    knowledge: '', // facts the owner wants shared: prices, address, FAQ
+    modePriority: ['manual', 'calendar', 'schedule'], // see availability.js
+    scheduleModeId: '', // mode used inside the reply timetable; '' = none
+    calendarPrivacy: 'private', // 'private' | 'busy' | 'public'
+    calendarShareTitle: false, // only with 'public'
+    calendarShareLocation: false,
+    telegramWelcomeEnabled: true, // answer /start with a welcome message
+    telegramWelcome: '', // '' = the built-in greeting
+    telegramWhitelistOnly: false // answer only Telegram contacts the owner allowed
   }
 };
 

@@ -107,6 +107,24 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  -- The user's own Telegram bot (one per account). The token is encrypted
+  -- (secrets.js) and never leaves the server.
+  CREATE TABLE IF NOT EXISTS telegram_account (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    bot_id TEXT NOT NULL,
+    username TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    token TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    update_offset INTEGER NOT NULL DEFAULT 0,
+    owner_chat_id TEXT,
+    owner_name TEXT NOT NULL DEFAULT '',
+    link_code TEXT,
+    link_expires INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    connected_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
   CREATE INDEX IF NOT EXISTS idx_contact_memory ON contact_memory(contact_id);
   CREATE INDEX IF NOT EXISTS idx_messages_contact ON messages(contact_id);
   CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
@@ -273,7 +291,16 @@ export function getAllSettings() {
     // Stored as text, but a value like "100" would be read back as a number.
     knowledge: String(getSetting('knowledge', d.knowledge)),
     uiLanguage: getSetting('uiLanguage', 'en'),
+    modePriority: getSetting('modePriority', d.modePriority),
+    scheduleModeId: getSetting('scheduleModeId', d.scheduleModeId),
+    calendarPrivacy: getSetting('calendarPrivacy', d.calendarPrivacy),
+    calendarShareTitle: getSetting('calendarShareTitle', d.calendarShareTitle),
+    calendarShareLocation: getSetting('calendarShareLocation', d.calendarShareLocation),
+    calendarListIds: getSetting('calendarListIds', []),
     // Accounts that already have chats are past the first-run steps.
+    telegramWelcomeEnabled: getSetting('telegramWelcomeEnabled', d.telegramWelcomeEnabled),
+    telegramWelcome: String(getSetting('telegramWelcome', d.telegramWelcome)),
+    telegramWhitelistOnly: getSetting('telegramWhitelistOnly', d.telegramWhitelistOnly),
     onboardingDone: getSetting('onboardingDone', hasChats())
   };
 }
@@ -290,6 +317,7 @@ export function isRawId(str) {
   if (!str) return true;
   const s = String(str).trim();
   if (s.includes('@c.us') || s.includes('@lid') || s.includes('@g.us') || s.includes('@newsletter')) return true;
+  if (/^tg:-?\d+$/.test(s)) return true;
   if (/^\d{10,}$/.test(s)) return true;
   return false;
 }
@@ -441,14 +469,24 @@ export function markContactRead(id) {
   db.prepare("UPDATE contacts SET last_read_at = datetime('now') WHERE id = ?").run(id);
 }
 
-export function clearAllChatHistory() {
-  db.prepare('DELETE FROM messages').run();
-  db.prepare('DELETE FROM contacts').run();
-  db.prepare('DELETE FROM processed_messages').run();
-  db.prepare('DELETE FROM contact_memory').run();
-  db.prepare('DELETE FROM drafts').run();
-  db.prepare('DELETE FROM reminders').run();
-  logger.info('Wiped all chat history and conversation memory (messages, contacts, processed_messages tables cleared)');
+// Wipes one channel's chats and memory, e.g. when its account is switched. The
+// other channel's history stays.
+export function clearChatHistory(platform) {
+  // Telegram ids carry a prefix (platforms/ids.js); everything else is WhatsApp.
+  const test = platform === 'telegram' ? "LIKE 'tg:%'" : "NOT LIKE 'tg:%'";
+  db.transaction(() => {
+    for (const [table, column] of [
+      ['messages', 'contact_id'],
+      ['contacts', 'id'],
+      ['processed_messages', 'message_id'],
+      ['contact_memory', 'contact_id'],
+      ['drafts', 'contact_id'],
+      ['reminders', 'contact_id']
+    ]) {
+      db.prepare(`DELETE FROM ${table} WHERE ${column} ${test}`).run();
+    }
+  })();
+  logger.info({ platform }, 'Wiped chat history and conversation memory');
 }
 
 const HOURS_24_MS = 24 * 60 * 60 * 1000;
@@ -592,6 +630,10 @@ export function saveDraft({ contactId, contactName = null, incoming, reply }) {
   return db.prepare('SELECT * FROM drafts WHERE id = ?').get(info.lastInsertRowid);
 }
 
+export function getDraft(id) {
+  return db.prepare('SELECT * FROM drafts WHERE id = ?').get(id) || null;
+}
+
 export function listDrafts() {
   return db.prepare('SELECT * FROM drafts ORDER BY id DESC').all();
 }
@@ -671,6 +713,42 @@ export function getLatestNotification() {
   );
 }
 
+// ── Telegram bot ────────────────────────────────────────────────────────
+
+export function getTelegramAccount() {
+  return db.prepare('SELECT * FROM telegram_account WHERE id = 1').get() || null;
+}
+
+const TELEGRAM_FIELDS = ['enabled', 'update_offset', 'owner_chat_id', 'owner_name', 'link_code', 'link_expires', 'last_error', 'username', 'name', 'token'];
+
+export function updateTelegramAccount(patch) {
+  const fields = Object.keys(patch).filter((f) => TELEGRAM_FIELDS.includes(f));
+  if (fields.length) {
+    db.prepare(`UPDATE telegram_account SET ${fields.map((f) => `${f} = @${f}`).join(', ')} WHERE id = 1`).run(patch);
+  }
+  return getTelegramAccount();
+}
+
+// Reconnecting the same bot keeps the owner link and place in the update
+// queue; a different bot starts fresh.
+export function saveTelegramAccount({ botId, username, name, token }) {
+  const existing = getTelegramAccount();
+  if (existing?.bot_id === botId) {
+    return updateTelegramAccount({ username, name, token, enabled: 1, last_error: null });
+  }
+  db.prepare('INSERT OR REPLACE INTO telegram_account (id, bot_id, username, name, token) VALUES (1, ?, ?, ?, ?)').run(
+    botId,
+    username,
+    name,
+    token
+  );
+  return getTelegramAccount();
+}
+
+export function deleteTelegramAccount() {
+  db.prepare('DELETE FROM telegram_account').run();
+}
+
 // ── Insights ────────────────────────────────────────────────────────────
 
 export function getInsights(days, now = new Date()) {
@@ -732,9 +810,11 @@ export function getInsights(days, now = new Date()) {
   };
 }
 
-export function getLogs({ status, contactId, limit = 200, offset = 0 } = {}) {
+export function getLogs({ status, contactId, platform, limit = 200, offset = 0 } = {}) {
   let query = 'SELECT * FROM messages WHERE 1=1';
   const params = [];
+  if (platform === 'telegram') query += " AND contact_id LIKE 'tg:%'";
+  if (platform === 'whatsapp') query += " AND contact_id NOT LIKE 'tg:%'";
   if (status) {
     query += ' AND status = ?';
     params.push(status);

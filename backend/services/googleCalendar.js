@@ -58,6 +58,14 @@ export function saveCalendarEvent(db, event) {
   }
 }
 
+export function deleteLocalEvent(db, id) {
+  try {
+    return db.prepare('DELETE FROM calendar_events WHERE id = ?').run(id).changes > 0;
+  } catch {
+    return false;
+  }
+}
+
 export function getUpcomingEvents(db, daysAhead = 7) {
   try {
     db.exec(`

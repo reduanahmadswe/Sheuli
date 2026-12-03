@@ -113,17 +113,19 @@ function AccountCard({ flash }) {
       <p className="mt-4 text-sm text-muted">{tr('Need more credit? Contact the admin to top up your account.')}</p>
 
       <form onSubmit={changePassword} className="mt-5 grid gap-2 border-t border-line pt-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-        <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-muted">{tr('Current password')}</span>
-          <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={FIELD} />
-        </label>
+        {user.hasPassword !== false && (
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-muted">{tr('Current password')}</span>
+            <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={FIELD} />
+          </label>
+        )}
         <label className="block">
           <span className="mb-1 block text-xs font-semibold text-muted">{tr('New password')}</span>
           <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={FIELD} />
         </label>
         <button
           type="submit"
-          disabled={!current || next.length < 6}
+          disabled={(user.hasPassword !== false && !current) || next.length < 6}
           className="rounded-[10px] bg-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
         >
           {tr('Change password')}

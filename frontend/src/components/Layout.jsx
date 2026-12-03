@@ -9,6 +9,8 @@ import {
   LuTriangleAlert,
   LuLogOut,
   LuEllipsis,
+  LuCalendarDays,
+  LuBlocks,
   LuX
 } from 'react-icons/lu';
 import { useEffect, useRef, useState } from 'react';
@@ -30,6 +32,8 @@ const NAV_ITEMS = [
   { to: '/contacts', label: tr('Contacts'), short: tr('Contacts'), icon: LuUsers },
   { to: '/profile', label: tr('Profile'), short: tr('Profile'), icon: LuUserRound },
   { to: '/settings', label: tr('Settings'), short: tr('Settings'), icon: LuSettings },
+  { to: '/calendar', label: tr('Calendar'), short: tr('Calendar'), icon: LuCalendarDays },
+  { to: '/account', label: tr('Account & integrations'), short: tr('Account'), icon: LuBlocks },
   { to: '/logs', label: tr('Logs'), short: tr('Logs'), icon: LuScrollText },
   { to: '/billing', label: tr('Buy credit'), short: tr('Buy credit'), icon: LuWallet }
 ];

@@ -38,8 +38,16 @@ import {
   addCredit,
   getCreditLog,
   getUsage,
-  publicUser
+  publicUser,
+  setAccountType,
+  ACCOUNT_TYPES,
+  getBusiness,
+  saveBusiness,
+  getCalendarConnection
 } from './master.js';
+import { googleConfig } from './google.js';
+import { createGoogleAuth, createGoogleAccountRoutes } from './googleAuth.js';
+import { validateBusiness } from './business.js';
 import { isSuperAdmin, canHaveBot, isProtectedAccount, roleChangeError } from './roles.js';
 import {
   ensureBillingSchema,
@@ -319,9 +327,11 @@ const signupLimited = makeLimiter(5, 60 * 60_000);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function mePayload(user) {
-  if (!user) return { authenticated: false, assistantName: ASSISTANT_NAME, signupEnabled: ALLOW_SIGNUP };
+  const googleEnabled = googleConfig().enabled;
+  if (!user) return { authenticated: false, assistantName: ASSISTANT_NAME, signupEnabled: ALLOW_SIGNUP, googleEnabled };
   return {
     authenticated: true,
+    googleEnabled,
     assistantName: ASSISTANT_NAME,
     signupEnabled: ALLOW_SIGNUP,
     user: publicUser(user),
@@ -356,7 +366,8 @@ auth.post('/signup', (req, res) => {
     return res.status(409).json({ error: 'An account with this email already exists.' });
   }
 
-  const user = createUser({ email, name, password, credit: FREE_CREDIT });
+  const accountType = req.body?.accountType === 'business' ? 'business' : 'personal';
+  const user = createUser({ email, name, password, credit: FREE_CREDIT, accountType });
   touchLogin(user.id);
   res.cookie(COOKIE, String(user.id), cookieOptions(req));
   startBot(user.id);
@@ -382,15 +393,48 @@ auth.post('/logout', (req, res) => {
   res.json({ ok: true });
 });
 
+const googleLimiter = makeLimiter(30, 10 * 60_000);
+auth.use(
+  createGoogleAuth({
+    cookieName: COOKIE,
+    cookieOptions,
+    currentUser,
+    adminEmail: ENV_ADMIN_EMAIL,
+    allowSignup: ALLOW_SIGNUP,
+    freeCredit: FREE_CREDIT,
+    limited: googleLimiter,
+    log,
+    onSignIn: (user) => {
+      if (!isSuperAdmin(user)) startBot(user.id);
+    }
+  })
+);
+
 app.use('/api/auth', auth);
 
 // ── Own account ──
 const account = express.Router();
 account.use(json, requireUser);
 
+function calendarStatus(userId) {
+  const c = getCalendarConnection(userId);
+  if (!c) return { connected: false, available: googleConfig().enabled };
+  return {
+    connected: true,
+    available: googleConfig().enabled,
+    email: c.google_email,
+    connectedAt: c.connected_at,
+    lastSyncAt: c.last_sync_at,
+    error: c.last_error
+  };
+}
+
 account.get('/', (req, res) => {
   res.json({
     user: publicUser(req.user),
+    business: getBusiness(req.user.id),
+    calendar: calendarStatus(req.user.id),
+    googleEnabled: googleConfig().enabled,
     bot: botStatus(req.user.id),
     creditLog: getCreditLog(req.user.id, 20),
     usage: getUsage(req.user.id, 30)
@@ -400,7 +444,8 @@ account.get('/', (req, res) => {
 account.post('/password', (req, res) => {
   const current = String(req.body?.current || '');
   const next = String(req.body?.next || '');
-  if (!verifyPassword(current, req.user.password_hash)) return res.status(400).json({ error: 'Current password is wrong.' });
+  // An account created with Google has no password yet, so none to check.
+  if (req.user.password_hash && !verifyPassword(current, req.user.password_hash)) return res.status(400).json({ error: 'Current password is wrong.' });
   if (next.length < 6 || next.length > 200) return res.status(400).json({ error: 'New password must be at least 6 characters.' });
   setUserPassword(req.user.id, next);
   res.json({ ok: true });
@@ -412,6 +457,24 @@ account.post('/restart-bot', async (req, res) => {
   startBot(req.user.id);
   res.json({ ok: true, bot: botStatus(req.user.id) });
 });
+
+account.post('/type', (req, res) => {
+  if (isSuperAdmin(req.user)) return res.status(400).json({ error: 'Super admin accounts have no account type.' });
+  const accountType = String(req.body?.accountType || '');
+  if (!ACCOUNT_TYPES.includes(accountType)) return res.status(400).json({ error: 'Choose personal or business.' });
+  res.json({ user: publicUser(setAccountType(req.user.id, accountType)) });
+});
+
+account.get('/business', (req, res) => res.json({ business: getBusiness(req.user.id) }));
+
+account.put('/business', (req, res) => {
+  if (req.user.account_type !== 'business') return res.status(400).json({ error: 'Switch to a business account first.' });
+  const { value, error } = validateBusiness(req.body || {}, { timezone: env.TIMEZONE });
+  if (error) return res.status(400).json({ error });
+  res.json({ business: saveBusiness(req.user.id, value) });
+});
+
+account.use(createGoogleAccountRoutes({ log }));
 
 app.use('/api/account', account);
 

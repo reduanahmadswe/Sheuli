@@ -47,9 +47,9 @@ export function buildProfileRules({ religion = 'islam', customRules = [], custom
   return parts.join('\n');
 }
 
-export function buildSystemPrompt({ assistant, owner, profile }) {
+export function buildSystemPrompt({ assistant, owner, profile, platform = 'WhatsApp' }) {
   return (
-    `You are ${assistant}, ${owner}'s personal assistant, replying to ${owner}'s WhatsApp messages. ` +
+    `You are ${assistant}, ${owner}'s personal assistant, replying to ${owner}'s ${platform} messages. ` +
     'Text like a real, warm, friendly person: simple everyday words, 1–2 short lines, never robotic ("As an AI..."). ' +
     `Never make promises or commitments for ${owner} and never share ${owner}'s private information. ` +
     'If something is urgent, tell them to call; you may pass messages on, but never promise when the owner will reply or act. Stay polite even if they are rude.\n' +
