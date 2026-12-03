@@ -27,7 +27,8 @@ import { Link } from 'react-router-dom';
 import PublicHeader from '../components/PublicHeader.jsx';
 import Logo from '../components/Logo.jsx';
 import CommandGuide from '../components/CommandGuide.jsx';
-import BusinessShowcase, { HeroFlow } from '../components/ConnectDiagram.jsx';
+import BusinessShowcase from '../components/ConnectDiagram.jsx';
+import HeroHub from '../components/HeroHub.jsx';
 import { SiteFooter, MadeBy } from '../components/Footer.jsx';
 import { tr } from '../lib/i18n.js';
 
@@ -399,12 +400,12 @@ export default function Landing() {
       <PublicHeader />
 
       <main id="main">
-        {/* Hero: a night courtyard where shiuli have fallen; the phone shows Sheuli at work */}
+        {/* Hero: a night courtyard where shiuli have fallen; beside the words, everything connects to Sheuli */}
         <section className="relative overflow-hidden bg-gradient-to-b from-[#16133B] to-[#1B1847] text-white">
           <Ground />
           <FallingShiuli />
-          <div className="relative mx-auto grid min-h-[calc(100svh-4rem)] max-w-6xl gap-12 px-4 pt-16 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:gap-8 lg:pt-0">
-            <div className="self-center lg:pb-16">
+          <div className="relative mx-auto grid min-h-[calc(100svh-4rem)] max-w-6xl items-center gap-14 px-4 pb-32 pt-14 sm:px-6 sm:pb-40 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pt-8">
+            <div>
               <h1 className="max-w-[12ch] font-display text-[44px] font-normal leading-[1.04] tracking-[-0.02em] sm:text-[60px] lg:text-[68px] lg:tracking-[-0.03em]">
                 {tr('When you can’t reply, Sheuli does.')}
               </h1>
@@ -421,13 +422,18 @@ export default function Landing() {
                 </Link>
               </div>
               <p className="mt-6 text-sm text-white/60">{tr('10,000 free points to start. No card needed.')}</p>
-              <HeroFlow />
             </div>
-            <div className="relative z-10 self-end">
-              <div className="translate-y-16 sm:translate-y-12">
-                <NightPhone />
-              </div>
+            <HeroHub />
+          </div>
+        </section>
+
+        <section className="bg-gradient-to-b from-[#0D0B24] to-[#1B1847] px-4 py-20 text-white sm:px-6 lg:py-24">
+          <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[1.05fr_1fr]">
+            <div>
+              <h2 className="max-w-[16ch] font-display text-[32px] font-normal leading-tight tracking-[-0.01em] sm:text-[44px]">{tr('At midnight, someone still gets an answer')}</h2>
+              <p className="mt-5 max-w-[32rem] leading-7 text-white/75">{tr('Voice notes and messages get a reply in your own style, and you read everything in the morning.')}</p>
             </div>
+            <NightPhone />
           </div>
         </section>
 

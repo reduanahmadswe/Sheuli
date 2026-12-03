@@ -1306,5 +1306,13 @@ export default {
   'Email replies': 'ইমেইল রিপ্লাই',
   'Email received': 'আসা ইমেইল',
   'Average per day: {amount}': 'দিনে গড়: {amount}',
-  'Mode: {mode}': 'মোড: {mode}'
+  'Mode: {mode}': 'মোড: {mode}',
+  'early access': 'আর্লি অ্যাক্সেস',
+  'Price taken from your product list': 'দাম নেওয়া হয়েছে আপনার প্রোডাক্ট লিস্ট থেকে',
+  'Order saved, you get an alert': 'অর্ডার সেভ হলো, আপনি অ্যালার্ট পান',
+  'Answered with a designed email': 'সুন্দর ডিজাইনের ইমেইলে উত্তর',
+  'Checked against your calendar': 'আপনার ক্যালেন্ডার দেখে বলা হলো',
+  'Example {n}': 'উদাহরণ {n}',
+  'At midnight, someone still gets an answer': 'মাঝরাতেও কেউ একজন উত্তর পায়',
+  'Voice notes and messages get a reply in your own style, and you read everything in the morning.': 'ভয়েস নোট আর মেসেজের উত্তর যায় আপনার মতো করে, সকালে সব পড়ে নিতে পারেন।'
 };

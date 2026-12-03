@@ -15,32 +15,6 @@ const TOOLS = [
   { icon: LuCalendarDays, name: tr('Google Calendar'), note: tr('Knows when you are busy') }
 ];
 
-// A thin strip for the hero.
-export function HeroFlow() {
-  const group = (items) => (
-    <span className="flex gap-1.5">
-      {items.map((i) => (
-        <span key={i.name} title={i.name} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/[0.06]">
-          <i.icon className="h-4 w-4" aria-hidden="true" />
-          <span className="sr-only">{i.name}</span>
-        </span>
-      ))}
-    </span>
-  );
-  return (
-    <a href="#business" className="mt-8 block w-fit rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-white/90 transition-colors hover:bg-white/[0.08]">
-      <span className="flex flex-wrap items-center gap-2.5">
-        {group(CHANNELS)}
-        <LuArrowRight className="h-4 w-4 text-white/40" aria-hidden="true" />
-        <span className="rounded-full bg-saffron px-3 py-1.5 text-sm font-semibold text-white">Sheuli</span>
-        <LuArrowRight className="h-4 w-4 text-white/40" aria-hidden="true" />
-        {group(TOOLS)}
-      </span>
-      <span className="mt-2 block text-xs text-white/60">{tr('For business: chats and email in, products, orders and calendar connected.')}</span>
-    </a>
-  );
-}
-
 function Column({ title, items }) {
   return (
     <div>
