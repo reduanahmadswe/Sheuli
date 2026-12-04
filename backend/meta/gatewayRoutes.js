@@ -148,6 +148,7 @@ export function mountMeta(app, { requireUser, currentUser, canHaveBot, sendToBot
     if (!user) return res.redirect('/login');
     const { appId, loginConfigId } = config();
     if (!metaReady(env) || !loginConfigId || !canHaveBot(user)) return backToSettings(res, 'unavailable');
+    if (user.account_type && user.account_type !== 'business') return backToSettings(res, 'business-only');
     const url = new URL(DIALOG_URL);
     url.searchParams.set('client_id', appId);
     url.searchParams.set('redirect_uri', redirectUri(req));

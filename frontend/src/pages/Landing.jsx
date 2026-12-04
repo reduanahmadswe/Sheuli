@@ -28,6 +28,7 @@ import PublicHeader from '../components/PublicHeader.jsx';
 import CommandGuide from '../components/CommandGuide.jsx';
 import BusinessShowcase from '../components/ConnectDiagram.jsx';
 import HeroHub from '../components/HeroHub.jsx';
+import { SiGmail, SiInstagram, SiMessenger, SiTelegram, SiWhatsapp } from 'react-icons/si';
 import { Bubble, DayChip, PhoneFrame, ReplayButton } from '../components/Phone.jsx';
 import { SiteFooter } from '../components/Footer.jsx';
 import { tr } from '../lib/i18n.js';
@@ -343,6 +344,35 @@ function NightPhone() {
   );
 }
 
+// The apps Sheuli answers on, with their real marks. Messenger and Instagram
+// connect through a Facebook Page, for business accounts.
+const BRANDS = [
+  { icon: SiWhatsapp, name: 'WhatsApp', bg: 'bg-[#25D366]' },
+  { icon: SiMessenger, name: 'Messenger', bg: 'bg-[linear-gradient(135deg,#00B2FF,#006AFF_45%,#A033FF_80%,#FF5C87)]', page: true },
+  { icon: SiInstagram, name: 'Instagram', bg: 'bg-[radial-gradient(circle_at_30%_107%,#FDF497_0%,#FDF497_5%,#FD5949_45%,#D6249F_60%,#285AEB_90%)]', page: true },
+  { icon: SiTelegram, name: 'Telegram', bg: 'bg-[#229ED9]' },
+  { icon: SiGmail, name: 'Gmail', bg: 'bg-[#EA4335]' }
+];
+
+function ConnectsWith() {
+  return (
+    <div className="hub-after mt-8 max-w-[34rem]" style={{ '--delay': '0.5s' }}>
+      <p className="text-xs font-semibold text-muted">{tr('Answers on')}</p>
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {BRANDS.map(({ icon: Icon, name, bg, page }) => (
+          <li key={name} className="flex items-center gap-2 rounded-full border border-line bg-card py-1 pl-1 pr-3 text-sm font-semibold text-ink shadow-[0_4px_14px_-10px_rgb(0_0_0/0.35)]">
+            <span className={`flex h-7 w-7 items-center justify-center rounded-full text-white ${bg}`}>
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+            {name}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-sm text-muted">{tr('Connect your Facebook Page and Instagram in one click. Customers get answers in Messenger and Instagram Direct.')}</p>
+    </div>
+  );
+}
+
 export default function Landing() {
   // Links like /#pricing from other pages land here before the section exists.
   useEffect(() => {
@@ -369,7 +399,7 @@ export default function Landing() {
                 {tr('When you can’t reply, Sheuli does.')}
               </h1>
               <p className="hub-after mt-6 max-w-[34rem] text-lg leading-8 text-muted" style={{ '--delay': '0.2s' }}>
-                {tr('Sheuli answers your WhatsApp in Bangla, Banglish or English, the way you would. For a business it also quotes prices, takes orders and answers email.')}
+                {tr('Sheuli answers your WhatsApp in Bangla, Banglish or English, the way you would. For a business it also answers your Facebook Page and Instagram, quotes prices and takes orders.')}
               </p>
               <div className="hub-after mt-8 flex flex-wrap gap-3" style={{ '--delay': '0.35s' }}>
                 <Link to="/login?mode=signup" className="btn-primary h-12 px-6 text-base">
@@ -381,6 +411,7 @@ export default function Landing() {
                 </Link>
               </div>
               <p className="mt-6 text-sm text-muted">{tr('10,000 free points to start. No card needed.')}</p>
+              <ConnectsWith />
             </div>
             <HeroHub />
           </div>

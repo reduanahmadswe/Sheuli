@@ -11,6 +11,7 @@ export const META_RESULTS = {
   'no-pages': { text: 'No Facebook Page was shared. Connect again and choose at least one Page.', error: true },
   taken: { text: 'That Page is already connected to another Sheuli account.', error: true },
   failed: { text: 'Facebook did not finish connecting. Please try again.', error: true },
+  'business-only': { text: 'Facebook Page and Instagram are for business accounts. Switch to Business to connect a Page.', error: true },
   unavailable: { text: 'Facebook and Instagram are not set up on this server yet.', error: true }
 };
 

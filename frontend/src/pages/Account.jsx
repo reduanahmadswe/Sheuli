@@ -142,9 +142,11 @@ export default function Account() {
             <p className="mb-3 text-sm text-muted">{tr('A second channel beside WhatsApp, with the same assistant, contacts, drafts, reminders and credit.')}</p>
             <TelegramCard telegram={telegram} onNotice={setNotice} />
           </Integration>
-          <Integration id="meta" name={tr('Facebook & Instagram')} good={meta.info?.pages.length > 0} status={metaStateLabel(meta)} open={openPanel === 'meta'} onToggle={() => toggle('meta')}>
-            <MetaCard meta={meta} onNotice={setNotice} />
-          </Integration>
+          {user.accountType === 'business' && (
+            <Integration id="meta" name={tr('Facebook & Instagram')} good={meta.info?.pages.length > 0} status={metaStateLabel(meta)} open={openPanel === 'meta'} onToggle={() => toggle('meta')}>
+              <MetaCard meta={meta} onNotice={setNotice} />
+            </Integration>
+          )}
           {user.accountType === 'business' && (
             <Integration id="gmail" name="Gmail" good={gmail?.connected} status={gmail?.connected ? gmail.email : tr('Not connected')} open={openPanel === 'gmail'} onToggle={() => toggle('gmail')}>
               {gmail?.connected ? (

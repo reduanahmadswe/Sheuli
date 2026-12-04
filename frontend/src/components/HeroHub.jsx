@@ -1,7 +1,8 @@
 // The hero's moving picture: a customer writes on a channel, it travels to
 // Sheuli, Sheuli turns, looks something up in the business and answers.
 import { useEffect, useState } from 'react';
-import { LuCalendarDays, LuCheck, LuMail, LuMessageCircle, LuPackage, LuSend, LuShoppingBag } from 'react-icons/lu';
+import { LuCalendarDays, LuCheck, LuPackage, LuShoppingBag } from 'react-icons/lu';
+import { SiInstagram, SiMessenger, SiTelegram, SiWhatsapp } from 'react-icons/si';
 import { tr } from '../lib/i18n.js';
 
 // Positions are in the drawing's own units (400 × 380).
@@ -9,20 +10,22 @@ const WIDTH = 400;
 const HEIGHT = 380;
 const MIDDLE = HEIGHT / 2;
 const NODES = {
-  whatsapp: { icon: LuMessageCircle, name: 'WhatsApp', tint: '#25D366', x: 54, y: 52 },
-  telegram: { icon: LuSend, name: 'Telegram', tint: '#4DB6F0', x: 54, y: MIDDLE },
-  gmail: { icon: LuMail, name: 'Gmail', note: tr('early access'), tint: '#F87171', x: 54, y: 328 },
+  whatsapp: { icon: SiWhatsapp, name: 'WhatsApp', tint: '#25D366', x: 54, y: 44, brand: 'bg-[#25D366]' },
+  messenger: { icon: SiMessenger, name: 'Messenger', tint: '#0866FF', x: 54, y: 141, brand: 'bg-[linear-gradient(135deg,#00B2FF,#006AFF_45%,#A033FF_80%,#FF5C87)]' },
+  instagram: { icon: SiInstagram, name: 'Instagram', tint: '#E1306C', x: 54, y: 239, brand: 'bg-[radial-gradient(circle_at_30%_107%,#FDF497_0%,#FDF497_5%,#FD5949_45%,#D6249F_60%,#285AEB_90%)]' },
+  telegram: { icon: SiTelegram, name: 'Telegram', tint: '#229ED9', x: 54, y: 336, brand: 'bg-[#229ED9]' },
   products: { icon: LuPackage, name: tr('Products'), tint: '#FBBF24', x: 346, y: 52 },
   orders: { icon: LuShoppingBag, name: tr('Orders'), tint: '#FB923C', x: 346, y: MIDDLE },
   calendar: { icon: LuCalendarDays, name: tr('Calendar'), tint: '#38BDF8', x: 346, y: 328 }
 };
-const CHANNELS = ['whatsapp', 'telegram', 'gmail'];
+const CHANNELS = ['whatsapp', 'messenger', 'instagram', 'telegram'];
 const TOOLS = ['products', 'orders', 'calendar'];
 
 const STORIES = [
   { from: 'whatsapp', to: 'products', ask: 'Cotton panjabi koto?', reply: '৳1,250. 2 ta nile ৳2,500.', done: tr('Price taken from your product list') },
   { from: 'whatsapp', to: 'orders', ask: 'ha, 2 ta confirm koren', reply: 'Order hoye geche ✅ ID: SH-1001', done: tr('Order saved, you get an alert') },
-  { from: 'gmail', to: 'products', ask: 'Please send your price list.', reply: 'Here are our current prices…', done: tr('Answered with a designed email') },
+  { from: 'messenger', to: 'products', ask: 'Ei dress ta stock e ache?', reply: 'Ji ache! M ar L size, ৳1,450.', done: tr('Answered on your Facebook Page') },
+  { from: 'instagram', to: 'orders', ask: 'Delivery charge koto?', reply: 'Dhaka te ৳60, baire ৳120.', done: tr('Replied in Instagram Direct') },
   { from: 'telegram', to: 'calendar', ask: 'Kal 5 tay free achen?', reply: '5 tay busy, 6 tay free.', done: tr('Checked against your calendar') }
 ];
 const STEP_MS = 5000;
@@ -176,16 +179,22 @@ export default function HeroHub() {
               onClick={() => pick(id)}
               aria-pressed={on}
               style={place(node.x, node.y)}
-              className={`absolute flex h-[22%] w-[26%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-1.5 rounded-[18px] border bg-card/90 px-1 backdrop-blur transition-all duration-500 ${
+              className={`absolute flex ${node.brand ? 'h-[21%]' : 'h-[22%]'} w-[26%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-1.5 rounded-[18px] border bg-card/90 px-1 backdrop-blur transition-all duration-500 ${
                 on
                   ? 'border-saffron/70 shadow-[0_0_0_4px_rgb(249_115_22/0.12),0_14px_30px_-12px_rgb(249_115_22/0.45)] -mt-[3px]'
                   : 'border-line shadow-[0_6px_18px_-10px_rgb(0_0_0/0.25)] hover:border-muted/40'
               }`}
             >
               <span className="hub-appear absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-emerald-400" style={{ '--delay': '1.7s' }} aria-hidden="true" />
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl sm:h-10 sm:w-10" style={{ backgroundColor: `${node.tint}1F` }}>
-                <node.icon className="h-4 w-4 sm:h-5 sm:w-5" style={{ color: node.tint }} aria-hidden="true" />
-              </span>
+              {node.brand ? (
+                <span className={`flex h-8 w-8 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25)] sm:h-9 sm:w-9 ${node.brand}`}>
+                  <node.icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" aria-hidden="true" />
+                </span>
+              ) : (
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl sm:h-10 sm:w-10" style={{ backgroundColor: `${node.tint}1F` }}>
+                  <node.icon className="h-4 w-4 sm:h-5 sm:w-5" style={{ color: node.tint }} aria-hidden="true" />
+                </span>
+              )}
               <span className="text-xs font-semibold leading-none sm:text-sm">{node.name}</span>
               {node.note && <span className="text-[11px] leading-none text-muted">{node.note}</span>}
             </button>
@@ -199,8 +208,8 @@ export default function HeroHub() {
             {(() => {
               const From = NODES[story.from];
               return (
-                <span className="flex h-6 w-6 items-center justify-center rounded-lg" style={{ backgroundColor: `${From.tint}1F` }}>
-                  <From.icon className="h-3.5 w-3.5" style={{ color: From.tint }} aria-hidden="true" />
+                <span className={`flex h-6 w-6 items-center justify-center rounded-lg text-white ${From.brand}`}>
+                  <From.icon className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
               );
             })()}
