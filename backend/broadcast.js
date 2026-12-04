@@ -27,7 +27,14 @@ export function setBroadcastTiming(overrides) {
 
 const db = () => getDb();
 export const MAX_TEXT = 1000;
-export const PLATFORMS = ['all', 'whatsapp', 'telegram'];
+export const PLATFORMS = ['all', 'whatsapp', 'telegram', 'messenger', 'instagram'];
+// Meta lets a Page message someone only within 24 hours of their last message;
+// an hour is kept in hand so a slow queue never runs past it.
+export const META_WINDOW_HOURS = 23;
+const isMeta = (platform) => platform === 'messenger' || platform === 'instagram';
+const wroteRecently = (column) =>
+  `EXISTS (SELECT 1 FROM messages m WHERE m.contact_id = ${column} AND m.direction = 'in' AND m.created_at >= datetime('now', '-${META_WINDOW_HOURS} hours'))`;
+export const windowOpen = (contactId) => Boolean(db().prepare(`SELECT ${wroteRecently('?')} AS open`).get(contactId).open);
 
 // ── Settings ────────────────────────────────────────────────────────────
 
@@ -56,12 +63,12 @@ export function saveBroadcastSettings({ dailyLimit, footer }) {
 
 // ── Who gets it ─────────────────────────────────────────────────────────
 
-// Messenger and Instagram are never broadcast to: Meta allows replies only
-// within 24 hours of the person's last message.
-const platformWhere = (platform) =>
-  platform === 'all'
-    ? `AND NOT (${platformSql('c.id', 'messenger')}) AND NOT (${platformSql('c.id', 'instagram')})`
-    : `AND ${platformSql('c.id', platform)}`;
+// Messenger and Instagram contacts are included only while Meta's window is open.
+const META_SQL = `(${platformSql('c.id', 'messenger')} OR ${platformSql('c.id', 'instagram')})`;
+const platformWhere = (platform) => {
+  if (platform === 'all') return `AND (NOT ${META_SQL} OR ${wroteRecently('c.id')})`;
+  return `AND ${platformSql('c.id', platform)}${isMeta(platform) ? ` AND ${wroteRecently('c.id')}` : ''}`;
+};
 
 // People only: no groups, no blocked or unsubscribed contacts. One person known
 // by two WhatsApp ids (phone and LID) gets one message.
@@ -90,6 +97,8 @@ export function audienceCounts(days = 0) {
     all: audience({ platform: 'all', days }).length,
     whatsapp: audience({ platform: 'whatsapp', days }).length,
     telegram: audience({ platform: 'telegram', days }).length,
+    messenger: audience({ platform: 'messenger', days }).length,
+    instagram: audience({ platform: 'instagram', days }).length,
     optedOut: db().prepare('SELECT COUNT(*) AS n FROM contacts WHERE opted_out_at IS NOT NULL').get().n
   };
 }
@@ -145,7 +154,7 @@ export function createBroadcast({ text, platform = 'all', days = 0 }) {
   const body = String(text || '').trim();
   if (!body) return { error: 'Write the message first.' };
   if (body.length > MAX_TEXT) return { error: `The message must be ${MAX_TEXT} characters or fewer.` };
-  if (!PLATFORMS.includes(platform)) return { error: 'Choose WhatsApp, Telegram or both.' };
+  if (!PLATFORMS.includes(platform)) return { error: 'Choose where to send it.' };
   if (db().prepare("SELECT 1 FROM broadcasts WHERE status IN ('sending', 'waiting')").get()) {
     return { error: 'A broadcast is still going out. Wait for it to finish or stop it first.' };
   }
@@ -156,7 +165,9 @@ export function createBroadcast({ text, platform = 'all', days = 0 }) {
   const id = d.transaction(() => {
     const info = d.prepare('INSERT INTO broadcasts (text, platform, total) VALUES (?, ?, ?)').run(body, platform, people.length);
     const add = d.prepare('INSERT INTO broadcast_recipients (broadcast_id, contact_id) VALUES (?, ?)');
-    for (const c of people) add.run(info.lastInsertRowid, c.id);
+    // Messenger and Instagram go first, before their window closes.
+    const urgent = (c) => (isMeta(platformOf(c.id)) ? 0 : 1);
+    for (const c of [...people].sort((a, b) => urgent(a) - urgent(b))) add.run(info.lastInsertRowid, c.id);
     return info.lastInsertRowid;
   })();
   logger.info({ broadcastId: id, recipients: people.length, platform }, 'Broadcast created');
@@ -231,6 +242,11 @@ export async function runBroadcasts() {
       const contact = getContact(next.contact_id);
       if (!contact || contact.opted_out_at || contact.blacklisted) {
         mark(b.id, next.contact_id, 'skipped', contact?.opted_out_at ? 'opted-out' : 'unavailable');
+        continue;
+      }
+
+      if (isMeta(platformOf(contact.id)) && !windowOpen(contact.id)) {
+        mark(b.id, contact.id, 'skipped', 'window-closed');
         continue;
       }
 

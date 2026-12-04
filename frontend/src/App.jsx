@@ -48,7 +48,7 @@ function ProtectedRoute({ children }) {
   return <Layout>{children}</Layout>;
 }
 
-// Products and orders exist only on business accounts.
+// Broadcast, email, products and orders exist only on business accounts.
 function BusinessRoute({ children }) {
   const { user } = useAccount();
   return (
@@ -184,9 +184,9 @@ export default function App() {
       <Route
         path="/broadcast"
         element={
-          <ProtectedRoute>
+          <BusinessRoute>
             <Broadcast />
-          </ProtectedRoute>
+          </BusinessRoute>
         }
       />
       <Route

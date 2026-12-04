@@ -15,8 +15,10 @@ import {
   MAX_TEXT
 } from '../broadcast.js';
 import { platformConnected } from '../platforms/registry.js';
+import { businessOnly } from './shared.js';
 
 const router = Router();
+router.use(businessOnly);
 const days = (value) => (Number(value) > 0 ? Math.min(3650, Math.floor(Number(value))) : 0);
 
 router.get('/', (req, res) => {
@@ -26,7 +28,7 @@ router.get('/', (req, res) => {
     settings: broadcastSettings(),
     sentToday: sentInLastDay(),
     maxText: MAX_TEXT,
-    connected: { whatsapp: platformConnected('whatsapp'), telegram: platformConnected('telegram') }
+    connected: Object.fromEntries(['whatsapp', 'telegram', 'messenger', 'instagram'].map((p) => [p, platformConnected(p)]))
   });
 });
 

@@ -7,6 +7,7 @@ import Reminders from '../components/Reminders.jsx';
 import { tr, language, dateLocale } from '../lib/i18n.js';
 import { useMoney } from '../lib/money.js';
 import DashboardCharts from '../components/DashboardCharts.jsx';
+import ConnectionsSummary from '../components/ConnectionsSummary.jsx';
 
 const STATUS_LABEL = {
   initializing: { text: tr('Starting up…'), color: 'bg-yellow-400' },
@@ -373,6 +374,8 @@ export default function Overview() {
           </a>
         </div>
       </section>
+
+      <ConnectionsSummary whatsappReady={linked} />
 
       <Reminders />
 

@@ -3,6 +3,16 @@ import { LuMegaphone, LuSend, LuSquare, LuUserX, LuSettings2, LuTriangleAlert, L
 import api from '../lib/api.js';
 import getSocket from '../lib/socket.js';
 import { tr, dateLocale } from '../lib/i18n.js';
+import { ChannelMark } from '../components/ChannelBadge.jsx';
+
+const TARGETS = [
+  { id: 'all', name: tr('All channels') },
+  { id: 'whatsapp', name: 'WhatsApp' },
+  { id: 'messenger', name: 'Messenger', meta: true },
+  { id: 'instagram', name: 'Instagram', meta: true },
+  { id: 'telegram', name: 'Telegram' }
+];
+const targetName = (id) => TARGETS.find((t) => t.id === id)?.name || id;
 
 const DAY_CHOICES = [
   { value: 0, label: tr('Everyone') },
@@ -19,7 +29,7 @@ const STATUS = {
 };
 const WAIT_NOTE = {
   'daily-limit': tr('Daily limit reached. The rest goes out automatically over the next day.'),
-  'not-connected': tr('Waiting for WhatsApp / Telegram to connect again.')
+  'not-connected': tr('Waiting for the channel to connect again.')
 };
 
 const when = (sql) => (sql ? new Date(`${sql.replace(' ', 'T')}Z`).toLocaleString(dateLocale, { dateStyle: 'medium', timeStyle: 'short' }) : '');
@@ -84,7 +94,7 @@ export default function Broadcast() {
 
   const count = data ? data.audience[platform] : 0;
   const active = data?.broadcasts.find((b) => b.status === 'sending' || b.status === 'waiting');
-  const offline = data && ((platform !== 'telegram' && !data.connected.whatsapp && data.audience.whatsapp > 0) || (platform !== 'whatsapp' && !data.connected.telegram && data.audience.telegram > 0));
+  const offline = data && TARGETS.slice(1).some((t) => (platform === 'all' || platform === t.id) && !data.connected[t.id] && data.audience[t.id] > 0);
   const preview = useMemo(() => {
     const body = personalize(text || tr('Your message'), 'Rina');
     return data?.settings.footer ? `${body}\n\n${data.settings.footer}` : body;
@@ -181,15 +191,36 @@ export default function Broadcast() {
               <p className="mt-1 text-right text-xs tabular-nums text-muted">{text.length} / {data.maxText}</p>
             </div>
 
+            <div>
+              <p className="label" id="bc-where">{tr('Send on')}</p>
+              <div role="group" aria-labelledby="bc-where" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {TARGETS.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={platform === t.id}
+                    onClick={() => {
+                      setPlatform(t.id);
+                      setConfirming(false);
+                    }}
+                    className={`flex min-h-[64px] items-center gap-2.5 rounded-xl border px-3 text-left transition ${t.id === 'all' ? 'col-span-2 sm:col-span-1' : ''} ${
+                      platform === t.id ? 'border-accent/60 bg-saffron/10' : 'border-line hover:border-muted/40'
+                    }`}
+                  >
+                    {t.id === 'all' ? <LuMegaphone className="h-6 w-6 shrink-0 text-accent-strong" aria-hidden="true" /> : <ChannelMark channel={t.name} size={26} />}
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-ink">{t.name}</span>
+                      <span className="block text-xs tabular-nums text-muted">{tr('{n} people', { n: data.audience[t.id] })}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {(platform === 'all' || TARGETS.find((t) => t.id === platform)?.meta) && (
+                <p className="mt-2 text-xs text-muted">{tr('Messenger and Instagram: Meta allows it only for people who messaged you in the last 24 hours, so only they are counted.')}</p>
+              )}
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block">
-                <span className="label">{tr('Send on')}</span>
-                <select value={platform} onChange={(e) => setPlatform(e.target.value)} className="input">
-                  <option value="all">{tr('WhatsApp and Telegram')} ({data.audience.all})</option>
-                  <option value="whatsapp">WhatsApp ({data.audience.whatsapp})</option>
-                  <option value="telegram">Telegram ({data.audience.telegram})</option>
-                </select>
-              </label>
               <label className="block">
                 <span className="label">{tr('Who')}</span>
                 <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="input">
@@ -254,7 +285,7 @@ export default function Broadcast() {
                 {b.status === 'waiting' && WAIT_NOTE[b.note] && <p className="mt-1 text-xs text-yellow-800 dark:text-yellow-200">{WAIT_NOTE[b.note]}</p>}
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-muted">
-                    {when(b.createdAt)} · {b.platform === 'all' ? tr('WhatsApp and Telegram') : b.platform === 'telegram' ? 'Telegram' : 'WhatsApp'}
+                    {when(b.createdAt)} · {targetName(b.platform)}
                   </p>
                   {(b.status === 'sending' || b.status === 'waiting') && (
                     <button type="button" onClick={() => stop(b.id)} className="btn-secondary min-h-[32px] px-3 text-xs sm:min-h-[32px]">

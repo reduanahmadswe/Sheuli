@@ -23,8 +23,8 @@ Meta ──HTTPS──▶ nginx ──▶ gateway.js  /api/webhooks/messenger
 - Page tokens are encrypted (AES-256-GCM) in the master database and never
   sent to the browser. Contact ids look like `fb:<pageId>:<psid>` and
   `ig:<instagramId>:<igsid>`.
-- Messenger and Instagram contacts are never included in broadcasts (Meta
-  allows replies only within 24 hours of the person's last message).
+- Broadcasts reach Messenger and Instagram contacts only if they wrote within
+  the last 23 hours (Meta's 24-hour window); anyone else is left out or skipped.
 - Tests: `backend/tests/meta.test.mjs` (`npm test --prefix backend`).
 
 ## Server environment (`~/Sheuli/.env`, never in git)

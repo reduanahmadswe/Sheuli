@@ -51,8 +51,10 @@ shown once on the connect screen; we store only the Pages the owner chose.
 Sheuli's core feature: it replies to messages that customers send to the
 business's Facebook Page. When a customer writes, Sheuli writes a short answer
 using the shop's own price list and rules and sends it with the Send API within
-the 24-hour standard messaging window. We only respond to messages the customer
-started; we never send promotional or broadcast messages. The owner can switch
+the 24-hour standard messaging window. We only message people who wrote to the
+Page first. The owner can also send one notice or offer to the people who
+messaged the Page within the last 24 hours; nothing is ever sent outside that
+window, and anyone can reply STOP to stop these notices. The owner can switch
 replies off at any time or disconnect the Page.
 ```
 
@@ -84,8 +86,8 @@ route Instagram Direct messages to the right shop.
 Sheuli answers Instagram Direct messages sent to the business's Instagram
 professional account, the same way it answers Messenger: only replies to
 messages the customer started, within the 24-hour window, using the shop's own
-information. Conversations appear in the owner's Sheuli inbox. No promotional
-messages are sent.
+information. Conversations appear in the owner's Sheuli inbox. Nothing is sent
+outside that window.
 ```
 
 ### public_profile

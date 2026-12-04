@@ -40,11 +40,10 @@ const NAV_ITEMS = [
 // All five fit the phone tab bar; buying credit sits in the "More" menu.
 const TAB_ITEMS = NAV_ITEMS;
 const MORE_ITEMS = [{ to: '/billing', label: tr('Buy credit'), icon: LuWallet }];
-const BROADCAST_ITEM = { to: '/broadcast', label: tr('Broadcast'), short: tr('Broadcast'), icon: LuMegaphone };
 
 // Shown to business accounts only.
 const BUSINESS_ITEMS = [
-  BROADCAST_ITEM,
+  { to: '/broadcast', label: tr('Broadcast'), short: tr('Broadcast'), icon: LuMegaphone },
   { to: '/email', label: tr('Email'), short: tr('Email'), icon: LuMail },
   { to: '/orders', label: tr('Orders'), short: tr('Orders'), icon: LuShoppingBag },
   { to: '/products', label: tr('Products'), short: tr('Products'), icon: LuPackage }
@@ -121,7 +120,7 @@ function MoreMenu({ signedIn, onLogout }) {
   const ref = useRef(null);
   const location = useLocation();
   const { user } = useAccount();
-  const moreItems = user?.accountType === 'business' ? [...BUSINESS_ITEMS, ...MORE_ITEMS] : [BROADCAST_ITEM, ...MORE_ITEMS];
+  const moreItems = user?.accountType === 'business' ? [...BUSINESS_ITEMS, ...MORE_ITEMS] : MORE_ITEMS;
 
   useEffect(() => setOpen(false), [location.pathname]);
   useEffect(() => {
@@ -195,7 +194,7 @@ export default function Layout({ children }) {
   // connection, no credit.
   const admin = isSuperAdmin(user);
   const business = user?.accountType === 'business';
-  const navItems = admin ? [] : business ? [...NAV_ITEMS.slice(0, 3), ...BUSINESS_ITEMS, ...NAV_ITEMS.slice(3)] : [...NAV_ITEMS.slice(0, 3), BROADCAST_ITEM, ...NAV_ITEMS.slice(3)];
+  const navItems = admin ? [] : business ? [...NAV_ITEMS.slice(0, 3), ...BUSINESS_ITEMS, ...NAV_ITEMS.slice(3)] : NAV_ITEMS;
   const signedIn = Boolean(user) && !admin;
 
   // Keep the credit balance and bot state fresh.
