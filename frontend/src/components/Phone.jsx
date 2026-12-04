@@ -61,7 +61,7 @@ export function Bubble({ out, sender, time, children, className = '' }) {
       {sender && <p className="mb-0.5 text-[11px] font-semibold text-[#B54708] dark:text-[#FDBA74]">{sender}</p>}
       {children}
       {time && (
-        <p className="mt-0.5 flex items-center justify-end gap-1 text-[10px] tabular-nums text-[#667781] dark:text-[#8696A0]">
+        <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] tabular-nums text-[#54656F] dark:text-[#8696A0]">
           {time}
           {out && <ReadTicks />}
         </p>
@@ -91,7 +91,7 @@ export function PhoneFrame({ time, avatar, name, status, composer, children, cla
           {avatar}
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-[15px] font-semibold">{name}</p>
-            <p className="truncate text-[12px] text-[#667781] dark:text-[#8696A0]">{status}</p>
+            <p className="truncate text-[12px] text-[#54656F] dark:text-[#8696A0]">{status}</p>
           </div>
         </div>
         {children}

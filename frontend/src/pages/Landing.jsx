@@ -103,10 +103,10 @@ function BusyPicture() {
   return (
     <ol className="space-y-2 rounded-2xl bg-soft p-3" aria-label={tr('Checks your mode, then your calendar, then your schedule.')}>
       {rows.map(([Icon, label, value, first]) => (
-        <li key={label} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${first ? 'border border-saffron/40 bg-card' : 'opacity-75'}`}>
+        <li key={label} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${first ? 'border border-saffron/40 bg-card' : ''}`}>
           <Icon className={`h-4 w-4 shrink-0 ${first ? 'text-accent-strong' : 'text-muted'}`} aria-hidden="true" />
           <span className="text-muted">{label}</span>
-          <span className="ml-auto truncate font-medium text-ink">{value}</span>
+          <span className={`ml-auto truncate font-medium ${first ? 'text-ink' : 'text-muted'}`}>{value}</span>
         </li>
       ))}
     </ol>
@@ -265,7 +265,7 @@ function useConversation(ref) {
 function WritingDots() {
   return (
     <span className="flex items-center gap-1.5 py-1" aria-hidden="true">
-      <span className="text-[12px] text-[#667781] dark:text-[#8696A0]">writing</span>
+      <span className="text-[12px] text-[#54656F] dark:text-[#8696A0]">writing</span>
       {[0, 1, 2].map((i) => (
         <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#8696a0]" style={{ animationDelay: `${i * 160}ms` }} />
       ))}
@@ -452,7 +452,7 @@ export default function Landing() {
             <ol className="mt-12 grid gap-10 md:grid-cols-3">
               {STEPS.map((s, i) => (
                 <li key={s.title}>
-                  <span className="font-display text-[40px] leading-none text-saffron tabular-nums">{i + 1}</span>
+                  <span className="font-display text-[40px] leading-none text-accent-strong tabular-nums">{i + 1}</span>
                   <h3 className="mt-4 font-medium text-ink">{s.title}</h3>
                   <p className="mt-1 text-sm leading-6 text-muted">{s.text}</p>
                 </li>
@@ -486,7 +486,7 @@ export default function Landing() {
                   ))}
                 </ul>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-6 text-center">
+              <div className="border-t border-white/15 pt-8 text-center lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0">
                 <p className="text-sm text-white/70">{tr('Free to start')}</p>
                 <p className="mt-2 font-display text-[56px] font-normal leading-none tabular-nums">10,000</p>
                 <p className="mt-1 text-sm text-white/75">{tr('free points on sign up')}</p>

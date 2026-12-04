@@ -187,7 +187,7 @@ export default function HeroHub() {
                 <node.icon className="h-4 w-4 sm:h-5 sm:w-5" style={{ color: node.tint }} aria-hidden="true" />
               </span>
               <span className="text-xs font-semibold leading-none sm:text-sm">{node.name}</span>
-              {node.note && <span className="text-[10px] leading-none text-muted">{node.note}</span>}
+              {node.note && <span className="text-[11px] leading-none text-muted">{node.note}</span>}
             </button>
           );
         })}
@@ -224,7 +224,7 @@ export default function HeroHub() {
               {story.reply}
             </p>
           </div>
-          <p className="hub-pop ml-auto flex w-fit items-center gap-1.5 rounded-full border border-emerald-600/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300" style={{ '--delay': '2.6s' }}>
+          <p className="hub-pop ml-auto flex w-fit items-center gap-1.5 rounded-full border border-emerald-600/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300" style={{ '--delay': '2.6s' }}>
             <LuCheck className="h-3.5 w-3.5" aria-hidden="true" />
             {story.done}
           </p>

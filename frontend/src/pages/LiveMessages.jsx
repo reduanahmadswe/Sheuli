@@ -138,7 +138,7 @@ function MessageBubble({ msg }) {
           )}
           {msg.body}
         </div>
-        <span className={`px-1 text-[10px] text-muted/70 ${isOut ? 'text-right' : 'text-left'}`}>
+        <span className={`px-1 text-[11px] text-muted ${isOut ? 'text-right' : 'text-left'}`}>
           {msg.status === 'owner' && tr('You · ')}
           {formatTime(msg.created_at || msg.createdAt)}
         </span>

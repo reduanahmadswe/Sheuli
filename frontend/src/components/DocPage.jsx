@@ -60,7 +60,7 @@ export default function DocPage({ title, updated, intro, sections, children }) {
               {sections?.map((s) => (
                 <section key={s.title} id={slug(s.title)} className="scroll-mt-24 border-t border-line py-8 first:border-t-0 first:pt-0">
                   <h2 className="text-xl font-medium text-brand">{s.title}</h2>
-                  <div className="mt-3 space-y-4 text-[15px] leading-7 text-ink/85">
+                  <div className="mt-3 max-w-[36rem] space-y-4 text-[15px] leading-7 text-ink/85">
                     {s.body.map((part, i) =>
                       Array.isArray(part) ? (
                         <ul key={i} className="list-disc space-y-1.5 pl-5 marker:text-muted">

@@ -19,7 +19,7 @@ import Logo from './Logo.jsx';
 import SettingsTabs, { SETTINGS_PATHS } from './SettingsTabs.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import LanguageToggle from './LanguageToggle.jsx';
-import { AppFooter, MadeBy } from './Footer.jsx';
+import { MadeBy } from './Footer.jsx';
 import useAuth from '../hooks/useAuth.js';
 import getSocket, { closeSocket } from '../lib/socket.js';
 import { setAssistantName, useAssistantName } from '../lib/identity.js';
@@ -342,7 +342,6 @@ export default function Layout({ children }) {
             {!admin && SETTINGS_PATHS.includes(location.pathname) && <SettingsTabs />}
             {children}
             </div>
-            <AppFooter />
           </div>
         </main>
       </div>

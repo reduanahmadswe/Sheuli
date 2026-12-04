@@ -28,7 +28,7 @@ export default function BusinessShowcase() {
           <ol className="space-y-6">
             {ORDER_STEPS.map(([title, text], i) => (
               <li key={title} className="flex gap-4">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-saffron/10 font-semibold tabular-nums text-saffron">{i + 1}</span>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-saffron/10 font-semibold tabular-nums text-accent-strong">{i + 1}</span>
                 <span>
                   <span className="block font-medium text-ink">{title}</span>
                   <span className="mt-1 block text-sm leading-6 text-muted">{text}</span>

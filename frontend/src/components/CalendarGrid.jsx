@@ -54,7 +54,7 @@ export function TimeGrid({ days, events, timezone, onDay, onSlot, onEvent }) {
         </div>
         {perDay.some((list) => list.some((x) => x.allDay)) && (
           <div className="grid border-b border-line pr-2" style={columns}>
-            <span className="py-1 pr-2 text-right text-[10px] text-muted">{tr('All day')}</span>
+            <span className="py-1 pr-2 text-right text-[11px] text-muted">{tr('All day')}</span>
             {perDay.map((list, i) => (
               <div key={days[i]} className="min-w-0 space-y-1 border-l border-line p-1">
                 {list.filter((x) => x.allDay).map(({ event }) => (
@@ -71,7 +71,7 @@ export function TimeGrid({ days, events, timezone, onDay, onSlot, onEvent }) {
             <div>
               {HOURS.map((h) => (
                 <div key={h} style={{ height: HOUR }} className="relative">
-                  {h > 0 && <span className="absolute -top-2 right-2 whitespace-nowrap text-[10px] text-muted">{hourLabel(h)}</span>}
+                  {h > 0 && <span className="absolute -top-2 right-2 whitespace-nowrap text-[11px] text-muted">{hourLabel(h)}</span>}
                 </div>
               ))}
             </div>
