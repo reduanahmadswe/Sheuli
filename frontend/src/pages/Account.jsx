@@ -8,6 +8,7 @@ import ConfirmTypeChange from '../components/ConfirmTypeChange.jsx';
 import BusinessForm from '../components/BusinessForm.jsx';
 import GoogleButton from '../components/GoogleButton.jsx';
 import TelegramCard, { telegramStateLabel, useTelegram } from '../components/TelegramCard.jsx';
+import MetaCard, { META_RESULTS, metaStateLabel, useMeta } from '../components/MetaCard.jsx';
 import WhatsAppCard from '../components/WhatsAppCard.jsx';
 import SecurityCard from '../components/SecurityCard.jsx';
 import { googleError, googleUrl } from '../lib/google.js';
@@ -56,6 +57,7 @@ export default function Account() {
   const [params] = useSearchParams();
   const [info, setInfo] = useState(null);
   const telegram = useTelegram();
+  const meta = useMeta();
   const [whatsapp, setWhatsapp] = useState('');
   const [password, setPassword] = useState('');
   const [nextType, setNextType] = useState(null);
@@ -64,6 +66,8 @@ export default function Account() {
   const [notice, setNotice] = useState(() => {
     if (params.get('error')) return { text: googleError(params.get('error')), error: true };
     if (params.get('google') === 'linked') return { text: tr('Google account connected.') };
+    const metaResult = META_RESULTS[params.get('meta')];
+    if (metaResult) return { ...metaResult, text: tr(metaResult.text) };
     return null;
   });
 
@@ -137,6 +141,9 @@ export default function Account() {
           <Integration id="telegram" name="Telegram" good={telegram.info?.state === 'running'} status={telegram.failed ? tr('Not available right now') : telegramStateLabel(telegram.info)} open={openPanel === 'telegram'} onToggle={() => toggle('telegram')}>
             <p className="mb-3 text-sm text-muted">{tr('A second channel beside WhatsApp, with the same assistant, contacts, drafts, reminders and credit.')}</p>
             <TelegramCard telegram={telegram} onNotice={setNotice} />
+          </Integration>
+          <Integration id="meta" name={tr('Facebook & Instagram')} good={meta.info?.pages.length > 0} status={metaStateLabel(meta)} open={openPanel === 'meta'} onToggle={() => toggle('meta')}>
+            <MetaCard meta={meta} onNotice={setNotice} />
           </Integration>
           {user.accountType === 'business' && (
             <Integration id="gmail" name="Gmail" good={gmail?.connected} status={gmail?.connected ? gmail.email : tr('Not connected')} open={openPanel === 'gmail'} onToggle={() => toggle('gmail')}>

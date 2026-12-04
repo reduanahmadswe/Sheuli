@@ -2,7 +2,7 @@ import { LuChevronUp, LuChevronDown } from 'react-icons/lu';
 import { useAssistantName } from '../lib/identity.js';
 import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
-import { getDisplayName, isTelegramId } from '../lib/formatContact.js';
+import { getDisplayName, channelName } from '../lib/formatContact.js';
 import Insights from '../components/Insights.jsx';
 import { tr, dateLocale } from '../lib/i18n.js';
 
@@ -216,7 +216,7 @@ export default function Logs() {
                   <td data-label="Time" className="whitespace-nowrap px-4 py-3 text-muted">{formatDate(log.created_at)}</td>
                   <td data-label="Contact" className="px-4 py-3 text-ink">
                     <span>{getDisplayName(log.contact_name, null, log.contact_id)}</span>
-                    <span className="block text-xs text-muted">{isTelegramId(log.contact_id) ? 'Telegram' : 'WhatsApp'}</span>
+                    <span className="block text-xs text-muted">{channelName(log.contact_id)}</span>
                   </td>
                   <td data-label="Direction" className="px-4 py-3 text-muted">{log.direction === 'in' ? tr('Received') : tr('Sent')}</td>
                   <td data-label="Message" className="px-4 py-3 text-muted sm:max-w-xs sm:truncate" title={log.body}>

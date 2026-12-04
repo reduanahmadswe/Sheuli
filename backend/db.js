@@ -3,6 +3,7 @@ import Database from 'better-sqlite3';
 import config from './config.js';
 import { resolveModel } from './models.js';
 import logger from './logger.js';
+import { platformSql } from './platforms/ids.js';
 import { getZonedDateKey, getZonedDayBoundsUtc, toSqliteUtc } from './schedule.js';
 
 fs.mkdirSync(config.dataDir, { recursive: true });
@@ -409,7 +410,7 @@ export function isRawId(str) {
   if (!str) return true;
   const s = String(str).trim();
   if (s.includes('@c.us') || s.includes('@lid') || s.includes('@g.us') || s.includes('@newsletter')) return true;
-  if (/^tg:-?\d+$/.test(s)) return true;
+  if (/^tg:-?\d+$/.test(s) || /^(fb|ig):\d+:\d+$/.test(s)) return true;
   if (/^\d{10,}$/.test(s)) return true;
   return false;
 }
@@ -564,8 +565,7 @@ export function markContactRead(id) {
 // Wipes one channel's chats and memory, e.g. when its account is switched. The
 // other channel's history stays.
 export function clearChatHistory(platform) {
-  // Telegram ids carry a prefix (platforms/ids.js); everything else is WhatsApp.
-  const test = platform === 'telegram' ? "LIKE 'tg:%'" : "NOT LIKE 'tg:%'";
+  // Other channels' ids carry a prefix (platforms/ids.js); everything else is WhatsApp.
   db.transaction(() => {
     for (const [table, column] of [
       ['messages', 'contact_id'],
@@ -576,7 +576,7 @@ export function clearChatHistory(platform) {
       ['reminders', 'contact_id'],
       ['order_drafts', 'contact_id']
     ]) {
-      db.prepare(`DELETE FROM ${table} WHERE ${column} ${test}`).run();
+      db.prepare(`DELETE FROM ${table} WHERE ${platformSql(column, platform)}`).run();
     }
   })();
   logger.info({ platform }, 'Wiped chat history and conversation memory');
@@ -910,8 +910,7 @@ export function getInsights(days, now = new Date()) {
 export function getLogs({ status, contactId, platform, limit = 200, offset = 0 } = {}) {
   let query = 'SELECT * FROM messages WHERE 1=1';
   const params = [];
-  if (platform === 'telegram') query += " AND contact_id LIKE 'tg:%'";
-  if (platform === 'whatsapp') query += " AND contact_id NOT LIKE 'tg:%'";
+  if (['telegram', 'whatsapp', 'messenger', 'instagram'].includes(platform)) query += ` AND ${platformSql('contact_id', platform)}`;
   if (status) {
     query += ' AND status = ?';
     params.push(status);

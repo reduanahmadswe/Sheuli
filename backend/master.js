@@ -194,6 +194,20 @@ function migrateMasterDb(d) {
       connected_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- Facebook Pages (and the Instagram account linked to each) connected
+    -- through Meta. A page belongs to one user. The page token is encrypted.
+    CREATE TABLE IF NOT EXISTS meta_pages (
+      page_id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      page_name TEXT NOT NULL DEFAULT '',
+      ig_id TEXT,
+      ig_username TEXT NOT NULL DEFAULT '',
+      page_token TEXT NOT NULL,
+      connected_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS meta_pages_user ON meta_pages (user_id);
+    CREATE INDEX IF NOT EXISTS meta_pages_ig ON meta_pages (ig_id);
+
     -- Gmail access (business accounts), apart from the others for the same reason.
     CREATE TABLE IF NOT EXISTS google_gmail (
       user_id INTEGER PRIMARY KEY,
@@ -599,6 +613,34 @@ export function updateGmailAccess(userId, { accessToken, expiresAt }) {
 
 export function deleteGmailConnection(userId) {
   requireDb().prepare('DELETE FROM google_gmail WHERE user_id = ?').run(userId);
+}
+
+// ── Meta (Facebook Pages and Instagram) ──
+export function listMetaPages(userId) {
+  return requireDb().prepare('SELECT * FROM meta_pages WHERE user_id = ? ORDER BY connected_at').all(userId);
+}
+
+export function getMetaPage(pageId) {
+  return requireDb().prepare('SELECT * FROM meta_pages WHERE page_id = ?').get(String(pageId)) || null;
+}
+
+export function getMetaPageByInstagram(igId) {
+  return requireDb().prepare('SELECT * FROM meta_pages WHERE ig_id = ?').get(String(igId)) || null;
+}
+
+export function saveMetaPage({ pageId, userId, pageName = '', igId = null, igUsername = '', pageToken }) {
+  requireDb()
+    .prepare(
+      `INSERT INTO meta_pages (page_id, user_id, page_name, ig_id, ig_username, page_token)
+       VALUES (@pageId, @userId, @pageName, @igId, @igUsername, @pageToken)
+       ON CONFLICT(page_id) DO UPDATE SET user_id = @userId, page_name = @pageName, ig_id = @igId,
+         ig_username = @igUsername, page_token = @pageToken, connected_at = datetime('now')`
+    )
+    .run({ pageId: String(pageId), userId, pageName, igId: igId ? String(igId) : null, igUsername, pageToken });
+}
+
+export function deleteMetaPage(userId, pageId) {
+  return requireDb().prepare('DELETE FROM meta_pages WHERE user_id = ? AND page_id = ?').run(userId, String(pageId)).changes > 0;
 }
 
 export function closeMasterDb() {

@@ -32,7 +32,7 @@ export function deleteAccount({ userId, tenantsDir }) {
   db.transaction(() => {
     db.prepare('DELETE FROM business_members WHERE user_id = ? OR business_id IN (SELECT id FROM businesses WHERE owner_user_id = ?)').run(userId, userId);
     db.prepare('DELETE FROM businesses WHERE owner_user_id = ?').run(userId);
-    for (const table of ['google_calendar', 'google_sheets', 'google_gmail']) {
+    for (const table of ['google_calendar', 'google_sheets', 'google_gmail', 'meta_pages']) {
       db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
     }
     db.prepare(

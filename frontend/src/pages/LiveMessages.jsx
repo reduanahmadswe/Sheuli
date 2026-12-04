@@ -7,7 +7,7 @@ import getSocket from '../lib/socket.js';
 import Logo from '../components/Logo.jsx';
 import ContactDetails from '../components/ContactDetails.jsx';
 import ReplyBox from '../components/ReplyBox.jsx';
-import { getDisplayName, formatPhoneNumber, isTelegramId } from '../lib/formatContact.js';
+import { getDisplayName, formatPhoneNumber, isTelegramId, channelName } from '../lib/formatContact.js';
 import { tr, dateLocale } from '../lib/i18n.js';
 
 const STATUS_TAG = {
@@ -97,7 +97,7 @@ function ChatListItem({ chat, active, onClick }) {
         </div>
         <div className="flex items-center justify-between gap-2">
           <p className="truncate text-xs text-muted">
-            {isTelegramId(chat.contactId) && <span className="font-semibold">Telegram · </span>}
+            {channelName(chat.contactId) !== 'WhatsApp' && <span className="font-semibold">{channelName(chat.contactId)} · </span>}
             {preview}
           </p>
           {chat.unreadCount > 0 && (

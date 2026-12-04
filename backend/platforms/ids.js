@@ -3,10 +3,37 @@
 // every other channel adds a prefix. Dependency-free.
 export const TELEGRAM_PREFIX = 'tg:';
 
-export const PLATFORM_LABELS = { whatsapp: 'WhatsApp', telegram: 'Telegram' };
+export const MESSENGER_PREFIX = 'fb:';
+export const INSTAGRAM_PREFIX = 'ig:';
+
+export const PLATFORM_LABELS = { whatsapp: 'WhatsApp', telegram: 'Telegram', messenger: 'Messenger', instagram: 'Instagram' };
+
+const PREFIXES = { telegram: TELEGRAM_PREFIX, messenger: MESSENGER_PREFIX, instagram: INSTAGRAM_PREFIX };
 
 export function platformOf(contactId) {
-  return String(contactId || '').startsWith(TELEGRAM_PREFIX) ? 'telegram' : 'whatsapp';
+  const id = String(contactId || '');
+  for (const [platform, prefix] of Object.entries(PREFIXES)) if (id.startsWith(prefix)) return platform;
+  return 'whatsapp';
+}
+
+// An SQL condition on an id column for one channel. WhatsApp is everything
+// without a prefix. Only fixed strings go in, never user input.
+export function platformSql(column, platform) {
+  if (PREFIXES[platform]) return `${column} LIKE '${PREFIXES[platform]}%'`;
+  if (platform === 'whatsapp') return Object.values(PREFIXES).map((p) => `${column} NOT LIKE '${p}%'`).join(' AND ');
+  return '1=1';
+}
+
+// Messenger and Instagram ids carry the page (or Instagram account) the
+// person wrote to, so a reply goes out through the same one:
+// fb:<pageId>:<psid>, ig:<instagramId>:<igsid>.
+export const metaContactId = (platform, accountId, senderId) =>
+  `${platform === 'instagram' ? INSTAGRAM_PREFIX : MESSENGER_PREFIX}${accountId}:${senderId}`;
+
+export function parseMetaContactId(contactId) {
+  const match = /^(fb|ig):(\d{1,30}):(\d{1,40})$/.exec(String(contactId || ''));
+  if (!match) return null;
+  return { platform: match[1] === 'ig' ? 'instagram' : 'messenger', accountId: match[2], senderId: match[3] };
 }
 
 export const platformLabel = (contactId) => PLATFORM_LABELS[platformOf(contactId)];

@@ -1575,5 +1575,20 @@ export default {
   'Could not load alerts': 'অ্যালার্ট লোড করা গেল না',
   'Could not do that': 'করা গেল না',
   'Could not send. Please try again.': 'পাঠানো গেল না। আবার চেষ্টা করুন।',
-  'Contact not found': 'কন্টাক্ট পাওয়া যায়নি'
+  'Contact not found': 'কন্টাক্ট পাওয়া যায়নি',
+  '{n} Pages': '{n}টি পেজ',
+  'Disconnect {name}? Sheuli stops answering its Messenger and Instagram messages.': '{name} ডিসকানেক্ট করবেন? এর Messenger আর Instagram মেসেজের উত্তর Sheuli আর দেবে না।',
+  'Facebook and Instagram are not set up on this server yet.': 'এই সার্ভারে Facebook আর Instagram এখনো চালু করা হয়নি।',
+  'Answers messages sent to your Facebook Page, and to the Instagram business account linked to it. Replies go out only within 24 hours of the customer’s last message.': 'আপনার Facebook পেজ আর তার সাথে যুক্ত Instagram বিজনেস অ্যাকাউন্টের মেসেজের উত্তর দেয়। কাস্টমারের শেষ মেসেজের ২৪ ঘণ্টার মধ্যেই শুধু উত্তর যায়।',
+  'Messenger and Instagram @{username}': 'Messenger আর Instagram @{username}',
+  'Messenger only. No Instagram account is linked to this Page.': 'শুধু Messenger। এই পেজের সাথে কোনো Instagram অ্যাকাউন্ট যুক্ত নেই।',
+  'Connect another Page': 'আরেকটি পেজ যুক্ত করুন',
+  'Connect Facebook Page': 'Facebook পেজ যুক্ত করুন',
+  'Facebook & Instagram': 'Facebook ও Instagram',
+  'Facebook Page connected.': 'Facebook পেজ যুক্ত হয়েছে।',
+  'Connecting was cancelled.': 'যুক্ত করা বাতিল হয়েছে।',
+  'That took too long. Please try connecting again.': 'অনেক সময় লেগেছে। আবার যুক্ত করার চেষ্টা করুন।',
+  'No Facebook Page was shared. Connect again and choose at least one Page.': 'কোনো Facebook পেজ দেওয়া হয়নি। আবার যুক্ত করে অন্তত একটি পেজ বেছে নিন।',
+  'That Page is already connected to another Sheuli account.': 'এই পেজটি আগেই অন্য একটি Sheuli অ্যাকাউন্টে যুক্ত আছে।',
+  'Facebook did not finish connecting. Please try again.': 'Facebook যুক্ত করা শেষ হয়নি। আবার চেষ্টা করুন।'
 };

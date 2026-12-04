@@ -7,7 +7,7 @@ import logger from './logger.js';
 import config from './config.js';
 import { getDb, getSetting, setSetting, getContact, logMessage } from './db.js';
 import { getPlatform } from './platforms/registry.js';
-import { platformOf } from './platforms/ids.js';
+import { platformOf, platformSql } from './platforms/ids.js';
 
 let ioRef = null;
 export function setBroadcastIo(io) {
@@ -56,7 +56,12 @@ export function saveBroadcastSettings({ dailyLimit, footer }) {
 
 // ── Who gets it ─────────────────────────────────────────────────────────
 
-const platformWhere = (platform) => (platform === 'telegram' ? "AND c.id LIKE 'tg:%'" : platform === 'whatsapp' ? "AND c.id NOT LIKE 'tg:%'" : '');
+// Messenger and Instagram are never broadcast to: Meta allows replies only
+// within 24 hours of the person's last message.
+const platformWhere = (platform) =>
+  platform === 'all'
+    ? `AND NOT (${platformSql('c.id', 'messenger')}) AND NOT (${platformSql('c.id', 'instagram')})`
+    : `AND ${platformSql('c.id', platform)}`;
 
 // People only: no groups, no blocked or unsubscribed contacts. One person known
 // by two WhatsApp ids (phone and LID) gets one message.
@@ -73,7 +78,7 @@ export function audience({ platform = 'all', days = 0 } = {}) {
     .all();
   const seen = new Set();
   return rows.filter((c) => {
-    const key = c.id.startsWith('tg:') ? c.id : c.number ? `wa:${c.number}` : c.id;
+    const key = platformOf(c.id) !== 'whatsapp' ? c.id : c.number ? `wa:${c.number}` : c.id;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

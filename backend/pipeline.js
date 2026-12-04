@@ -429,7 +429,8 @@ async function replyToContact(job) {
     let sentSuccess = false;
     let lastErr = null;
 
-    if (shouldSendVoiceReply) {
+    // Channels that cannot send voice (Messenger, Instagram) skip paying for it.
+    if (shouldSendVoiceReply && adapter.sendsVoice !== false) {
       try {
         const audio = await generateVoiceReplyAudio(reply, settings.ttsVoice || 'nova');
         if (audio) {

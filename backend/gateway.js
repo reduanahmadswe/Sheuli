@@ -81,6 +81,7 @@ import { googleConfig, revokeToken } from './google.js';
 import { createGoogleAuth, createGoogleAccountRoutes } from './googleAuth.js';
 import { validateBusiness } from './business.js';
 import { mountFrontend } from './frontend.js';
+import { mountMeta, connectEnvPage } from './meta/gatewayRoutes.js';
 import { isSuperAdmin, canHaveBot, isProtectedAccount, roleChangeError } from './roles.js';
 import {
   ensureBillingSchema,
@@ -1092,6 +1093,51 @@ app.use('/api/admin', admin);
 
 // ── Forward everything else to the user's own bot ──
 const proxy = httpProxy.createProxyServer({ xfwd: true });
+// ── Messenger and Instagram (Meta) ──
+// A JSON call to one user's bot, starting it if needed (webhooks can arrive
+// while it is stopped).
+async function sendToBot(userId, method, pathname, payload) {
+  let bot = startBot(userId);
+  for (let i = 0; i < 40 && bot.proc && !bot.ready; i += 1) {
+    await new Promise((r) => setTimeout(r, 500));
+    bot = bots.get(Number(userId)) || bot;
+  }
+  if (!bot.proc || !bot.ready) throw new Error(bot.error || 'Bot is not running');
+  const body = JSON.stringify(payload || {});
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port: bot.port,
+        path: pathname,
+        method,
+        timeout: 15_000,
+        headers: { 'x-internal-auth': INTERNAL_SECRET, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }
+      },
+      (res) => {
+        res.resume();
+        if (res.statusCode >= 200 && res.statusCode < 300) resolve(res.statusCode);
+        else reject(new Error(`Bot answered ${res.statusCode}`));
+      }
+    );
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('Bot did not answer in time')));
+    req.end(body);
+  });
+}
+
+mountMeta(app, {
+  requireUser,
+  currentUser,
+  canHaveBot,
+  sendToBot,
+  publicUrl: (req) => appUrl(req, env),
+  stateSecret: SESSION_SECRET,
+  log,
+  env
+});
+connectEnvPage({ env, getUserByEmail, log }).catch((err) => log.warn({ err: err?.message || String(err) }, 'Could not connect the page from META_PAGE_ACCESS_TOKEN'));
+
 proxy.on('error', (err, req, res) => {
   log.warn({ err: err.message, url: req.url }, 'Proxy error');
   if (res && typeof res.writeHead === 'function' && !res.headersSent) {
@@ -1103,6 +1149,8 @@ proxy.on('error', (err, req, res) => {
 });
 
 function forward(req, res) {
+  // Only the gateway itself talks to these bot routes.
+  if (req.originalUrl.startsWith('/api/meta-internal')) return res.status(404).json({ error: 'Not found' });
   const user = currentUser(req);
   if (!user) return res.status(401).json({ error: 'Not authenticated' });
   if (isSuperAdmin(user)) return res.status(403).json({ error: NO_BOT_FOR_ADMIN });
