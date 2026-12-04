@@ -1365,5 +1365,10 @@ export default {
   'Auto-on at night': 'রাতে নিজে থেকে চালু',
   'No conversations yet. Chats appear here when someone messages you.': 'এখনো কোনো কথোপকথন নেই। কেউ মেসেজ দিলে চ্যাট এখানে দেখাবে।',
   'In WhatsApp, open “Message yourself”, send a command such as /on, and the reply arrives in the same chat.':
-    'WhatsApp-এ “Message yourself” খুলুন, /on-এর মতো একটা কমান্ড পাঠান, উত্তর একই চ্যাটে আসবে।'
+    'WhatsApp-এ “Message yourself” খুলুন, /on-এর মতো একটা কমান্ড পাঠান, উত্তর একই চ্যাটে আসবে।',
+  'Tap anywhere to close': 'বন্ধ করতে যেকোনো জায়গায় চাপুন',
+  'Full screen': 'ফুল স্ক্রিন',
+  'Show QR full screen': 'QR ফুল স্ক্রিনে দেখুন',
+  'Show the Bangla QR full screen': 'বাংলা QR ফুল স্ক্রিনে দেখুন',
+  'Show the QR full screen': 'QR ফুল স্ক্রিনে দেখুন'
 };

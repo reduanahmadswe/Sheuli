@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { LuCheck, LuCopy, LuLoaderCircle, LuClock, LuCircleCheck, LuCircleX } from 'react-icons/lu';
+import { useCallback, useEffect, useState } from 'react';
+import { LuCheck, LuCopy, LuLoaderCircle, LuClock, LuCircleCheck, LuCircleX, LuMaximize2, LuX } from 'react-icons/lu';
 import api from '../lib/api.js';
 import { setAccount, useAccount, formatUsd } from '../lib/account.js';
 import { tr, dateLocale } from '../lib/i18n.js';
@@ -67,7 +67,57 @@ function Step({ n, title, children }) {
   );
 }
 
+// A QR shown edge to edge on a black screen, as big and bright as the phone
+// allows, so another phone's camera reads it at once. Tap anywhere or press
+// Esc to close.
+function FullscreenImage({ image, onClose }) {
+  useEffect(() => {
+    if (!image) return undefined;
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [image, onClose]);
+
+  if (!image) return null;
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={image.alt}
+      onClick={onClose}
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))]"
+    >
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={tr('Close')}
+        className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+      >
+        <LuX className="h-6 w-6" aria-hidden="true" />
+      </button>
+      <img src={image.src} alt={image.alt} className={`max-h-full max-w-full object-contain ${image.padded ? 'rounded-2xl bg-white p-6' : 'rounded-xl'}`} />
+      <p className="mt-3 text-center text-sm text-white/70">{tr('Tap anywhere to close')}</p>
+    </div>
+  );
+}
+
+function ZoomHint() {
+  return (
+    <span className="pointer-events-none absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-xs font-medium text-white">
+      <LuMaximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+      {tr('Full screen')}
+    </span>
+  );
+}
+
 export default function BuyCredit() {
+  const [zoomed, setZoomed] = useState(null);
+  const closeZoom = useCallback(() => setZoomed(null), []);
   const { user } = useAccount();
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -122,6 +172,7 @@ export default function BuyCredit() {
 
   return (
     <div className="space-y-6">
+      <FullscreenImage image={zoomed} onClose={closeZoom} />
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="page-title">{tr('Buy credit')}</h1>
@@ -245,24 +296,63 @@ export default function BuyCredit() {
                   </dl>
                   {method.kind === 'banglaqr' ? (
                     <figure className="self-start sm:w-56">
-                      <img
-                        src="/payment/banglaqr-pay.jpg"
-                        alt={tr('Bangla QR to pay Bornosoft, number {number}', { number: method.accountNumber })}
-                        width="640"
-                        height="974"
-                        className="w-full rounded-xl border border-line"
-                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomed({
+                            src: '/payment/banglaqr-pay.jpg',
+                            alt: tr('Bangla QR to pay Bornosoft, number {number}', { number: method.accountNumber })
+                          })
+                        }
+                        aria-label={tr('Show the Bangla QR full screen')}
+                        className="relative block w-full rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        <img
+                          src="/payment/banglaqr-pay.jpg"
+                          alt={tr('Bangla QR to pay Bornosoft, number {number}', { number: method.accountNumber })}
+                          width="640"
+                          height="974"
+                          className="w-full rounded-xl border border-line"
+                        />
+                        <ZoomHint />
+                      </button>
                       <figcaption className="mt-2 text-center text-xs text-muted">{tr('Scan with any app: bKash, Nagad, Rocket, Cellfin or your bank')}</figcaption>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomed({
+                            src: '/payment/banglaqr-pay.jpg',
+                            alt: tr('Bangla QR to pay Bornosoft, number {number}', { number: method.accountNumber })
+                          })
+                        }
+                        className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-line text-sm font-semibold text-ink hover:border-accent/50"
+                      >
+                        <LuMaximize2 className="h-4 w-4" aria-hidden="true" /> {tr('Show QR full screen')}
+                      </button>
                     </figure>
                   ) : method.hasQr && (
                     <figure className="self-start rounded-xl border border-line bg-white p-3">
-                      <img
-                        src={`/api/billing/qr/${method.id}`}
-                        alt={tr('QR code to pay with {name}', { name: method.label || KIND[method.kind]?.name })}
-                        width="176"
-                        height="176"
-                        className="h-44 w-44 object-contain"
-                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomed({
+                            src: `/api/billing/qr/${method.id}`,
+                            alt: tr('QR code to pay with {name}', { name: method.label || KIND[method.kind]?.name }),
+                            padded: true
+                          })
+                        }
+                        aria-label={tr('Show the QR full screen')}
+                        className="relative block rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        <img
+                          src={`/api/billing/qr/${method.id}`}
+                          alt={tr('QR code to pay with {name}', { name: method.label || KIND[method.kind]?.name })}
+                          width="176"
+                          height="176"
+                          className="h-44 w-44 object-contain"
+                        />
+                        <ZoomHint />
+                      </button>
                       <figcaption className="mt-2 text-center text-xs text-neutral-600">{tr('Scan to pay')}</figcaption>
                     </figure>
                   )}
