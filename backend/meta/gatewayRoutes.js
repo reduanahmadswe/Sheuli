@@ -109,8 +109,10 @@ export function mountMeta(app, { requireUser, currentUser, canHaveBot, sendToBot
     } catch {
       return;
     }
+    const events = readWebhook(body);
+    log.info({ object: body?.object, events: events.length }, 'Meta webhook delivery');
     const byUser = new Map();
-    for (const event of readWebhook(body)) {
+    for (const event of events) {
       const page = event.platform === 'instagram' ? getMetaPageByInstagram(event.accountId) : getMetaPage(event.accountId);
       if (!page) {
         log.debug({ platform: event.platform, accountId: event.accountId }, 'Meta event for a page nobody connected');

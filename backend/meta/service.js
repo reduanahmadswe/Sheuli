@@ -72,6 +72,7 @@ export function receiveMetaEvents(events = []) {
 }
 
 async function handleEvent(event, page) {
+  logger.info({ platform: event.platform, echo: event.echo, hasText: Boolean(event.text), attachments: event.attachments?.length || 0 }, 'Meta message received');
   // Our own replies (and the owner's, from Meta's inbox) come back as echoes.
   if (event.echo || event.deleted) return;
   // A message from the page itself (Instagram can send these).
@@ -90,6 +91,10 @@ async function handleEvent(event, page) {
   }
   const described = describeMetaMessage(event);
   if (!described) return;
+  // Show "Seen" on the customer's side, like WhatsApp's blue ticks.
+  graph.senderAction(page.page_id, page.token, event.senderId, 'mark_seen').catch((err) =>
+    logger.debug({ err: err?.message }, 'Could not mark a Meta message as seen')
+  );
 
   const { file } = described;
   await receiveMessage({
