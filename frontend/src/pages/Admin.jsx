@@ -1,4 +1,4 @@
-import { LuCheck, LuTriangleAlert, LuRefreshCw, LuTrash2, LuPlus, LuMinus, LuShield, LuUserRound } from 'react-icons/lu';
+import { LuCheck, LuTriangleAlert, LuRefreshCw, LuTrash2, LuPlus, LuMinus, LuShield, LuUserRound, LuShieldCheck } from 'react-icons/lu';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../lib/api.js';
 import { useAccount, formatUsd, isSuperAdmin, POINTS_PER_USD } from '../lib/account.js';
@@ -6,6 +6,9 @@ import { tr } from '../lib/i18n.js';
 import AdminDashboard from '../components/AdminDashboard.jsx';
 import ConfirmWord from '../components/ConfirmWord.jsx';
 import AdminPayments from '../components/AdminPayments.jsx';
+import AdminUserSecurity, { TRIAL_LABEL, WHY } from '../components/AdminUserSecurity.jsx';
+import AdminActivity from '../components/AdminActivity.jsx';
+import AdminAlerts from '../components/AdminAlerts.jsx';
 
 const FIELD = 'input';
 const BUTTON =
@@ -23,7 +26,9 @@ function Stat({ label, value }) {
 const TABS = [
   { key: 'overview', label: tr('Overview') },
   { key: 'payments', label: tr('Payments') },
-  { key: 'accounts', label: tr('Accounts') }
+  { key: 'accounts', label: tr('Accounts') },
+  { key: 'activity', label: tr('Activity log') },
+  { key: 'alerts', label: tr('Alerts') }
 ];
 
 function Badge({ text, cls }) {
@@ -145,6 +150,7 @@ function idleDays(account) {
 }
 
 function AccountRow({ account, isMe, actions, flash, reload }) {
+  const [open, setOpen] = useState(false);
   const admin = isSuperAdmin(account);
   const status = admin
     ? account.disabled
@@ -164,9 +170,15 @@ function AccountRow({ account, isMe, actions, flash, reload }) {
             {account.protected && <Badge text={tr('Set in .env')} cls="bg-line text-muted" />}
             {status && <Badge text={status.text} cls={status.cls} />}
             {!admin && idleDays(account) >= IDLE_DAYS && <Badge text={tr('Not used for {n} days', { n: idleDays(account) })} cls="bg-yellow-500/15 text-yellow-700 dark:text-yellow-300" />}
+            {!admin && !account.emailVerified && <Badge text={tr('Email not confirmed')} cls="bg-line text-muted" />}
+            {!admin && account.trialStatus === 'blocked' && (
+              <Badge text={`${TRIAL_LABEL.blocked} · ${WHY[account.trialReason] || account.trialReason || ''}`} cls="bg-red-500/10 text-red-700 dark:text-red-300" />
+            )}
+            {!admin && account.trialStatus === 'pending' && <Badge text={TRIAL_LABEL.pending} cls="bg-saffron/15 text-accent-strong" />}
           </p>
           <p className="break-all text-sm text-muted">{account.email}</p>
           <p className="mt-1 text-xs text-muted">
+            {account.signupIp && <>{tr('IP')} {account.signupIp} · </>}
             {tr('Joined')}{' '}{account.createdAt?.slice(0, 10)}{' '}{tr('· Last login')}{' '}{account.lastLoginAt ? account.lastLoginAt.slice(0, 16) : tr('never')}
             {!admin && <>{' '}{tr('· Last used')}{' '}{account.lastUsed || tr('never')}</>}
           </p>
@@ -186,6 +198,9 @@ function AccountRow({ account, isMe, actions, flash, reload }) {
       {!admin && <CreditForm user={account} onDone={reload} flash={flash} />}
 
       <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={BUTTON}>
+          <LuShieldCheck className="h-3.5 w-3.5" />{' '}{open ? tr('Hide security') : tr('Security')}
+        </button>
         {!admin && (
           <button type="button" onClick={() => actions.restartBot(account)} disabled={account.disabled} className={BUTTON}>
             <LuRefreshCw className="h-3.5 w-3.5" />{' '}{tr('Restart bot')}
@@ -209,6 +224,7 @@ function AccountRow({ account, isMe, actions, flash, reload }) {
           </button>
         )}
       </div>
+      {open && <AdminUserSecurity account={account} flash={flash} onChange={reload} />}
     </div>
   );
 }
@@ -243,7 +259,7 @@ function PasswordCard({ flash }) {
         </label>
         <button
           type="submit"
-          disabled={!current || next.length < 6}
+          disabled={!current || next.length < 8}
           className="rounded-[10px] bg-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
         >
           {tr('Change password')}
@@ -323,6 +339,7 @@ export default function Admin() {
   ];
 
   const pending = data?.totals.pendingTopups || 0;
+  const unseenAlerts = data?.totals.unseenAlerts || 0;
 
   return (
     <div className="space-y-6">
@@ -333,7 +350,7 @@ export default function Admin() {
             {tr('Manage accounts, credit and roles. Super admins have no WhatsApp assistant of their own.')}
           </p>
         </div>
-        <nav role="tablist" aria-label={tr('Admin sections')} className="flex gap-1 self-start rounded-[10px] border border-line bg-soft p-1">
+        <nav role="tablist" aria-label={tr('Admin sections')} className="flex max-w-full gap-1 self-start overflow-x-auto rounded-[10px] border border-line bg-soft p-1">
           {TABS.map((t) => (
             <button
               key={t.key}
@@ -341,13 +358,16 @@ export default function Admin() {
               role="tab"
               aria-selected={tab === t.key}
               onClick={() => setTab(t.key)}
-              className={`inline-flex min-h-[36px] items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors ${
+              className={`inline-flex min-h-[36px] shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors ${
                 tab === t.key ? 'bg-card text-ink shadow-card' : 'text-muted hover:text-ink'
               }`}
             >
               {t.label}
               {t.key === 'payments' && pending > 0 && (
                 <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-white">{pending}</span>
+              )}
+              {t.key === 'alerts' && unseenAlerts > 0 && (
+                <span className="rounded-full bg-red-600 px-1.5 text-[11px] font-semibold tabular-nums text-white">{unseenAlerts}</span>
               )}
             </button>
           ))}
@@ -369,6 +389,10 @@ export default function Admin() {
       {tab === 'overview' && <AdminDashboard users={data?.totals} flash={flash} onOpenPayments={() => setTab('payments')} />}
 
       {tab === 'payments' && <AdminPayments flash={flash} onChange={load} />}
+
+      {tab === 'activity' && <AdminActivity flash={flash} />}
+
+      {tab === 'alerts' && <AdminAlerts flash={flash} onSeen={load} />}
 
       {tab === 'accounts' && data && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

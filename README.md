@@ -73,7 +73,7 @@ Edit `.env`:
 ```
 OPENAI_API_KEY=sk-...your-key...
 DASHBOARD_PASSWORD=choose-a-strong-password
-SESSION_SECRET=some-long-random-string
+SESSION_SECRET=output-of-openssl-rand-hex-32
 PORT=5000
 TIMEZONE=Asia/Dhaka
 
@@ -91,6 +91,10 @@ npm start
 Open **http://localhost:5000**, log in with your `DASHBOARD_PASSWORD`, and you'll land on the
 Overview page. The backend serves the built dashboard only when `NODE_ENV=production`
 (the Docker image sets it); for that run use `NODE_ENV=production npm start`.
+
+Optional settings for email (password reset, email check), Telegram/email alerts
+when a bot keeps crashing, HTTPS and the free-trial limits are explained at the
+end of `.env.example`.
 
 Day to day, run it the development way below instead.
 

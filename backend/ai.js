@@ -1,3 +1,4 @@
+import { ASK_OWNER_RULE, extractAskOwner } from './handoff.js';
 import OpenAI from 'openai';
 import config from './config.js';
 import { getAllSettings, getContact, listFacts } from './db.js';
@@ -142,6 +143,7 @@ export async function generateReply({
     owner: names.owner,
     personalContext: [
       business ? businessContext(business) : '',
+      settings.askOwnerEnabled !== false ? ASK_OWNER_RULE : '',
       knowledgeContext(settings.knowledge, business ? business.name : names.owner),
       shop?.rules,
       styleContext(settings.styleSamples),
@@ -207,11 +209,23 @@ export async function generateReply({
       }
     }
 
-    if (!reply) {
+    // The owner is asked; the customer never sees the marker.
+    const extracted = extractAskOwner(reply);
+    const { askOwner } = extracted;
+    const visible =
+      extracted.reply ||
+      (askOwner
+        ? languageHint === 'english'
+          ? 'Let me check that and get back to you shortly.'
+          : languageHint === 'banglish'
+            ? 'Ektu check kore apnake janacchi.'
+            : 'একটু দেখে আপনাকে জানাচ্ছি।'
+        : '');
+    if (!visible) {
       throw new Error('Empty completion from OpenAI');
     }
 
-    return { reply, model, ...usage, fallback: false };
+    return { reply: visible, askOwner, model, ...usage, fallback: false };
   } catch (err) {
     logger.error({ err: err.message, contactId }, 'OpenAI request failed, using fallback message');
 

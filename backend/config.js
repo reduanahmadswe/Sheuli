@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_MODEL } from './models.js';
+import { resolveSessionSecret } from './secrets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -55,7 +56,13 @@ export const config = {
   tenantId: Number(process.env.TENANT_ID) || null,
   internalSecret: process.env.INTERNAL_SECRET || '',
   masterDbPath: process.env.MASTER_DB_PATH || '',
-  sessionSecret: process.env.SESSION_SECRET || 'sheuli-dev-secret-change-me',
+  // Never a published default (secrets.js). In SaaS mode the gateway has
+  // already resolved it and passes it on.
+  sessionSecret: resolveSessionSecret({
+    env: process.env,
+    dir: path.join(storageDir, 'data'),
+    log: { warn: (msg) => console.warn(`[Sheuli] ${msg}`) } // eslint-disable-line no-console
+  }),
 
   isProduction: process.env.NODE_ENV === 'production',
 
@@ -101,7 +108,10 @@ export const config = {
     calendarShareLocation: false,
     telegramWelcomeEnabled: true, // answer /start with a welcome message
     telegramWelcome: '', // '' = the built-in greeting
-    telegramWhitelistOnly: false // answer only Telegram contacts the owner allowed
+    telegramWhitelistOnly: false, // answer only Telegram contacts the owner allowed
+    askOwnerEnabled: true, // tell the owner when the AI cannot answer (handoff.js)
+    broadcastDailyLimit: 150, // broadcast messages per day, to keep the number safe
+    broadcastFooter: 'আর এমন মেসেজ না চাইলে STOP লিখুন।'
   }
 };
 

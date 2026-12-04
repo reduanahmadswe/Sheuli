@@ -88,7 +88,9 @@ export function resolveGoogleSignIn({ profile, intent, accountType, adminEmail =
     password: '',
     credit: freeCredit,
     accountType,
-    google: profile
+    google: profile,
+    // With no credit given here, the gateway decides on the free trial.
+    trialStatus: freeCredit > 0 ? 'granted' : 'pending'
   });
   return { user, created: true };
 }
@@ -97,6 +99,7 @@ export function createGoogleAuth({
   cookieName,
   cookieOptions,
   currentUser,
+  sessionValue = (user) => String(user.id),
   onSignIn = () => {},
   adminEmail = '',
   allowSignup = true,
@@ -277,9 +280,8 @@ export function createGoogleAuth({
       if (result.error) return res.redirect(back(intent, 'error', result.error));
       if (!result.created) linkGoogle(result.user.id, profile); // refresh name picture / email
       touchLogin(result.user.id);
-      res.cookie(cookieName, String(result.user.id), cookieOptions(req));
-      const user = getUserById(result.user.id);
-      onSignIn(user, result.created);
+      res.cookie(cookieName, sessionValue(getUserById(result.user.id)), cookieOptions(req));
+      const user = onSignIn(getUserById(result.user.id), result.created, req) || getUserById(result.user.id);
       log.info({ userId: user.id, created: result.created }, 'Google sign in');
       return res.redirect('/dashboard');
     } catch (err) {

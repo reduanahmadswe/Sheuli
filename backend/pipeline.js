@@ -20,6 +20,8 @@ import { awaitingConfirmation, setOrdersIo } from './orders.js';
 import { availabilityContext } from './availability.js';
 import { platformOf, PLATFORM_LABELS } from './platforms/ids.js';
 import { adapterFor, notConnected, sendOwnerNote } from './platforms/registry.js';
+import { flagNeedsOwner, clearNeedsOwner, isTakenOver, ownerNote } from './handoff.js';
+import { handleBroadcastReply } from './broadcast.js';
 import {
   upsertContact,
   touchContact,
@@ -151,6 +153,7 @@ export async function receiveMessage({
   // actually go out: assistant active, contact allowed, credit left.
   const canSpend = () =>
     !isRefused(current) &&
+    !isTakenOver(current) &&
     !ownerIsChatting(chatId) &&
     isAssistantActive(getAllSettings()) &&
     hasCredit() &&
@@ -197,6 +200,8 @@ export async function receiveMessage({
   emitMessage({ contactId: chatId, contactName, direction: 'in', body: incomingBody, status: 'received', isVoice, voiceTranscript });
 
   const who = contactName || current?.name || (platformOf(chatId) === 'whatsapp' ? `+${contactNumber}` : contactNumber || chatId);
+  // "STOP" after a broadcast unsubscribes; nothing else happens with it.
+  if (await handleBroadcastReply({ chatId, contact: current, body: incomingBody, extra })) return;
   noteReminder({ chatId, who, incomingBody, contact: current });
   await alertOwnerIfUrgent({ chatId, contactName, who, incomingBody, contact: current });
 
@@ -309,6 +314,12 @@ async function replyToContact(job) {
     return;
   }
 
+  // The owner took this chat over from the dashboard.
+  if (isTakenOver(contact)) {
+    recordSkip('skipped-taken-over');
+    return;
+  }
+
   if (!isAssistantActive(settings)) {
     recordSkip(settings.mode === 'schedule' ? 'skipped-outside-schedule' : 'skipped');
     return;
@@ -378,15 +389,17 @@ async function replyToContact(job) {
 
   if (settings.draftMode) {
     try {
-      const { reply } = await write();
+      const drafted = await write();
       if (ownerIsChatting(chatId)) {
         recordSkip('skipped-owner-active');
         return;
       }
+      const { reply, askOwner } = drafted;
       saveDraft({ contactId: chatId, contactName, incoming: incomingBody, reply });
       notify('draft', contactName || '').catch(() => {});
       recordSkip('drafted');
       ioRef?.emit('drafts:updated');
+      if (askOwner) await askTheOwner({ chatId, contactName, contact, question: incomingBody, note: askOwner });
     } catch (err) {
       logger.error({ err: err?.message || err, contactId: chatId }, 'Failed to write a draft');
       recordSkip('error');
@@ -402,7 +415,7 @@ async function replyToContact(job) {
   const stopTyping = await adapter.startTyping(chatId, shouldSendVoiceReply ? 'recording' : 'typing');
 
   try {
-    const { reply, promptTokens, completionTokens } = await write();
+    const { reply, promptTokens, completionTokens, askOwner } = await write();
 
     const parts = shouldSendVoiceReply ? [reply] : splitReply(reply);
     await timing.sleep(typingDelayMs(parts[0], Date.now() - startedAt));
@@ -462,6 +475,7 @@ async function replyToContact(job) {
     logMessage({ contactId: chatId, contactName, direction: 'out', body: sentText, status: 'replied', promptTokens, completionTokens });
     emitMessage({ contactId: chatId, contactName, direction: 'out', body: sentText, status: 'replied' });
     ioRef?.emit('stats:updated');
+    if (askOwner) await askTheOwner({ chatId, contactName, contact, question: incomingBody, note: askOwner });
     // Runs on its own: the chat does not wait for it.
     learnFromChat(chatId).catch((err) => logger.warn({ err: err?.message || err }, 'Contact memory failed'));
   } catch (err) {
@@ -472,6 +486,23 @@ async function replyToContact(job) {
   }
 }
 
+// The AI could not answer: flag the chat and tell the owner on their phone and
+// in their own chat. Never throws.
+async function askTheOwner({ chatId, contactName, contact, question, note }) {
+  const settings = getAllSettings();
+  if (settings.askOwnerEnabled === false) return;
+  const who = contactName || contact?.name || contact?.number || chatId;
+  try {
+    flagNeedsOwner(chatId, note);
+    logger.info({ chatId }, 'The assistant asked the owner for help');
+    ioRef?.emit('handoff:updated', { contactId: chatId, contactName: who, note });
+    notify('handoff', `${who}: ${note}`).catch(() => {});
+    await sendOwnerNote(ownerNote({ who, question, note }), { prefer: platformOf(chatId) });
+  } catch (err) {
+    logger.warn({ err: err?.message || err, chatId }, 'Could not tell the owner about an unanswered question');
+  }
+}
+
 // ── The owner's side ────────────────────────────────────────────────────
 
 // The owner wrote to a contact: remember what they said and stay out of that
@@ -479,13 +510,17 @@ async function replyToContact(job) {
 export function recordOwnerReply(contact, ids, body) {
   logMessage({ contactId: contact.id, contactName: contact.name, direction: 'out', body, status: 'owner' });
   let hadDraft = false;
+  let answered = false;
   for (const id of new Set([contact.id, ...ids])) {
     markOwnerReplied(id);
+    // The owner answered what the assistant could not.
+    answered = clearNeedsOwner(id) || answered;
     // Whatever was still waiting for an answer has now been answered.
     cancelPending(id);
     hadDraft = discardDraftsFor(id) || hadDraft;
   }
   if (hadDraft) ioRef?.emit('drafts:updated');
+  if (answered) ioRef?.emit('handoff:updated', { contactId: contact.id });
   emitMessage({ contactId: contact.id, contactName: contact.name, direction: 'out', body, status: 'owner' });
 }
 

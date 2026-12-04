@@ -48,7 +48,35 @@ import {
   getSheetsConnection
 } from './master.js';
 import { deletionError, deleteAccount, lastUsedOn, purgeDeleted } from './accountDeletion.js';
-import { decryptSecret } from './secrets.js';
+import { decryptSecret, resolveSessionSecret } from './secrets.js';
+import {
+  sessionValue,
+  userFromSession,
+  endAllSessions,
+  cleanId,
+  normalIp,
+  recordAuthEvent,
+  listAuthEvents,
+  relatedAccounts,
+  settleTrial,
+  grantTrial,
+  setTrialStatus,
+  markEmailVerified,
+  backfillEmailKeys,
+  createAuthToken,
+  purgeAuthTokens,
+  createLimiter,
+  logAdminAction,
+  listAdminActions,
+  listAlerts,
+  countUnseenAlerts,
+  markAlertsSeen,
+  trialRules,
+  setSignupOrigin
+} from './security.js';
+import { createAuthFlows, sendVerification, passwordProblem, appUrl, RESET_TTL_MS } from './authFlows.js';
+import { createAlerter, createCrashCounter, alertChannels } from './alerts.js';
+import { mailConfig } from './mailer.js';
 import { googleConfig, revokeToken } from './google.js';
 import { createGoogleAuth, createGoogleAccountRoutes } from './googleAuth.js';
 import { validateBusiness } from './business.js';
@@ -93,7 +121,9 @@ const MASTER_DB_PATH = path.join(STORAGE_DIR, 'master', 'master.db');
 const TENANTS_DIR = path.join(STORAGE_DIR, 'tenants');
 // Folders of deleted accounts wait here before they are erased.
 const DELETED_DIR = path.join(STORAGE_DIR, 'deleted');
-const SESSION_SECRET = env.SESSION_SECRET || 'ai-helper-dev-secret-change-me';
+// Never a published default: see secrets.js#resolveSessionSecret. Resolved
+// before any bot starts, so every bot gets the same value.
+const SESSION_SECRET = resolveSessionSecret({ env, dir: path.join(STORAGE_DIR, 'master'), log });
 const FREE_CREDIT = Number(env.FREE_CREDIT_USD ?? 1);
 const MAX_BOTS = Number(env.MAX_BOTS) || 12;
 const BOT_BASE_PORT = Number(env.BOT_BASE_PORT) || 4100;
@@ -110,6 +140,13 @@ openMasterDb(MASTER_DB_PATH);
 const QR_DIR = path.join(STORAGE_DIR, 'master', 'payment-qr');
 ensureBillingSchema();
 seedBillingDefaults(QR_DIR);
+backfillEmailKeys();
+purgeAuthTokens();
+setInterval(purgeAuthTokens, 24 * 60 * 60_000).unref();
+
+// Telegram / email alerts to the super admin (alerts.js).
+const alert = createAlerter({ env, log });
+const crashes = createCrashCounter({ limit: 3, windowMs: 10 * 60_000 });
 
 const purge = () => {
   try {
@@ -133,7 +170,7 @@ function seedSuperAdmin() {
   }
   const user = getUserByEmail(email);
   if (!user) {
-    createUser({ email, name: 'Super Admin', password, role: 'superadmin' });
+    createUser({ email, name: 'Super Admin', password, role: 'superadmin', emailVerified: true, trialStatus: 'none' });
     log.info({ email }, 'Seeded super admin');
     return;
   }
@@ -142,6 +179,7 @@ function seedSuperAdmin() {
     log.info({ email }, 'Promoted existing user to super admin');
   }
   if (user.disabled) setUserDisabled(user.id, false);
+  if (!user.email_verified) markEmailVerified(user.id);
 }
 
 seedSuperAdmin();
@@ -205,6 +243,16 @@ async function waitUntilReady(userId, bot) {
     }
     await new Promise((r) => setTimeout(r, 1000));
   }
+  if (bot.proc && !bot.stopping && !bot.ready) {
+    const account = getUserById(userId);
+    alert({
+      key: `slow:${userId}`,
+      kind: 'bot_slow',
+      title: `Bot of ${account?.email || `user ${userId}`} did not start`,
+      body: `It is still not answering 60 seconds after starting (user #${userId}). It keeps running; check the server logs or restart it from the admin panel.`,
+      userId
+    });
+  }
 }
 
 // The only place a bot is ever spawned, so the role check here covers sign up,
@@ -242,6 +290,16 @@ function startBot(userId) {
     bot.restarts += 1;
     const delay = Math.min(60_000, 2000 * 2 ** Math.min(bot.restarts, 5));
     log.warn({ userId, code, signal, delay }, 'Bot exited — restarting');
+    if (crashes.crashed(userId)) {
+      const account = getUserById(userId);
+      alert({
+        key: `crash:${userId}`,
+        kind: 'bot_crash',
+        title: `Bot of ${account?.email || `user ${userId}`} keeps crashing`,
+        body: `It stopped ${crashes.count(userId)} times in 10 minutes (last exit code ${code ?? '-'}, signal ${signal || '-'}). Sheuli keeps restarting it, waiting longer each time. User #${userId}.`,
+        userId
+      });
+    }
     setTimeout(() => {
       if (!bot.stopping) startBot(userId);
     }, delay).unref();
@@ -314,8 +372,56 @@ for (const user of listUsers()) {
 const app = express();
 const server = http.createServer(app);
 app.set('trust proxy', 1);
+app.disable('x-powered-by');
 app.use(cookieParser(SESSION_SECRET));
 const json = express.json({ limit: '100kb' });
+
+// HTTPS: behind nginx with a certificate, FORCE_HTTPS=true sends plain HTTP
+// visitors to https, and browsers are told to stay on https (HSTS).
+const FORCE_HTTPS = env.FORCE_HTTPS === 'true';
+const isLocalHost = (host) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(String(host || ''));
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), geolocation=(), payment=()',
+    'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+  });
+  if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  else if (FORCE_HTTPS && !isLocalHost(req.get('host')) && req.path !== '/health' && (req.method === 'GET' || req.method === 'HEAD')) {
+    return res.redirect(301, `https://${req.get('host')}${req.originalUrl}`);
+  }
+  next();
+});
+
+// Every browser gets a long-lived random id (also kept in localStorage by
+// the dashboard). Together with the network and a browser fingerprint it
+// stops one person from taking the free trial again and again.
+const DEVICE_COOKIE = 'aih_did';
+function deviceCookieOptions(req) {
+  return { signed: true, httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: 2 * 365 * 24 * 60 * 60 * 1000, path: '/' };
+}
+function originOf(req) {
+  const cookieId = cleanId(req.signedCookies?.[DEVICE_COOKIE]);
+  const savedId = cleanId(req.get('x-device-id'));
+  const device = cookieId || savedId;
+  return {
+    ip: normalIp(req.ip),
+    device,
+    deviceAlt: savedId && savedId !== device ? savedId : '',
+    fp: cleanId(req.get('x-device-fp')),
+    userAgent: req.get('user-agent') || ''
+  };
+}
+app.use('/api/auth', (req, res, next) => {
+  if (!cleanId(req.signedCookies?.[DEVICE_COOKIE])) {
+    const id = cleanId(req.get('x-device-id')) || crypto.randomBytes(18).toString('base64url');
+    res.cookie(DEVICE_COOKIE, id, deviceCookieOptions(req));
+    req.signedCookies = { ...(req.signedCookies || {}), [DEVICE_COOKIE]: id };
+  }
+  next();
+});
 
 function cookieOptions(req) {
   return {
@@ -328,15 +434,12 @@ function cookieOptions(req) {
   };
 }
 
-function sessionUserFromCookieValue(value) {
-  const id = Number(value);
-  if (!id) return null;
-  const user = getUserById(id);
-  return user && !user.disabled ? user : null;
+function currentUser(req) {
+  return userFromSession(req.signedCookies?.[COOKIE]);
 }
 
-function currentUser(req) {
-  return sessionUserFromCookieValue(req.signedCookies?.[COOKIE]);
+function issueSession(res, req, user) {
+  res.cookie(COOKIE, sessionValue(user), cookieOptions(req));
 }
 
 function requireUser(req, res, next) {
@@ -353,31 +456,40 @@ function requireSuperAdmin(req, res, next) {
   });
 }
 
-// Small in-memory throttles against password guessing and signup spam.
-function makeLimiter(max, windowMs) {
-  const hits = new Map();
-  return (key) => {
-    const now = Date.now();
-    const entry = hits.get(key);
-    if (!entry || now - entry.start > windowMs) {
-      hits.set(key, { start: now, count: 1 });
-      return false;
-    }
-    entry.count += 1;
-    return entry.count > max;
-  };
-}
+// In-memory throttles against password guessing and sign up spam: per
+// network, per device and per account (security.js#createLimiter).
+const makeLimiter = createLimiter;
 const loginLimited = makeLimiter(10, 60_000);
+const loginFailsByEmail = makeLimiter(5, 15 * 60_000);
+const loginFailsByDevice = makeLimiter(15, 15 * 60_000);
 const signupLimited = makeLimiter(5, 60 * 60_000);
+const signupByDevice = makeLimiter(3, 24 * 60 * 60_000);
+const MAIL_ON = () => mailConfig(env).enabled;
+
+// After sign up (or when the email is confirmed): the free trial, unless this
+// person, device or network already had one. Never throws.
+function settleFreeTrial(user, req) {
+  try {
+    const settled = settleTrial(user, { amountUsd: FREE_CREDIT, origin: originOf(req), env });
+    if (settled?.trial_status === 'blocked') log.info({ userId: user.id, reason: settled.trial_reason }, 'Free trial not given');
+    return settled;
+  } catch (err) {
+    log.warn({ err: err.message, userId: user?.id }, 'Free trial check failed');
+    return user;
+  }
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function mePayload(user) {
   const googleEnabled = googleConfig().enabled;
-  if (!user) return { authenticated: false, assistantName: ASSISTANT_NAME, signupEnabled: ALLOW_SIGNUP, googleEnabled };
+  const emailEnabled = MAIL_ON();
+  if (!user) return { authenticated: false, assistantName: ASSISTANT_NAME, signupEnabled: ALLOW_SIGNUP, googleEnabled, emailEnabled };
   return {
     authenticated: true,
     googleEnabled,
+    emailEnabled,
+    freePoints: Math.round(FREE_CREDIT * POINTS_PER_USD),
     assistantName: ASSISTANT_NAME,
     signupEnabled: ALLOW_SIGNUP,
     user: publicUser(user),
@@ -395,17 +507,17 @@ auth.use(json);
 
 auth.get('/me', (req, res) => res.json(mePayload(currentUser(req))));
 
-auth.post('/signup', (req, res) => {
+auth.post('/signup', async (req, res) => {
   if (!ALLOW_SIGNUP) return res.status(403).json({ error: 'Sign up is closed right now.' });
-  if (signupLimited(req.ip)) return res.status(429).json({ error: 'Too many sign ups. Try again later.' });
+  const origin = originOf(req);
+  if (signupLimited(req.ip) || signupByDevice(origin.device)) return res.status(429).json({ error: 'Too many sign ups. Try again later.' });
 
   const email = String(req.body?.email || '').trim().toLowerCase();
   const name = String(req.body?.name || '').trim();
   const password = String(req.body?.password || '');
   if (!EMAIL_RE.test(email) || email.length > 120) return res.status(400).json({ error: 'Please enter a valid email.' });
-  if (password.length < 6 || password.length > 200) {
-    return res.status(400).json({ error: 'Password must be at least 6 characters.' });
-  }
+  const problem = passwordProblem(password);
+  if (problem) return res.status(400).json({ error: problem });
   // The super admin's email is reserved even before that account exists, or
   // whoever signed up with it first would be promoted on the next start.
   if (email === ENV_ADMIN_EMAIL || getUserByEmail(email)) {
@@ -413,23 +525,53 @@ auth.post('/signup', (req, res) => {
   }
 
   const accountType = req.body?.accountType === 'business' ? 'business' : 'personal';
-  const user = createUser({ email, name, password, credit: FREE_CREDIT, accountType });
+  // No credit yet: the free trial comes with the email check (or at once when
+  // this server cannot send email), and only if it was not used before.
+  let user = createUser({
+    email,
+    name,
+    password,
+    credit: 0,
+    accountType,
+    emailVerified: false,
+    trialStatus: 'pending',
+    signup: { ip: origin.ip, device: origin.device || origin.deviceAlt, fp: origin.fp }
+  });
+  recordAuthEvent({ userId: user.id, email, kind: 'signup', origin });
   touchLogin(user.id);
-  res.cookie(COOKIE, String(user.id), cookieOptions(req));
+  issueSession(res, req, user);
+  if (MAIL_ON()) {
+    const sent = await sendVerification(user, req, { env, language: req.body?.lang, log });
+    if (!sent) user = settleFreeTrial(user, req);
+  } else {
+    user = settleFreeTrial(user, req);
+  }
   startBot(user.id);
-  log.info({ userId: user.id }, 'New sign up');
+  log.info({ userId: user.id, trial: getUserById(user.id).trial_status }, 'New sign up');
   res.json(mePayload(getUserById(user.id)));
 });
 
 auth.post('/login', (req, res) => {
+  const origin = originOf(req);
+  const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 120);
   if (loginLimited(req.ip)) return res.status(429).json({ error: 'Too many attempts. Try again in a minute.' });
-  const user = getUserByEmail(String(req.body?.email || '').trim().toLowerCase());
+  // Many wrong passwords for one account (from anywhere) or from one device
+  // lock that account / device for 15 minutes.
+  if (loginFailsByEmail.blocked(email) || loginFailsByDevice.blocked(origin.device)) {
+    return res.status(429).json({ error: 'Too many wrong passwords. Try again in 15 minutes, or reset your password.' });
+  }
+  const user = getUserByEmail(email);
   if (!user || !verifyPassword(String(req.body?.password || ''), user.password_hash)) {
+    loginFailsByEmail(email);
+    loginFailsByDevice(origin.device);
+    if (user) recordAuthEvent({ userId: user.id, email, kind: 'login_failed', origin });
     return res.status(401).json({ error: 'Wrong email or password.' });
   }
   if (user.disabled) return res.status(403).json({ error: 'This account is disabled. Please contact the admin.' });
+  loginFailsByEmail.reset(email);
+  recordAuthEvent({ userId: user.id, email, kind: 'login', origin });
   touchLogin(user.id);
-  res.cookie(COOKIE, String(user.id), cookieOptions(req));
+  issueSession(res, req, user);
   startBot(user.id);
   res.json(mePayload(getUserById(user.id)));
 });
@@ -439,19 +581,41 @@ auth.post('/logout', (req, res) => {
   res.json({ ok: true });
 });
 
+auth.use(
+  createAuthFlows({
+    env,
+    log,
+    currentUser,
+    issueSession,
+    originOf,
+    onVerified: (user, req) => settleFreeTrial(user, req)
+  })
+);
+
 const googleLimiter = makeLimiter(30, 10 * 60_000);
 auth.use(
   createGoogleAuth({
     cookieName: COOKIE,
     cookieOptions,
     currentUser,
+    sessionValue,
     adminEmail: ENV_ADMIN_EMAIL,
     allowSignup: ALLOW_SIGNUP,
-    freeCredit: FREE_CREDIT,
+    // The gateway gives the free trial itself (settleFreeTrial).
+    freeCredit: 0,
     limited: googleLimiter,
     log,
-    onSignIn: (user) => {
-      if (!isSuperAdmin(user)) startBot(user.id);
+    onSignIn: (user, created, req) => {
+      const origin = originOf(req);
+      // Google has already confirmed this email.
+      let account = user.email_verified ? user : markEmailVerified(user.id);
+      if (created) {
+        setSignupOrigin(account.id, origin);
+        account = settleFreeTrial(getUserById(account.id), req);
+      }
+      recordAuthEvent({ userId: account.id, email: account.email, kind: created ? 'signup_google' : 'login_google', origin });
+      if (!isSuperAdmin(account)) startBot(account.id);
+      return account;
     }
   })
 );
@@ -498,9 +662,30 @@ account.post('/password', (req, res) => {
   const next = String(req.body?.next || '');
   // An account created with Google has no password yet, so none to check.
   if (req.user.password_hash && !verifyPassword(current, req.user.password_hash)) return res.status(400).json({ error: 'Current password is wrong.' });
-  if (next.length < 6 || next.length > 200) return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+  const problem = passwordProblem(next);
+  if (problem) return res.status(400).json({ error: problem.replace('Password', 'New password') });
   setUserPassword(req.user.id, next);
+  // Every other device is logged out; this one gets a fresh session.
+  const user = endAllSessions(req.user.id);
+  issueSession(res, req, user);
+  recordAuthEvent({ userId: user.id, email: user.email, kind: 'password_changed', origin: originOf(req) });
   res.json({ ok: true });
+});
+
+// "Log out on all devices": also this one.
+account.post('/logout-all', (req, res) => {
+  endAllSessions(req.user.id);
+  recordAuthEvent({ userId: req.user.id, email: req.user.email, kind: 'logout_all', origin: originOf(req) });
+  res.clearCookie(COOKIE, cookieOptions(req));
+  res.json({ ok: true });
+});
+
+account.get('/security', (req, res) => {
+  res.json({
+    events: listAuthEvents(req.user.id, 15).map(({ kind, ip, userAgent, createdAt }) => ({ kind, ip, userAgent, createdAt })),
+    emailVerified: Boolean(req.user.email_verified),
+    emailEnabled: MAIL_ON()
+  });
 });
 
 account.post('/restart-bot', async (req, res) => {
@@ -578,6 +763,7 @@ app.post('/api/admin/billing/methods/:id/qr', express.json({ limit: '2mb' }), re
   fs.writeFileSync(path.join(QR_DIR, file), bytes);
   if (method.qr_file) fs.rmSync(path.join(QR_DIR, path.basename(method.qr_file)), { force: true });
   setMethodQr(method.id, file);
+  audit(req, 'payment_method_qr', null, { methodId: method.id, label: method.label || method.kind });
   res.json({ method: listMethods({ admin: true }).find((m) => m.id === method.id) });
 });
 
@@ -586,11 +772,21 @@ app.post('/api/admin/billing/methods/:id/qr', express.json({ limit: '2mb' }), re
 const admin = express.Router();
 admin.use(json, requireSuperAdmin);
 
+// Every change a super admin makes is written to the action log.
+function audit(req, action, target = null, detail = {}) {
+  try {
+    logAdminAction({ admin: req.user, action, target, detail, ip: req.ip });
+  } catch (err) {
+    log.warn({ err: err.message, action }, 'Admin action not logged');
+  }
+}
+
 const adminUser = (user) => ({
   ...publicUser(user),
   bot: botStatus(user.id),
   lastUsed: lastUsedOn(user.id),
-  protected: isProtectedAccount(user, ENV_ADMIN_EMAIL)
+  protected: isProtectedAccount(user, ENV_ADMIN_EMAIL),
+  signupIp: user.signup_ip || null
 });
 
 admin.get('/users', (req, res) => {
@@ -609,6 +805,7 @@ admin.get('/users', (req, res) => {
       bots: runningCount(),
       maxBots: MAX_BOTS,
       pendingTopups: countPending(),
+      unseenAlerts: countUnseenAlerts(),
       ...totals
     }
   });
@@ -621,8 +818,96 @@ admin.get('/users/:id', (req, res) => {
     user: adminUser(user),
     bot: botStatus(user.id),
     creditLog: getCreditLog(user.id, 50),
-    usage: getUsage(user.id, 30)
+    usage: getUsage(user.id, 30),
+    security: {
+      signup: { ip: user.signup_ip, device: user.signup_device, fp: user.signup_fp },
+      events: listAuthEvents(user.id, 40),
+      related: relatedAccounts(user.id),
+      actions: listAdminActions({ userId: user.id, limit: 30 })
+    }
   });
+});
+
+// Gives the free trial by hand (e.g. two real people on one network).
+admin.post('/users/:id/trial', (req, res) => {
+  const user = getUserById(Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  if (isSuperAdmin(user)) return res.status(400).json({ error: 'Super admin accounts do not use credit.' });
+  if (user.trial_status === 'granted' || user.trial_status === 'legacy') return res.status(400).json({ error: 'This account already had the free trial.' });
+  grantTrial(user.id, FREE_CREDIT, { note: 'Free trial given by admin', byUserId: req.user.id });
+  audit(req, 'trial_granted', user, { points: Math.round(FREE_CREDIT * POINTS_PER_USD), was: user.trial_reason || user.trial_status });
+  res.json({ user: adminUser(getUserById(user.id)) });
+});
+
+admin.post('/users/:id/trial-block', (req, res) => {
+  const user = getUserById(Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  if (user.trial_status !== 'pending') return res.status(400).json({ error: 'Only a trial that is still waiting can be stopped.' });
+  setTrialStatus(user.id, 'blocked', 'admin');
+  audit(req, 'trial_blocked', user);
+  res.json({ user: adminUser(getUserById(user.id)) });
+});
+
+admin.post('/users/:id/verify-email', (req, res) => {
+  const user = getUserById(Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  if (user.email_verified) return res.json({ user: adminUser(user) });
+  let updated = markEmailVerified(user.id);
+  if (updated.trial_status === 'pending') updated = settleTrial(updated, { amountUsd: FREE_CREDIT, origin: { ip: updated.signup_ip, device: updated.signup_device, fp: updated.signup_fp }, env });
+  audit(req, 'email_verified', user);
+  res.json({ user: adminUser(getUserById(user.id)) });
+});
+
+admin.post('/users/:id/logout-all', (req, res) => {
+  const user = getUserById(Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  if (user.id === req.user.id) return res.status(400).json({ error: 'Use “Log out on all devices” in your own account.' });
+  endAllSessions(user.id);
+  audit(req, 'logout_all', user);
+  res.json({ ok: true });
+});
+
+// A reset link to send by hand (WhatsApp, phone…) when email is not set up.
+admin.post('/users/:id/reset-link', (req, res) => {
+  const user = getUserById(Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  if (isProtectedAccount(user, ENV_ADMIN_EMAIL) && user.id !== req.user.id) return res.status(400).json({ error: 'This super admin is set in the server .env.' });
+  const token = createAuthToken(user.id, 'reset', RESET_TTL_MS);
+  audit(req, 'reset_link', user);
+  res.json({ url: `${appUrl(req, env)}/reset-password?token=${encodeURIComponent(token)}`, expiresInMinutes: RESET_TTL_MS / 60_000 });
+});
+
+admin.get('/actions', (req, res) => {
+  res.json({
+    actions: listAdminActions({
+      limit: Number(req.query.limit) || 100,
+      before: Number(req.query.before) || 0,
+      action: String(req.query.action || '').slice(0, 40),
+      q: String(req.query.q || '').trim().slice(0, 80)
+    })
+  });
+});
+
+admin.get('/alerts', (req, res) => {
+  const channels = alertChannels(env);
+  res.json({
+    alerts: listAlerts(100),
+    unseen: countUnseenAlerts(),
+    channels: { telegram: channels.telegram, email: channels.email },
+    mail: { enabled: MAIL_ON() },
+    trial: { ...trialRules(env), points: Math.round(FREE_CREDIT * POINTS_PER_USD) },
+    https: { forced: FORCE_HTTPS, secure: req.secure }
+  });
+});
+
+admin.post('/alerts/seen', (req, res) => {
+  markAlertsSeen();
+  res.json({ ok: true });
+});
+
+admin.post('/alerts/test', async (req, res) => {
+  const delivered = await alert({ key: `test:${Date.now()}`, kind: 'test', title: 'Test alert', body: `Sent by ${req.user.email} from the admin panel.` });
+  res.json({ delivered });
 });
 
 admin.post('/users/:id/role', async (req, res) => {
@@ -634,6 +919,7 @@ admin.post('/users/:id/role', async (req, res) => {
 
   if (user.role !== role) {
     setUserRole(user.id, role);
+    audit(req, 'role_changed', user, { from: user.role, to: role });
     // A new super admin loses their bot at once; their data stays on disk and
     // is used again if they are made a normal user.
     if (role === 'superadmin') await stopBot(user.id);
@@ -653,6 +939,7 @@ admin.post('/users/:id/credit', (req, res) => {
   }
   const note = String(req.body?.note || (amount > 0 ? 'Top-up by admin' : 'Removed by admin'));
   const updated = addCredit(user.id, amount, note, req.user.id);
+  audit(req, amount > 0 ? 'credit_added' : 'credit_removed', user, { points: Math.round(amount * POINTS_PER_USD), note });
   log.info({ userId: user.id, amount, by: req.user.id }, 'Credit changed');
   res.json({ user: adminUser(updated) });
 });
@@ -666,6 +953,7 @@ admin.post('/users/:id/disable', async (req, res) => {
   }
   const disabled = Boolean(req.body?.disabled);
   setUserDisabled(user.id, disabled);
+  audit(req, disabled ? 'account_disabled' : 'account_enabled', user);
   if (disabled) await stopBot(user.id);
   else if (fs.existsSync(botDir(user.id))) startBot(user.id);
   res.json({ user: adminUser(getUserById(user.id)), bot: botStatus(user.id) });
@@ -676,7 +964,9 @@ admin.post('/users/:id/restart-bot', async (req, res) => {
   if (!user) return res.status(404).json({ error: 'User not found' });
   if (isSuperAdmin(user)) return res.status(400).json({ error: NO_BOT_FOR_ADMIN });
   await stopBot(user.id);
+  crashes.clear(user.id);
   if (!user.disabled) startBot(user.id);
+  audit(req, 'bot_restarted', user);
   res.json({ bot: botStatus(user.id) });
 });
 
@@ -699,6 +989,7 @@ admin.post('/users/:id/delete', async (req, res) => {
     .filter(Boolean);
   await Promise.allSettled(tokens.map((token) => revokeToken(token)));
   deleteAccount({ userId: user.id, tenantsDir: TENANTS_DIR });
+  audit(req, 'account_deleted', user, { points: Math.round((user.credit_usd - user.used_usd) * POINTS_PER_USD) });
   log.info({ userId: user.id, by: req.user.id, whatsapp }, 'Account deleted');
 
   // A place is free: start anyone who was turned away because the server was full.
@@ -724,13 +1015,16 @@ admin.get('/billing', (req, res) => {
 admin.post('/billing/methods', (req, res) => {
   const { value, error } = validateMethod(req.body);
   if (error) return res.status(400).json({ error });
-  res.status(201).json({ method: createMethod(value) });
+  const method = createMethod(value);
+  audit(req, 'payment_method_added', null, { methodId: method.id, kind: value.kind, number: value.account_number ?? value.accountNumber });
+  res.status(201).json({ method });
 });
 
 admin.put('/billing/methods/:id', (req, res) => {
   if (!getMethod(Number(req.params.id))) return res.status(404).json({ error: 'Payment method not found' });
   const { value, error } = validateMethod(req.body);
   if (error) return res.status(400).json({ error });
+  audit(req, 'payment_method_changed', null, { methodId: Number(req.params.id), kind: value.kind, number: value.account_number ?? value.accountNumber });
   res.json({ method: updateMethod(Number(req.params.id), value) });
 });
 
@@ -739,6 +1033,7 @@ admin.delete('/billing/methods/:id', (req, res) => {
   if (!method) return res.status(404).json({ error: 'Payment method not found' });
   if (method.qr_file) fs.rmSync(path.join(QR_DIR, path.basename(method.qr_file)), { force: true });
   deleteMethod(method.id);
+  audit(req, 'payment_method_deleted', null, { methodId: method.id, label: method.label || method.kind });
   res.json({ ok: true });
 });
 
@@ -747,25 +1042,31 @@ admin.delete('/billing/methods/:id/qr', (req, res) => {
   if (!method) return res.status(404).json({ error: 'Payment method not found' });
   if (method.qr_file) fs.rmSync(path.join(QR_DIR, path.basename(method.qr_file)), { force: true });
   setMethodQr(method.id, null);
+  audit(req, 'payment_method_qr_removed', null, { methodId: method.id });
   res.json({ ok: true });
 });
 
 admin.post('/billing/packages', (req, res) => {
   const { value, error } = validatePackage(req.body);
   if (error) return res.status(400).json({ error });
-  res.status(201).json({ package: createPackage(value) });
+  const pkg = createPackage(value);
+  audit(req, 'package_added', null, { packageId: pkg.id, priceBdt: pkg.priceBdt, points: Math.round((pkg.creditUsd || 0) * POINTS_PER_USD) });
+  res.status(201).json({ package: pkg });
 });
 
 admin.put('/billing/packages/:id', (req, res) => {
   if (!getPackage(Number(req.params.id))) return res.status(404).json({ error: 'Package not found' });
   const { value, error } = validatePackage(req.body);
   if (error) return res.status(400).json({ error });
-  res.json({ package: updatePackage(Number(req.params.id), value) });
+  const pkg = updatePackage(Number(req.params.id), value);
+  audit(req, 'package_changed', null, { packageId: pkg.id, priceBdt: pkg.priceBdt, points: Math.round((pkg.creditUsd || 0) * POINTS_PER_USD) });
+  res.json({ package: pkg });
 });
 
 admin.delete('/billing/packages/:id', (req, res) => {
   if (!getPackage(Number(req.params.id))) return res.status(404).json({ error: 'Package not found' });
   deletePackage(Number(req.params.id));
+  audit(req, 'package_deleted', null, { packageId: Number(req.params.id) });
   res.json({ ok: true });
 });
 
@@ -775,6 +1076,14 @@ admin.post('/billing/requests/:id/:action(approve|reject)', (req, res) => {
   if (!approve && !note.trim()) return res.status(400).json({ error: 'Write a short reason so the user knows why.' });
   const result = reviewRequest(Number(req.params.id), { approve, adminId: req.user.id, note });
   if (result.error) return res.status(400).json({ error: result.error });
+  const buyer = getUserById(result.request.userId ?? result.request.user_id);
+  audit(req, approve ? 'topup_approved' : 'topup_rejected', buyer || null, {
+    requestId: result.request.id,
+    trxId: result.request.trxId ?? result.request.trx_id,
+    priceBdt: result.request.priceBdt ?? result.request.price_bdt,
+    points: result.request.points,
+    note
+  });
   log.info({ requestId: result.request.id, status: result.request.status, by: req.user.id }, 'Top-up reviewed');
   res.json({ request: result.request });
 });
@@ -811,8 +1120,8 @@ server.on('upgrade', (req, socket, head) => {
   if (!req.url.startsWith('/socket.io')) return socket.destroy();
   try {
     const raw = cookie.parse(req.headers.cookie || '')[COOKIE];
-    const id = raw ? cookieParser.signedCookie(raw, SESSION_SECRET) : null;
-    const user = sessionUserFromCookieValue(id);
+    const value = raw ? cookieParser.signedCookie(raw, SESSION_SECRET) : null;
+    const user = value ? userFromSession(value) : null;
     const bot = canHaveBot(user) ? bots.get(user.id) : null;
     if (!bot?.proc || !bot.ready) return socket.destroy();
     proxy.ws(req, socket, head, { target: `http://127.0.0.1:${bot.port}`, headers: { 'x-internal-auth': INTERNAL_SECRET } });

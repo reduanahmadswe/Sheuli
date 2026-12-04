@@ -19,7 +19,8 @@ const ERRORS = {
   gmail_scope: tr('Gmail permission was not given. Connect again and allow reading and sending email.'),
   gmail_offline: tr('Google did not grant lasting access. Please connect again.'),
   sheets_scope: tr('Sheets permission was not given. Connect again and allow access to your sheets.'),
-  sheets_offline: tr('Google did not grant lasting access. Please connect again.')
+  sheets_offline: tr('Google did not grant lasting access. Please connect again.'),
+  verify_expired: tr('This email link has expired or was already used. Log in and ask for a new one.')
 };
 
 export const googleError = (code) => (code ? ERRORS[code] || ERRORS.google_failed : '');

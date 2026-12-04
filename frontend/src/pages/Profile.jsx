@@ -125,7 +125,7 @@ function AccountCard({ flash }) {
         </label>
         <button
           type="submit"
-          disabled={(user.hasPassword !== false && !current) || next.length < 6}
+          disabled={(user.hasPassword !== false && !current) || next.length < 8}
           className="rounded-[10px] bg-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
         >
           {tr('Change password')}

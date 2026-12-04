@@ -171,9 +171,16 @@ export default function Login() {
             </div>
 
             <div>
-              <label htmlFor="password" className="label">
-                {tr('Password')}
-              </label>
+              <div className="flex items-baseline justify-between gap-2">
+                <label htmlFor="password" className="label">
+                  {tr('Password')}
+                </label>
+                {!isSignup && (
+                  <Link to="/forgot-password" className="text-xs font-semibold text-accent-strong hover:underline">
+                    {tr('Forgot password?')}
+                  </Link>
+                )}
+              </div>
               <div className="relative">
                 <input
                   id="password"
@@ -182,7 +189,7 @@ export default function Login() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="input h-12 pr-12"
-                  placeholder={isSignup ? tr('At least 6 characters') : '••••••••'}
+                  placeholder={isSignup ? tr('At least 8 characters') : '••••••••'}
                   aria-invalid={Boolean(error) || undefined}
                   aria-describedby={error ? 'auth-error' : undefined}
                 />

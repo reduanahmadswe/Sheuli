@@ -41,9 +41,10 @@ const EDITABLE_KEYS = [
   'scheduleModeId',
   'calendarPrivacy',
   'calendarShareTitle',
-  'calendarShareLocation'
+  'calendarShareLocation',
+  'askOwnerEnabled'
 ];
-const BOOLEAN_KEYS = ['quietEndings', 'memoryEnabled', 'draftMode', 'remindersEnabled', 'onboardingDone', 'calendarShareTitle', 'calendarShareLocation'];
+const BOOLEAN_KEYS = ['quietEndings', 'memoryEnabled', 'draftMode', 'remindersEnabled', 'onboardingDone', 'calendarShareTitle', 'calendarShareLocation', 'askOwnerEnabled'];
 const MAX_KNOWLEDGE = 3000;
 
 const RELIGIONS = new Set(['islam', 'hindu', 'christian', 'buddhist', 'other']);

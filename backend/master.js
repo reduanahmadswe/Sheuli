@@ -54,6 +54,7 @@ export function openMasterDb(dbPath) {
 function addColumn(d, table, column, definition) {
   const has = d.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
   if (!has) d.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  return !has;
 }
 
 function migrateMasterDb(d) {
@@ -61,6 +62,81 @@ function migrateMasterDb(d) {
   addColumn(d, 'users', 'google_id', 'TEXT');
   addColumn(d, 'users', 'google_email', 'TEXT');
   addColumn(d, 'users', 'avatar_url', 'TEXT');
+  // Login security (security.js). Raising session_version logs out every
+  // device of that account.
+  addColumn(d, 'users', 'session_version', 'INTEGER NOT NULL DEFAULT 0');
+  // Accounts that existed before email checks are trusted as they are.
+  if (addColumn(d, 'users', 'email_verified', 'INTEGER NOT NULL DEFAULT 0')) {
+    d.exec('UPDATE users SET email_verified = 1');
+  }
+  addColumn(d, 'users', 'email_key', 'TEXT');
+  addColumn(d, 'users', 'signup_ip', 'TEXT');
+  addColumn(d, 'users', 'signup_device', 'TEXT');
+  addColumn(d, 'users', 'signup_fp', 'TEXT');
+  // 'legacy' (before the trial guard), 'pending' (waits for email check),
+  // 'granted', 'blocked' or 'none' (super admins).
+  addColumn(d, 'users', 'trial_status', "TEXT NOT NULL DEFAULT 'legacy'");
+  addColumn(d, 'users', 'trial_reason', 'TEXT');
+  addColumn(d, 'users', 'trial_at', 'TEXT');
+  d.exec(`
+    CREATE INDEX IF NOT EXISTS users_email_key ON users (email_key);
+    CREATE INDEX IF NOT EXISTS users_signup_ip ON users (signup_ip);
+    CREATE INDEX IF NOT EXISTS users_signup_device ON users (signup_device);
+
+    -- Password reset and email check links. Only a hash of the token is kept.
+    CREATE TABLE IF NOT EXISTS auth_tokens (
+      token_hash TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS auth_tokens_user ON auth_tokens (user_id, kind);
+
+    -- Sign ups, logins and failed logins with the network and device they came from.
+    CREATE TABLE IF NOT EXISTS auth_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER,
+      email TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL,
+      ip TEXT NOT NULL DEFAULT '',
+      device TEXT NOT NULL DEFAULT '',
+      device_alt TEXT NOT NULL DEFAULT '',
+      fp TEXT NOT NULL DEFAULT '',
+      user_agent TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS auth_events_user ON auth_events (user_id, id);
+    CREATE INDEX IF NOT EXISTS auth_events_device ON auth_events (device);
+    CREATE INDEX IF NOT EXISTS auth_events_ip ON auth_events (ip);
+
+    -- Everything a super admin changes, for the owner to look back on.
+    CREATE TABLE IF NOT EXISTS admin_actions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      admin_id INTEGER,
+      admin_email TEXT NOT NULL DEFAULT '',
+      action TEXT NOT NULL,
+      target_user_id INTEGER,
+      target_email TEXT NOT NULL DEFAULT '',
+      detail TEXT NOT NULL DEFAULT '',
+      ip TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS admin_actions_target ON admin_actions (target_user_id);
+
+    -- Problems the server noticed (a bot that keeps crashing…).
+    CREATE TABLE IF NOT EXISTS admin_alerts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '',
+      user_id INTEGER,
+      delivered TEXT NOT NULL DEFAULT '',
+      seen INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
   d.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS users_google_id ON users (google_id) WHERE google_id IS NOT NULL;
 
@@ -175,6 +251,9 @@ export function publicUser(row) {
     used: round(row.used_usd),
     balance: round(balance),
     disabled: Boolean(row.disabled),
+    emailVerified: row.email_verified === undefined ? true : Boolean(row.email_verified),
+    trialStatus: row.trial_status || 'legacy',
+    trialReason: row.trial_reason || null,
     createdAt: row.created_at,
     lastLoginAt: row.last_login_at
   };
@@ -194,12 +273,38 @@ export const ACCOUNT_TYPES = ['personal', 'business'];
 
 // `password` may be empty for Google-only accounts: they get no password hash,
 // so password login is impossible until they set one.
-export function createUser({ email, name, password, role = 'user', credit = 0, accountType = 'personal', google = null }) {
+// Gmail ignores dots and "+tags", so a.b+1@gmail.com is ab@gmail.com: one
+// person, one free trial.
+const GMAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
+export function emailKey(email) {
+  const [local = '', domain = ''] = String(email || '').trim().toLowerCase().split('@');
+  let name = local.split('+')[0];
+  let host = domain;
+  if (GMAIL_DOMAINS.has(host)) {
+    name = name.replace(/\./g, '');
+    host = 'gmail.com';
+  }
+  return `${name}@${host}`;
+}
+
+export function createUser({
+  email,
+  name,
+  password,
+  role = 'user',
+  credit = 0,
+  accountType = 'personal',
+  google = null,
+  emailVerified = Boolean(google),
+  trialStatus = 'legacy',
+  signup = null
+}) {
   const type = ACCOUNT_TYPES.includes(accountType) ? accountType : 'personal';
   const info = requireDb()
     .prepare(
-      `INSERT INTO users (email, name, password_hash, role, credit_usd, account_type, google_id, google_email, avatar_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO users (email, name, password_hash, role, credit_usd, account_type, google_id, google_email, avatar_url,
+         email_key, email_verified, trial_status, trial_at, signup_ip, signup_device, signup_fp)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       String(email).trim().toLowerCase(),
@@ -210,7 +315,14 @@ export function createUser({ email, name, password, role = 'user', credit = 0, a
       type,
       google?.id || null,
       google?.email || null,
-      google?.picture || null
+      google?.picture || null,
+      emailKey(email),
+      emailVerified ? 1 : 0,
+      trialStatus,
+      credit && trialStatus === 'granted' ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null,
+      signup?.ip || null,
+      signup?.device || null,
+      signup?.fp || null
     );
   if (credit) {
     requireDb()

@@ -4,6 +4,7 @@ import { setAssistantName } from '../lib/identity.js';
 import { setAccount, isSuperAdmin } from '../lib/account.js';
 import { closeSocket } from '../lib/socket.js';
 import { disablePush } from '../lib/push.js';
+import { language } from '../lib/i18n.js';
 
 // Each user's own assistant name lives in their bot's settings.
 async function loadAssistantName() {
@@ -21,9 +22,11 @@ export function useAuth() {
   const [signupEnabled, setSignupEnabled] = useState(true);
 
   const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [emailEnabled, setEmailEnabled] = useState(false);
 
   const apply = useCallback((data) => {
     setGoogleEnabled(Boolean(data.googleEnabled));
+    setEmailEnabled(Boolean(data.emailEnabled));
     setAuthenticated(Boolean(data.authenticated));
     setSignupEnabled(data.signupEnabled !== false);
     setAssistantName(data.assistantName);
@@ -59,7 +62,7 @@ export function useAuth() {
 
   const signup = useCallback(
     async (name, email, password, accountType) => {
-      const { data } = await api.post('/auth/signup', { name, email, password, accountType });
+      const { data } = await api.post('/auth/signup', { name, email, password, accountType, lang: language });
       closeSocket();
       apply(data);
     },
@@ -77,7 +80,7 @@ export function useAuth() {
     setAuthenticated(false);
   }, []);
 
-  return { authenticated, checking, signupEnabled, googleEnabled, login, signup, logout, refresh: checkAuth };
+  return { authenticated, checking, signupEnabled, googleEnabled, emailEnabled, login, signup, logout, refresh: checkAuth };
 }
 
 export default useAuth;

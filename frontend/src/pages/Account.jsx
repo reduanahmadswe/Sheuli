@@ -9,6 +9,7 @@ import BusinessForm from '../components/BusinessForm.jsx';
 import GoogleButton from '../components/GoogleButton.jsx';
 import TelegramCard, { telegramStateLabel, useTelegram } from '../components/TelegramCard.jsx';
 import WhatsAppCard from '../components/WhatsAppCard.jsx';
+import SecurityCard from '../components/SecurityCard.jsx';
 import { googleError, googleUrl } from '../lib/google.js';
 import { tr } from '../lib/i18n.js';
 
@@ -208,11 +209,13 @@ export default function Account() {
               run(() => api.post('/account/password', { next: password }), tr('Password changed')).then(() => setPassword(''));
             }}
           >
-            <input type="password" autoComplete="new-password" aria-label={tr('New password')} placeholder={tr('At least 6 characters')} value={password} onChange={(e) => setPassword(e.target.value)} className="input" />
-            <button type="submit" disabled={password.length < 6} className="btn-primary px-6">{tr('Save')}</button>
+            <input type="password" autoComplete="new-password" aria-label={tr('New password')} placeholder={tr('At least 8 characters')} value={password} onChange={(e) => setPassword(e.target.value)} className="input" />
+            <button type="submit" disabled={password.length < 8} className="btn-primary px-6">{tr('Save')}</button>
           </form>
         </Card>
       )}
+
+      <SecurityCard />
     </div>
   );
 }

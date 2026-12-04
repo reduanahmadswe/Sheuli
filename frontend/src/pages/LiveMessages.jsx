@@ -1,4 +1,5 @@
-import { LuMic, LuArrowLeft } from 'react-icons/lu';
+import { LuMic, LuArrowLeft, LuMessageCircleQuestion, LuHand, LuBot, LuMegaphone } from 'react-icons/lu';
+import { useSearchParams } from 'react-router-dom';
 import { useAssistantName } from '../lib/identity.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import api from '../lib/api.js';
@@ -17,6 +18,7 @@ const STATUS_TAG = {
   reacted: tr('reacted instead of replying'),
   'skipped-not-whitelisted': tr('skipped — not on your allowed list'),
   drafted: tr('draft written — waiting for you'),
+  'skipped-taken-over': tr('you took this chat over — assistant quiet'),
   error: tr('error')
 };
 
@@ -84,7 +86,13 @@ function ChatListItem({ chat, active, onClick }) {
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
-          <p className="truncate text-sm font-medium text-ink">{displayName}</p>
+          <p className="flex min-w-0 items-center gap-1.5 truncate text-sm font-medium text-ink">
+            <span className="truncate">{displayName}</span>
+            {chat.needsOwnerAt && (
+              <span className="shrink-0 rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">{tr('Needs you')}</span>
+            )}
+            {Boolean(chat.aiPaused) && <LuHand className="h-3.5 w-3.5 shrink-0 text-muted" aria-label={tr('You took this chat over')} />}
+          </p>
           <span className="shrink-0 text-[11px] text-muted">{formatTime(chat.lastMessageAt)}</span>
         </div>
         <div className="flex items-center justify-between gap-2">
@@ -140,6 +148,12 @@ function MessageBubble({ msg }) {
         </div>
         <span className={`px-1 text-[11px] text-muted ${isOut ? 'text-right' : 'text-left'}`}>
           {msg.status === 'owner' && tr('You · ')}
+          {msg.status === 'broadcast' && (
+            <span className="inline-flex items-center gap-1">
+              <LuMegaphone className="h-3 w-3" aria-hidden="true" />
+              {tr('Broadcast')} ·{' '}
+            </span>
+          )}
           {formatTime(msg.created_at || msg.createdAt)}
         </span>
       </div>
@@ -164,6 +178,8 @@ export default function LiveMessages() {
   const [clearing, setClearing] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [drafts, setDrafts] = useState([]);
+  const [params] = useSearchParams();
+  const [needsOnly, setNeedsOnly] = useState(() => params.get('filter') === 'needs-you');
   const bottomRef = useRef(null);
   const selectedIdRef = useRef(null);
 
@@ -203,6 +219,9 @@ export default function LiveMessages() {
           number: existing ? existing.number : msg.contactId.replace('@c.us', '').replace('@lid', ''),
           blacklisted: existing ? existing.blacklisted : 0,
           whitelisted: existing ? existing.whitelisted : 0,
+          needsOwnerAt: existing?.needsOwnerAt ?? null,
+          needsOwnerNote: existing?.needsOwnerNote ?? '',
+          aiPaused: existing?.aiPaused ?? 0,
           lastMessageBody: hasRealBody ? msg.body : (existing?.lastMessageBody ?? null),
           lastMessageDirection: hasRealBody ? msg.direction : (existing?.lastMessageDirection ?? null),
           lastMessageStatus: hasRealBody ? msg.status : (existing?.lastMessageStatus ?? null),
@@ -221,7 +240,12 @@ export default function LiveMessages() {
     };
 
     socket.on('message:new', onMessage);
-    return () => socket.off('message:new', onMessage);
+    const onHandoff = () => loadChats().catch(() => {});
+    socket.on('handoff:updated', onHandoff);
+    return () => {
+      socket.off('message:new', onMessage);
+      socket.off('handoff:updated', onHandoff);
+    };
   }, []);
 
   useEffect(() => {
@@ -248,6 +272,19 @@ export default function LiveMessages() {
     setChats((prev) => prev.map((c) => (c.contactId === selectedId ? { ...c, ...data } : c)));
   };
 
+  // Take the chat over (the assistant stays quiet there) or hand it back.
+  const toggleTakeover = async () => {
+    if (!selectedChat) return;
+    const on = !selectedChat.aiPaused;
+    await api.post('/handoff/takeover', { contactId: selectedId, on });
+    setChats((prev) => prev.map((c) => (c.contactId === selectedId ? { ...c, aiPaused: on ? 1 : 0, needsOwnerAt: on ? null : c.needsOwnerAt } : c)));
+  };
+
+  const resolveHandoff = async () => {
+    await api.post('/handoff/resolve', { contactId: selectedId }).catch(() => {});
+    setChats((prev) => prev.map((c) => (c.contactId === selectedId ? { ...c, needsOwnerAt: null, needsOwnerNote: '' } : c)));
+  };
+
   const clearMemory = async () => {
     if (!selectedId) return;
     setClearing(true);
@@ -261,11 +298,13 @@ export default function LiveMessages() {
 
   const filteredChats = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return chats;
-    return chats.filter(
+    const list = needsOnly ? chats.filter((c) => c.needsOwnerAt || c.aiPaused) : chats;
+    if (!q) return list;
+    return list.filter(
       (c) => (c.name || '').toLowerCase().includes(q) || (c.number || '').toLowerCase().includes(q)
     );
-  }, [chats, search]);
+  }, [chats, search, needsOnly]);
+  const needsCount = chats.filter((c) => c.needsOwnerAt).length;
 
   const groupedMessages = useMemo(() => {
     const groups = [];
@@ -320,6 +359,17 @@ export default function LiveMessages() {
               aria-label={tr('Search chats')}
               className="w-full rounded-xl border border-line bg-soft px-3 py-2 text-sm text-ink outline-none ring-accent/50 focus:ring-2"
             />
+            <button
+              type="button"
+              aria-pressed={needsOnly}
+              onClick={() => setNeedsOnly((v) => !v)}
+              className={`mt-2 inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition ${
+                needsOnly ? 'border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'border-line text-muted hover:text-ink'
+              }`}
+            >
+              <LuMessageCircleQuestion className="h-3.5 w-3.5" aria-hidden="true" />
+              {tr('Needs you')} {needsCount > 0 && `(${needsCount})`}
+            </button>
           </div>
           <div className="flex-1 overflow-y-auto">
             {filteredChats.length === 0 && (
@@ -369,6 +419,17 @@ export default function LiveMessages() {
                   )}
                 </div>
                 <div className="flex shrink-0 flex-col items-stretch gap-1 sm:flex-row sm:items-center sm:gap-2">
+                  <button
+                    onClick={toggleTakeover}
+                    aria-pressed={Boolean(selectedChat.aiPaused)}
+                    title={selectedChat.aiPaused ? tr('Let the assistant reply in this chat again') : tr('Stop the assistant in this chat and reply yourself')}
+                    className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      selectedChat.aiPaused ? 'border-accent/50 bg-saffron/15 text-accent-strong' : 'border-line text-muted hover:text-ink'
+                    }`}
+                  >
+                    {selectedChat.aiPaused ? <LuBot className="h-3.5 w-3.5" aria-hidden="true" /> : <LuHand className="h-3.5 w-3.5" aria-hidden="true" />}
+                    {selectedChat.aiPaused ? tr('Hand back') : tr('Take over')}
+                  </button>
                   {isTelegramId(selectedChat.contactId) && (
                     <button
                       onClick={() => toggleFlag('whitelisted')}
@@ -407,6 +468,22 @@ export default function LiveMessages() {
                   </button>
                 </div>
               </div>
+
+              {selectedChat.needsOwnerAt && (
+                <div role="alert" className="flex flex-col gap-2 border-b border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-ink sm:flex-row sm:items-center">
+                  <LuMessageCircleQuestion className="h-5 w-5 shrink-0 text-sky-600" aria-hidden="true" />
+                  <p className="flex-1">
+                    <strong>{tr('{assistant} did not know this:', { assistant })}</strong> {selectedChat.needsOwnerNote}
+                    <span className="block text-xs text-muted">{tr('Reply below; your answer clears this. Or take the chat over.')}</span>
+                  </p>
+                  <button type="button" onClick={resolveHandoff} className="btn-secondary min-h-[32px] shrink-0 px-3 text-xs sm:min-h-[32px]">{tr('Mark done')}</button>
+                </div>
+              )}
+              {Boolean(selectedChat.aiPaused) && (
+                <p className="border-b border-line bg-soft px-4 py-2 text-xs text-muted">
+                  {tr('You took this chat over. {assistant} will not reply here until you hand it back.', { assistant })}
+                </p>
+              )}
 
               <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
                 {groupedMessages.length === 0 && (

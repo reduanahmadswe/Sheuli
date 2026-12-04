@@ -188,6 +188,27 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_contact_memory ON contact_memory(contact_id);
   CREATE INDEX IF NOT EXISTS idx_messages_contact ON messages(contact_id);
   CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
+
+  CREATE TABLE IF NOT EXISTS broadcasts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL,
+    platform TEXT NOT NULL DEFAULT 'all',
+    status TEXT NOT NULL DEFAULT 'sending',
+    note TEXT NOT NULL DEFAULT '',
+    total INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    finished_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS broadcast_recipients (
+    broadcast_id INTEGER NOT NULL,
+    contact_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    error TEXT,
+    sent_at TEXT,
+    PRIMARY KEY (broadcast_id, contact_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_broadcast_sent ON broadcast_recipients(status, sent_at);
+  CREATE INDEX IF NOT EXISTS idx_broadcast_contact ON broadcast_recipients(contact_id);
 `);
 
 // ── Lightweight column migrations (SQLite has no "ADD COLUMN IF NOT EXISTS") ──
@@ -207,6 +228,13 @@ ensureColumn('contacts', 'relationship', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('contacts', 'note', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('contacts', 'memory_seen_id', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('messages', 'is_voice', 'INTEGER NOT NULL DEFAULT 0');
+// The AI could not answer this chat and asked the owner (handoff.js).
+ensureColumn('contacts', 'needs_owner_at', 'TEXT');
+ensureColumn('contacts', 'needs_owner_note', "TEXT NOT NULL DEFAULT ''");
+// The owner took this chat over: the AI stays quiet until handed back.
+ensureColumn('contacts', 'ai_paused', 'INTEGER NOT NULL DEFAULT 0');
+// Said STOP to broadcasts (broadcast.js).
+ensureColumn('contacts', 'opted_out_at', 'TEXT');
 ensureColumn('messages', 'voice_transcript', 'TEXT');
 // The order ID customers see (the business chooses its prefix and start).
 ensureColumn('orders', 'number', "TEXT NOT NULL DEFAULT ''");
@@ -364,6 +392,7 @@ export function getAllSettings() {
     telegramWelcomeEnabled: getSetting('telegramWelcomeEnabled', d.telegramWelcomeEnabled),
     telegramWelcome: String(getSetting('telegramWelcome', d.telegramWelcome)),
     telegramWhitelistOnly: getSetting('telegramWhitelistOnly', d.telegramWhitelistOnly),
+    askOwnerEnabled: getSetting('askOwnerEnabled', d.askOwnerEnabled),
     onboardingDone: getSetting('onboardingDone', hasChats())
   };
 }
@@ -513,7 +542,7 @@ export function getMessagesToRemember(contactId, limit = 30) {
   return db
     .prepare(
       `SELECT id, direction, body FROM messages
-       WHERE contact_id = ? AND id > ? AND body != '' AND status IN ('received', 'replied', 'owner')
+       WHERE contact_id = ? AND id > ? AND body != '' AND status IN ('received', 'replied', 'owner', 'broadcast')
        ORDER BY id DESC LIMIT ?`
     )
     .all(contactId, seen, limit)
@@ -579,6 +608,10 @@ export function getChats(search = '') {
          c.number,
          c.blacklisted,
          c.whitelisted,
+         c.needs_owner_at AS needsOwnerAt,
+         c.needs_owner_note AS needsOwnerNote,
+         c.ai_paused AS aiPaused,
+         c.opted_out_at AS optedOutAt,
          lm.body AS lastMessageBody,
          lm.direction AS lastMessageDirection,
          lm.status AS lastMessageStatus,

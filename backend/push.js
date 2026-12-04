@@ -72,12 +72,13 @@ const TEXT = {
   telegram: { en: 'Telegram bot disconnected', bn: 'Telegram bot সংযোগ বিচ্ছিন্ন' },
   test: { en: 'Notifications are working', bn: 'নোটিফিকেশন কাজ করছে' },
   order: { en: 'New order', bn: 'নতুন অর্ডার' },
-  email: { en: 'Email waiting for approval', bn: 'অনুমোদনের অপেক্ষায় ইমেইল' }
+  email: { en: 'Email waiting for approval', bn: 'অনুমোদনের অপেক্ষায় ইমেইল' },
+  handoff: { en: 'Sheuli needs your answer', bn: 'শিউলি আপনার উত্তর চাইছে' }
 };
-const URLS = { urgent: '/messages', draft: '/messages', reminder: '/', whatsapp: '/', telegram: '/account', test: '/settings', order: '/orders', email: '/email' };
+const URLS = { urgent: '/messages', draft: '/messages', reminder: '/', whatsapp: '/', telegram: '/account', test: '/settings', order: '/orders', email: '/email', handoff: '/messages' };
 
 // The same kind of event does not buzz the phone again and again.
-const throttles = { urgent: createThrottle(60000), draft: createThrottle(60000), whatsapp: createThrottle(3600000), telegram: createThrottle(3600000), email: createThrottle(60000) };
+const throttles = { urgent: createThrottle(60000), draft: createThrottle(60000), whatsapp: createThrottle(3600000), telegram: createThrottle(3600000), email: createThrottle(60000), handoff: createThrottle(60000) };
 
 export async function notify(kind, body = '', { send = fetch } = {}) {
   const subscriptions = listPushSubscriptions();

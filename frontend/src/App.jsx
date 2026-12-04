@@ -20,6 +20,9 @@ import Calendar from './pages/Calendar.jsx';
 import Products from './pages/Products.jsx';
 import Orders from './pages/Orders.jsx';
 import Email from './pages/Email.jsx';
+import Broadcast from './pages/Broadcast.jsx';
+import ForgotPassword from './pages/ForgotPassword.jsx';
+import ResetPassword from './pages/ResetPassword.jsx';
 import Terms from './pages/legal/Terms.jsx';
 import Privacy from './pages/legal/Privacy.jsx';
 import Cookies from './pages/legal/Cookies.jsx';
@@ -85,6 +88,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Navigate to="/login?mode=signup" replace />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/faq" element={<Faq />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/privacy" element={<Privacy />} />
@@ -174,6 +179,14 @@ export default function App() {
           <BusinessRoute>
             <Orders />
           </BusinessRoute>
+        }
+      />
+      <Route
+        path="/broadcast"
+        element={
+          <ProtectedRoute>
+            <Broadcast />
+          </ProtectedRoute>
         }
       />
       <Route

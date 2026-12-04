@@ -3,11 +3,16 @@ import { tr } from './i18n.js';
 
 // The logged-in account (credit balance, role) and the state of their bot,
 // shared by every page. Filled from /api/auth/me.
-let state = { user: null, bot: null };
+let state = { user: null, bot: null, emailEnabled: false, freePoints: 10000 };
 const listeners = new Set();
 
 export function setAccount(next) {
-  state = { user: next?.user || null, bot: next?.bot || null };
+  state = {
+    user: next?.user || null,
+    bot: next?.bot || null,
+    emailEnabled: Boolean(next?.emailEnabled),
+    freePoints: Number(next?.freePoints) || 10000
+  };
   listeners.forEach((listener) => listener());
 }
 

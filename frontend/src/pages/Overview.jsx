@@ -299,6 +299,7 @@ export default function Overview() {
 
   const statusInfo = getStatusDisplay(connection, loadingPercent, switchingAccount, sessionRecoveryFailed);
   const isScheduleMode = scheduleStatus.mode === 'schedule';
+  const needsLink = connection === 'qr' && Boolean(qr);
   const active = isScheduleMode ? scheduleStatus.active : autoReplyEnabled;
   const nextChangeLabel = isScheduleMode ? formatInZone(scheduleStatus.nextChangeAt, scheduleStatus.timezone) : null;
 
@@ -314,7 +315,9 @@ export default function Overview() {
   } else {
     subtitle = active
       ? tr('Auto-replies are active for incoming chats.')
-      : tr('Turn this on so {assistant} can reply while you’re away.', { assistant });
+      : needsLink
+        ? tr('Link your WhatsApp with the code below, then turn this on.')
+        : tr('Turn this on so {assistant} can reply while you’re away.', { assistant });
   }
 
   const modeLabel = MODE_OPTIONS.find((m) => m.id === activeMode)?.label || activeMode;
@@ -331,7 +334,7 @@ export default function Overview() {
       {stats.costLimitReached && (
         <div className="rounded-2xl border border-yellow-500/40 bg-yellow-400/10 px-4 py-3 text-sm text-yellow-800 dark:text-yellow-200">
           <LuTriangleAlert className="mr-1 inline" aria-hidden="true" />
-          {tr('Today’s API cost limit ({amount}) has been reached — auto-replies are paused until local midnight. Raise the limit in Settings if you need {assistant} back sooner.', { amount: money(stats.costLimitDaily), assistant })}
+          {tr('Today’s spending limit ({amount}) is reached, so auto-replies are paused until midnight. Raise the limit in Settings to turn {assistant} back on sooner.', { amount: money(stats.costLimitDaily), assistant })}
         </div>
       )}
 
@@ -384,17 +387,17 @@ export default function Overview() {
           {pairingRejectedHint && (
             <p className="max-w-xs text-xs font-medium text-yellow-700 dark:text-yellow-300">
               <LuTriangleAlert className="mr-1 inline" aria-hidden="true" />
-          {tr('Last pairing was accepted, then instantly rejected by WhatsApp — likely a web-version/library incompatibility, not an account issue. Try updating whatsapp-web.js, or set WA_WEB_VERSION as a stopgap.')}
+          {tr('WhatsApp linked the device, then dropped it straight away. Wait a minute, then scan the new code. If it keeps happening, contact support.')}
             </p>
           )}
           <div className="rounded-2xl border border-line bg-white p-3 shadow-card">
             <img src={qr} alt={tr('Scan this QR code with WhatsApp')} width={208} height={208} className="h-52 w-52 max-w-full" />
           </div>
-          <p className="text-xs text-muted">{tr('Open WhatsApp → Linked Devices → Link a Device, then scan this code.')}</p>
-          <p className="text-xs text-muted">{tr('QR refreshes automatically (~every 60s).')}</p>
+          <p className="max-w-xs text-sm text-muted">{tr('In WhatsApp, open Linked Devices → Link a Device and scan this code. A new code appears about every minute.')}</p>
         </section>
       )}
 
+      {!needsLink && (
       <section aria-labelledby="today-title" className="card overflow-hidden">
         <h2 id="today-title" className="border-b border-line px-4 py-3 text-base font-semibold text-ink sm:px-6">{tr('Today at a glance')}</h2>
         {/* The 1px gap over a line-coloured grid draws the dividers at every width. */}
@@ -411,7 +414,9 @@ export default function Overview() {
         </div>
       </section>
 
-      <DashboardCharts />
+      )}
+
+      {!needsLink && <DashboardCharts />}
 
       {/* Mode selector */}
       <section id="modes" className="card scroll-mt-20 p-4 sm:p-6">

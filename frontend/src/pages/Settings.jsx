@@ -328,6 +328,16 @@ export default function Settings() {
                 label={tr('Make reminders from messages')}
               />
             </Row>
+            <Row
+              label={tr('Ask me when it does not know')}
+              hint={tr('Instead of guessing, the assistant says it will check, then tells you on your phone and in your own chat. You answer or take the chat over.')}
+            >
+              <Toggle
+                checked={settings.askOwnerEnabled !== false}
+                onChange={() => save({ askOwnerEnabled: settings.askOwnerEnabled === false })}
+                label={tr('Ask me when it does not know')}
+              />
+            </Row>
           </Card>
 
           <Card title={tr('Reply style')}>
