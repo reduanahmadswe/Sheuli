@@ -1590,5 +1590,7 @@ export default {
   'That took too long. Please try connecting again.': 'অনেক সময় লেগেছে। আবার যুক্ত করার চেষ্টা করুন।',
   'No Facebook Page was shared. Connect again and choose at least one Page.': 'কোনো Facebook পেজ দেওয়া হয়নি। আবার যুক্ত করে অন্তত একটি পেজ বেছে নিন।',
   'That Page is already connected to another Sheuli account.': 'এই পেজটি আগেই অন্য একটি Sheuli অ্যাকাউন্টে যুক্ত আছে।',
-  'Facebook did not finish connecting. Please try again.': 'Facebook যুক্ত করা শেষ হয়নি। আবার চেষ্টা করুন।'
+  'Facebook did not finish connecting. Please try again.': 'Facebook যুক্ত করা শেষ হয়নি। আবার চেষ্টা করুন।',
+  'Show chats from': 'যেখান থেকে চ্যাট দেখাবে',
+  'All': 'সব'
 };

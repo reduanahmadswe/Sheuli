@@ -8,6 +8,7 @@ import Logo from '../components/Logo.jsx';
 import ContactDetails from '../components/ContactDetails.jsx';
 import ReplyBox from '../components/ReplyBox.jsx';
 import { getDisplayName, formatPhoneNumber, isTelegramId, channelName } from '../lib/formatContact.js';
+import { ChannelAvatar, ChannelMark, CHANNELS, CHANNEL_ORDER } from '../components/ChannelBadge.jsx';
 import { tr, dateLocale } from '../lib/i18n.js';
 
 const STATUS_TAG = {
@@ -81,9 +82,7 @@ function ChatListItem({ chat, active, onClick }) {
         active ? 'bg-saffron/10' : 'hover:bg-soft'
       }`}
     >
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-soft text-sm font-semibold text-accent-strong ring-1 ring-line">
-        {initials(displayName)}
-      </div>
+      <ChannelAvatar contactId={chat.contactId} label={initials(displayName)} size={44} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <p className="flex min-w-0 items-center gap-1.5 truncate text-sm font-medium text-ink">
@@ -97,7 +96,6 @@ function ChatListItem({ chat, active, onClick }) {
         </div>
         <div className="flex items-center justify-between gap-2">
           <p className="truncate text-xs text-muted">
-            {channelName(chat.contactId) !== 'WhatsApp' && <span className="font-semibold">{channelName(chat.contactId)} · </span>}
             {preview}
           </p>
           {chat.unreadCount > 0 && (
@@ -180,6 +178,7 @@ export default function LiveMessages() {
   const [drafts, setDrafts] = useState([]);
   const [params] = useSearchParams();
   const [needsOnly, setNeedsOnly] = useState(() => params.get('filter') === 'needs-you');
+  const [channel, setChannel] = useState('all');
   const bottomRef = useRef(null);
   const selectedIdRef = useRef(null);
 
@@ -298,12 +297,19 @@ export default function LiveMessages() {
 
   const filteredChats = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = needsOnly ? chats.filter((c) => c.needsOwnerAt || c.aiPaused) : chats;
+    let list = needsOnly ? chats.filter((c) => c.needsOwnerAt || c.aiPaused) : chats;
+    if (channel !== 'all') list = list.filter((c) => channelName(c.contactId) === channel);
     if (!q) return list;
     return list.filter(
       (c) => (c.name || '').toLowerCase().includes(q) || (c.number || '').toLowerCase().includes(q)
     );
-  }, [chats, search, needsOnly]);
+  }, [chats, search, needsOnly, channel]);
+  // Channels that have chats, with counts, for the filter chips.
+  const channelCounts = useMemo(() => {
+    const counts = {};
+    for (const c of chats) counts[channelName(c.contactId)] = (counts[channelName(c.contactId)] || 0) + 1;
+    return CHANNEL_ORDER.filter((name) => counts[name]).map((name) => [name, counts[name]]);
+  }, [chats]);
   const needsCount = chats.filter((c) => c.needsOwnerAt).length;
 
   const groupedMessages = useMemo(() => {
@@ -359,6 +365,25 @@ export default function LiveMessages() {
               aria-label={tr('Search chats')}
               className="w-full rounded-xl border border-line bg-soft px-3 py-2 text-sm text-ink outline-none ring-accent/50 focus:ring-2"
             />
+            {channelCounts.length > 1 && (
+              <div role="group" aria-label={tr('Show chats from')} className="mt-2 flex gap-1.5 overflow-x-auto pb-0.5">
+                {[['all', chats.length], ...channelCounts].map(([name, count]) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={channel === name}
+                    onClick={() => setChannel(name)}
+                    className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition ${
+                      channel === name ? 'border-accent/50 bg-saffron/10 text-accent-strong' : 'border-line text-muted hover:text-ink'
+                    }`}
+                  >
+                    {name !== 'all' && <ChannelMark channel={name} size={16} />}
+                    {name === 'all' ? tr('All') : name}
+                    <span className="tabular-nums opacity-80">{count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <button
               type="button"
               aria-pressed={needsOnly}
@@ -407,16 +432,18 @@ export default function LiveMessages() {
                 >
                   <LuArrowLeft aria-hidden="true" />
                 </button>
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-soft text-xs font-semibold text-accent-strong ring-1 ring-line">
-                  {initials(getDisplayName(selectedChat.name, selectedChat.number, selectedChat.contactId))}
-                </div>
+                <ChannelAvatar contactId={selectedChat.contactId} label={initials(getDisplayName(selectedChat.name, selectedChat.number, selectedChat.contactId))} size={38} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-ink">
                     {getDisplayName(selectedChat.name, selectedChat.number, selectedChat.contactId)}
                   </p>
-                  {formatPhoneNumber(selectedChat.number || selectedChat.contactId) !== getDisplayName(selectedChat.name, selectedChat.number, selectedChat.contactId) && (
-                    <p className="truncate text-xs text-muted">{formatPhoneNumber(selectedChat.number || selectedChat.contactId)}</p>
-                  )}
+                  <p className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted">
+                    <span className={`font-semibold ${CHANNELS[channelName(selectedChat.contactId)].text}`}>{channelName(selectedChat.contactId)}</span>
+                    {!['Messenger', 'Instagram'].includes(channelName(selectedChat.contactId)) &&
+                      formatPhoneNumber(selectedChat.number || selectedChat.contactId) !== getDisplayName(selectedChat.name, selectedChat.number, selectedChat.contactId) && (
+                        <span className="truncate">· {formatPhoneNumber(selectedChat.number || selectedChat.contactId)}</span>
+                      )}
+                  </p>
                 </div>
                 <div className="flex shrink-0 flex-col items-stretch gap-1 sm:flex-row sm:items-center sm:gap-2">
                   <button
