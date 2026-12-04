@@ -31,6 +31,16 @@ export function shopFor({ contactId, contactName = '', message, history = [], al
   };
 }
 
+// What image reading is told about the shop: its product names (up to 80, so
+// the prompt stays small), or null for personal accounts and empty shops.
+export const IMAGE_PRODUCT_NAMES = 80;
+export function imageShopHints() {
+  if (accountProfile().accountType !== 'business') return null;
+  const products = listProducts();
+  if (!products.length) return null;
+  return products.slice(0, IMAGE_PRODUCT_NAMES).map((p) => p.name.slice(0, 60));
+}
+
 // If the AI fails after an order action, the customer still hears the truth.
 export function orderFallback(result, languageHint) {
   if (result?.status === 'placed') {

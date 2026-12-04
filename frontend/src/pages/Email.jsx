@@ -200,7 +200,7 @@ export default function Email() {
   const save = (change) => run(() => api.put('/email/settings', change), tr('Saved'));
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="max-w-5xl space-y-4">
       <div>
         <h1 className="page-title">{tr('Email')}</h1>
         <p className="page-lede">{tr('Your assistant answers new email from your business information and product list.')}</p>

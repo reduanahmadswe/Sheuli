@@ -183,7 +183,7 @@ export default function Settings() {
     : [Number(settings.costLimitDaily), ...COST_LIMITS];
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4 sm:gap-6">
+    <div className="flex max-w-5xl flex-col gap-4 sm:gap-6">
       <div>
         <h1 className="page-title">{tr('Replies')}</h1>
         <p className="page-lede">{tr('Changes are saved automatically.')}</p>

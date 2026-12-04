@@ -2,7 +2,7 @@
 // The assistant answers price and stock questions from it.
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { LuRefreshCw, LuUpload } from 'react-icons/lu';
+import { LuCamera, LuRefreshCw, LuUpload } from 'react-icons/lu';
 import api from '../lib/api.js';
 import GoogleButton from '../components/GoogleButton.jsx';
 import { Card, Notice, errorText, taka } from '../components/ShopCard.jsx';
@@ -10,6 +10,20 @@ import { googleError, googleUrl } from '../lib/google.js';
 import { tr, dateLocale } from '../lib/i18n.js';
 
 const MAX_FILE_BYTES = 1_000_000;
+const MAX_PHOTO_SIDE = 2000;
+
+// Phone photos are large: redraw them at most 2000 px on the long side as JPEG,
+// which keeps the text readable and the upload well under the 4 MB limit.
+async function shrinkPhoto(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('photo'))), 'image/jpeg', 0.85));
+}
 const SHOWN = 100;
 
 function stock(p) {
@@ -69,12 +83,17 @@ export default function Products() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > MAX_FILE_BYTES) {
+    const photo = file.type.startsWith('image/');
+    if (!photo && file.size > MAX_FILE_BYTES) {
       setNotice({ text: tr('The file must be 1 MB or smaller.'), error: true });
       return;
     }
     if (info.products.length && !window.confirm(tr('Replace the current product list with this file?'))) return;
-    run(() => api.post('/catalog/upload', file, { params: { name: file.name }, headers: { 'Content-Type': 'application/octet-stream' } }));
+    run(async () => {
+      if (photo) setNotice({ text: tr('Reading your photo. This takes about half a minute…') });
+      const body = photo ? await shrinkPhoto(file) : file;
+      return api.post('/catalog/upload', body, { params: { name: file.name }, headers: { 'Content-Type': 'application/octet-stream' }, timeout: 120000 });
+    });
   };
 
   const choose = async (body) => {
@@ -90,7 +109,7 @@ export default function Products() {
   const synced = source?.lastSyncAt ? new Date(source.lastSyncAt).toLocaleString(dateLocale, { dateStyle: 'medium', timeStyle: 'short' }) : null;
 
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="max-w-5xl space-y-4">
       <div>
         <h1 className="page-title">{tr('Products')}</h1>
         <p className="page-lede">{tr('Your assistant answers price and stock questions from this list and never makes up a price.')}</p>
@@ -159,12 +178,20 @@ export default function Products() {
         )}
       </Card>
 
-      <Card title={tr('Upload Excel or CSV')} hint={tr('The first row names the columns: Name, Price, Stock, Description, SKU, Category. Bangla headers work too. Up to 1 MB.')}>
-        <label className={`btn-secondary cursor-pointer px-4 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
-          <LuUpload className="h-4 w-4" aria-hidden="true" />
-          {tr('Choose file')}
-          <input type="file" accept=".xlsx,.csv" className="sr-only" disabled={busy} onChange={upload} />
-        </label>
+      <Card title={tr('Upload Excel, CSV or a photo')} hint={tr('The first row names the columns: Name, Price, Stock, Description, SKU, Category. Bangla headers work too. Up to 1 MB.')}>
+        <div className="flex flex-wrap gap-2">
+          <label className={`btn-secondary cursor-pointer px-4 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+            <LuUpload className="h-4 w-4" aria-hidden="true" />
+            {tr('Choose file')}
+            <input type="file" accept=".xlsx,.csv" className="sr-only" disabled={busy} onChange={upload} />
+          </label>
+          <label className={`btn-secondary cursor-pointer px-4 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+            <LuCamera className="h-4 w-4" aria-hidden="true" />
+            {tr('Photo of price list')}
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy} onChange={upload} />
+          </label>
+        </div>
+        <p className="mt-3 text-sm text-muted">{tr('A clear photo or screenshot of a printed, handwritten or Excel price list works too. AI reads it into products; check the list below after it loads. Uses a few points.')}</p>
         {source?.type === 'file' && (
           <p className="mt-3 text-sm text-muted">
             {source.fileName} · {synced}

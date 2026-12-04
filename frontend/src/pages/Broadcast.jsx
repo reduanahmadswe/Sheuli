@@ -139,7 +139,7 @@ export default function Broadcast() {
   if (!data) return <p className="animate-pulse text-muted">{notice?.text || tr('Loading…')}</p>;
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="max-w-5xl space-y-4">
       <header>
         <h1 className="page-title flex items-center gap-2">
           <LuMegaphone className="h-6 w-6 text-accent-strong" aria-hidden="true" />

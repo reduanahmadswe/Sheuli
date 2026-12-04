@@ -317,9 +317,9 @@ export default function Layout({ children }) {
         </header>
 
         {/* Bottom padding keeps content clear of the phone tab bar. */}
-        <main id="main" className="flex flex-1 flex-col px-4 pb-28 pt-5 sm:px-6 md:pt-8 lg:px-10 lg:pb-10">
+        <main id="main" className="flex flex-1 flex-col px-4 pb-28 pt-5 sm:px-6 md:pb-6 md:pt-6 lg:px-8">
           {/* A column, so the footer stays at the bottom of short pages. */}
-          <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col">
+          <div className="flex w-full flex-1 flex-col">
             <div className="flex-1">
             {user && !admin && user.balance <= 0 && (
               <div role="alert" className="mb-5 flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300">

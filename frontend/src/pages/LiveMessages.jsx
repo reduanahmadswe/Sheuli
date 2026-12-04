@@ -351,11 +351,11 @@ export default function LiveMessages() {
 
       <div
         className={`flex min-h-[26rem] overflow-hidden rounded-2xl border border-line bg-card shadow-card ${
-          drafts.length > 0 ? "h-[calc(100dvh-18rem)] md:h-[calc(100dvh-16.5rem)]" : "h-[calc(100dvh-15rem)] md:h-[calc(100dvh-13rem)]"
+          drafts.length > 0 ? "h-[calc(100dvh-18rem)] md:h-[calc(100dvh-14rem)]" : "h-[calc(100dvh-15rem)] md:h-[calc(100dvh-10rem)]"
         }`}
       >
         {/* Chat list pane */}
-        <div className={`${selectedId ? 'hidden md:flex' : 'flex'} w-full flex-col md:w-80 md:border-r md:border-line`}>
+        <div className={`${selectedId ? 'hidden md:flex' : 'flex'} w-full flex-col md:w-80 md:shrink-0 md:border-r md:border-line xl:w-96`}>
           <div className="border-b border-line p-3">
             <input
               value={search}
@@ -366,7 +366,7 @@ export default function LiveMessages() {
               className="w-full rounded-xl border border-line bg-soft px-3 py-2 text-sm text-ink outline-none ring-accent/50 focus:ring-2"
             />
             {channelCounts.length > 1 && (
-              <div role="group" aria-label={tr('Show chats from')} className="mt-2 flex gap-1.5 overflow-x-auto pb-0.5">
+              <div role="group" aria-label={tr('Show chats from')} className="mt-2 flex flex-wrap gap-1.5">
                 {[['all', chats.length], ...channelCounts].map(([name, count]) => (
                   <button
                     key={name}

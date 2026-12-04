@@ -3,7 +3,7 @@
 import config from './config.js';
 import logger from './logger.js';
 import { getDb, getSetting, setSetting } from './db.js';
-import { rowsToProducts, parseProductFile, CatalogError } from './sheetParse.js';
+import { rowsToProducts, parseProductFile, CatalogError, imageType, MAX_IMAGE_BYTES } from './sheetParse.js';
 import { createSheetsService, parseSpreadsheetId, ORDERS_TAB } from './services/googleSheets.js';
 import { openMasterDb } from './master.js';
 import { accountProfile } from './account.js';
@@ -64,6 +64,31 @@ export function importFile(buffer, filename, now = new Date()) {
   const { products, skipped } = parseProductFile(buffer, filename);
   replaceProducts(products);
   setSource({ type: 'file', fileName: String(filename || 'products').slice(0, 120), lastSyncAt: now.toISOString(), skipped, error: null });
+  return { count: products.length, skipped };
+}
+
+// A photo or screenshot of a price list: AI reads it into rows, then the same
+// column matching as a file. `read` is swappable for tests.
+let tableReader = async (media) => (await import('./ai.js')).readProductTable(media);
+export const setTableReader = (fn) => {
+  tableReader = fn;
+};
+
+export async function importImage(buffer, filename, now = new Date()) {
+  const mimetype = imageType(buffer);
+  if (!mimetype) throw new CatalogError('Upload a JPG, PNG or WebP photo of your price list.');
+  if (buffer.length > MAX_IMAGE_BYTES) throw new CatalogError('The photo must be 4 MB or smaller.', 413);
+  const { hasCredit } = await import('./credits.js');
+  if (!hasCredit()) throw new CatalogError('Reading a photo needs points. Add points, or upload an Excel or CSV file.', 402);
+  const read = await tableReader({ mimetype, data: buffer.toString('base64') });
+  if (read?.model) {
+    const { recordApiCost } = await import('./costGuard.js');
+    recordApiCost(read.model, read.promptTokens, read.completionTokens, 'image', read.cachedTokens).catch(() => {});
+  }
+  if (!read?.rows?.length || read.rows.length < 2) throw new CatalogError('No product list could be read from this photo. Use a clear, straight photo or a screenshot.');
+  const { products, skipped } = rowsToProducts(read.rows);
+  replaceProducts(products);
+  setSource({ type: 'file', fileName: String(filename || 'photo').slice(0, 120), fromImage: true, lastSyncAt: now.toISOString(), skipped, error: null });
   return { count: products.length, skipped };
 }
 

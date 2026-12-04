@@ -194,6 +194,43 @@ await runCases('orders', {
     assert.equal(bad.status, 400);
     assert.equal(catalog.countProducts(), 2);
   },
+  'a photo of a price list is read into products': async () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0]);
+    const seen = [];
+    catalog.setTableReader(async (media) => {
+      seen.push(media.mimetype);
+      return { rows: [['Name', 'Price', 'Stock', 'Description', 'SKU', 'Category'], ['Jamdani Saree', '২৫০০', '5', '', 'SR-01', ''], ['Cotton Panjabi', '1200', 'no', '', 'PJ-01', '']] };
+    });
+    const res = await http('/api/catalog/upload?name=list.jpg', { method: 'POST', type: 'application/octet-stream', body: jpeg });
+    assert.equal(res.status, 200);
+    assert.deepEqual(seen, ['image/jpeg']);
+    assert.deepEqual([res.data.source.fromImage, res.data.imported.count, res.data.products[0].price], [true, 2, 2500]);
+    catalog.setTableReader(async () => ({ rows: [] }));
+    await assert.rejects(catalog.importImage(jpeg, 'blank.jpg'), /No product list could be read/);
+    await assert.rejects(catalog.importImage(Buffer.from('not a picture at all'), 'x.jpg'), /JPG, PNG or WebP/);
+    assert.equal(catalog.countProducts(), 2);
+  },
+  'a customer photo is read with the shop’s product names': async () => {
+    const real = openai.chat.completions.create;
+    let sent;
+    openai.chat.completions.create = async (body) => {
+      sent = body;
+      return { choices: [{ message: { content: 'looks like Jamdani Saree' } }], usage: {} };
+    };
+    try {
+      const { describeImage } = await import('../ai.js');
+      const { imageShopHints } = await import('../shop.js');
+      const media = { mimetype: 'image/jpeg', data: 'AA==' };
+      await describeImage(media, '', 'Messenger', { productNames: imageShopHints() });
+      assert.match(sent.messages[0].content[0].text, /The shop sells: Jamdani Saree; Cotton Panjabi/);
+      assert.match(sent.messages[0].content[0].text, /item x quantity/);
+      assert.equal(sent.messages[0].content[1].image_url.detail, 'auto');
+      await describeImage(media, '', 'WhatsApp');
+      assert.equal(sent.messages[0].content[1].image_url.detail, 'low');
+    } finally {
+      openai.chat.completions.create = real;
+    }
+  },
   'products reach the prompt; no order tools until ordering is on': async () => {
     asked.length = 0;
     incoming('a@c.us');

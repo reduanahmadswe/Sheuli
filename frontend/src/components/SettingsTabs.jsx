@@ -15,7 +15,7 @@ export const SETTINGS_PATHS = SETTINGS_TABS.map((t) => t.to);
 
 export default function SettingsTabs() {
   return (
-    <nav aria-label={tr('Settings')} className="card mx-auto mb-5 grid max-w-3xl grid-cols-4 gap-1 p-1">
+    <nav aria-label={tr('Settings')} className="card mb-5 grid max-w-5xl grid-cols-4 gap-1 p-1">
       {SETTINGS_TABS.map((item) => (
         <NavLink
           key={item.to}

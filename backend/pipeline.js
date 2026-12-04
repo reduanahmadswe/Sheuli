@@ -17,6 +17,7 @@ import { detectReminder } from './reminders.js';
 import { notify } from './push.js';
 import { calendarService } from './services/calendar.js';
 import { awaitingConfirmation, setOrdersIo } from './orders.js';
+import { imageShopHints } from './shop.js';
 import { availabilityContext } from './availability.js';
 import { platformOf, PLATFORM_LABELS } from './platforms/ids.js';
 import { adapterFor, notConnected, sendOwnerNote } from './platforms/registry.js';
@@ -181,7 +182,7 @@ export async function receiveMessage({
     try {
       const media = await loadMedia();
       if (media?.data && /^image\//.test(media.mimetype || '')) {
-        const seen = await describeImage(media, caption, PLATFORM_LABELS[platformOf(chatId)]);
+        const seen = await describeImage(media, caption, PLATFORM_LABELS[platformOf(chatId)], { productNames: imageShopHints() });
         if (seen) {
           recordApiCost(seen.model, seen.promptTokens, seen.completionTokens, 'image', seen.cachedTokens).catch(() => {});
           incomingBody = `[Image: ${seen.description}]${caption ? ` ${caption}` : ''}`;

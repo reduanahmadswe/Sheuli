@@ -222,7 +222,7 @@ export default function Orders() {
   const tabs = [['', tr('All'), total], ...STATUSES.map(([value, label]) => [value, label, data.counts[value]])];
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="max-w-5xl space-y-4">
       <div>
         <h1 className="page-title">{tr('Orders')}</h1>
         <p className="page-lede">{tr('Orders your assistant took in chat, newest first.')}</p>

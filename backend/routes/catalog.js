@@ -2,8 +2,8 @@
 // happens in the gateway.
 import express, { Router } from 'express';
 import { createThrottle } from '../conversation.js';
-import { listProducts, getSource, importFile, chooseSheet, syncSheet, clearCatalog, sheetsService, SYNC_EVERY_MS } from '../catalog.js';
-import { CatalogError, MAX_FILE_BYTES } from '../sheetParse.js';
+import { listProducts, getSource, importFile, importImage, chooseSheet, syncSheet, clearCatalog, sheetsService, SYNC_EVERY_MS } from '../catalog.js';
+import { CatalogError, MAX_IMAGE_BYTES, imageType } from '../sheetParse.js';
 import { businessOnly, handle } from './shared.js';
 
 const router = Router();
@@ -30,14 +30,21 @@ const slow = (task) =>
 router.get('/', handle(() => status()));
 
 // The file itself is the request body; its name comes in the query.
-const rawFile = express.raw({ type: 'application/octet-stream', limit: MAX_FILE_BYTES });
+// Files are checked again by size per kind (1 MB sheets, 4 MB photos).
+const rawFile = express.raw({ type: 'application/octet-stream', limit: MAX_IMAGE_BYTES });
 router.post(
   '/upload',
-  (req, res, next) => rawFile(req, res, (err) => (err ? res.status(err.status || 400).json({ error: err.status === 413 ? 'The file must be 1 MB or smaller.' : 'Could not read the upload.' }) : next())),
-  handle((req) => {
+  (req, res, next) => rawFile(req, res, (err) => (err ? res.status(err.status || 400).json({ error: err.status === 413 ? 'The file is too large.' : 'Could not read the upload.' }) : next())),
+  handle(async (req) => {
     if (!Buffer.isBuffer(req.body)) throw new CatalogError('Upload an .xlsx or .csv file.');
-    const result = importFile(req.body, String(req.query.name || ''));
-    return { ...status(), imported: result };
+    const name = String(req.query.name || '');
+    if (imageType(req.body)) {
+      if (!allow('/upload-image')) throw new CatalogError('Wait a moment before the next try.', 429);
+      const imported = await importImage(req.body, name);
+      return { ...status(), imported };
+    }
+    const imported = importFile(req.body, name);
+    return { ...status(), imported };
   })
 );
 

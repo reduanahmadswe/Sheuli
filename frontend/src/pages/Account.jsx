@@ -98,7 +98,7 @@ export default function Account() {
   const linked = whatsapp === 'ready' || whatsapp === 'connected';
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="max-w-5xl space-y-4">
       <h1 className="page-title">{tr('Account & connections')}</h1>
       {notice && (
         <p role="status" className={`rounded-xl border px-3 py-2 text-sm ${notice.error ? 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300' : 'border-emerald-500/30 bg-emerald-500/10 text-ink'}`}>

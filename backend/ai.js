@@ -241,23 +241,38 @@ export async function generateReply({
 // Reads an incoming image cheaply: low-detail vision (fixed small
 // token cost no matter the image size) and a very short description, which
 // then goes into the normal text reply flow and chat history.
-export async function describeImage(media, caption = '', platform = 'WhatsApp') {
+// A shop (`productNames` given) gets a closer read: the whole picture's text,
+// order lists line by line, and which listed product it shows, so the normal
+// product search and order tools can work from it.
+export function imagePrompt(platform, caption = '', productNames = null) {
+  const said = caption ? ` The sender's caption: "${caption.slice(0, 200)}"` : '';
+  if (!productNames) {
+    return (
+      `Describe this ${platform} image in ONE short sentence (max 25 words) so a chat assistant can reply to it. ` +
+      'Include any important visible text (names, prices, dates, numbers). No intro, just the description.' + said
+    );
+  }
+  const list = productNames.length ? ` The shop sells: ${productNames.join('; ')}.` : '';
+  return (
+    `A customer sent this image to an online shop on ${platform}. Write what a shop assistant needs, in plain English, max 90 words, no intro. ` +
+    'If it is a product photo: the product type, colour, pattern, material and any brand, size or price visible, and which of the shop\'s products it most likely is (say "looks like <exact product name>", or "not in the list"). ' +
+    'If it is a list, order slip, screenshot, spreadsheet or handwriting: copy every item line as "item x quantity (size/colour, price)", and any name, phone number and address. ' +
+    'If it is a payment screenshot: the method, amount, sender number and transaction id. Keep numbers exact.' + list + said
+  );
+}
+
+export async function describeImage(media, caption = '', platform = 'WhatsApp', { productNames = null } = {}) {
+  const shop = Array.isArray(productNames);
   const completion = await openai.chat.completions.create({
     model: IMAGE_MODEL,
-    max_tokens: 80,
+    max_tokens: shop ? 260 : 80,
     temperature: 0.2,
     messages: [
       {
         role: 'user',
         content: [
-          {
-            type: 'text',
-            text:
-              `Describe this ${platform} image in ONE short sentence (max 25 words) so a chat assistant can reply to it. ` +
-              'Include any important visible text (names, prices, dates, numbers). No intro, just the description.' +
-              (caption ? ` The sender's caption: "${caption.slice(0, 200)}"` : '')
-          },
-          { type: 'image_url', image_url: { url: `data:${media.mimetype};base64,${media.data}`, detail: 'low' } }
+          { type: 'text', text: imagePrompt(platform, caption, shop ? productNames : null) },
+          { type: 'image_url', image_url: { url: `data:${media.mimetype};base64,${media.data}`, detail: shop ? 'auto' : 'low' } }
         ]
       }
     ]
@@ -267,7 +282,7 @@ export async function describeImage(media, caption = '', platform = 'WhatsApp') 
   if (!description) return null;
   const usage = completion.usage || {};
   return {
-    description: description.replace(/\s+/g, ' ').slice(0, 300),
+    description: description.replace(/\s+/g, ' ').slice(0, shop ? 900 : 300),
     model: IMAGE_MODEL,
     promptTokens: usage.prompt_tokens || 0,
     cachedTokens: cachedTokensOf(usage),
@@ -275,4 +290,41 @@ export async function describeImage(media, caption = '', platform = 'WhatsApp') 
   };
 }
 
-export default { generateReply, describeImage };
+// A photo or screenshot of a price list becomes table rows (a header row
+// first), which then go through the same column matching as an Excel file.
+export async function readProductTable(media) {
+  const completion = await openai.chat.completions.create({
+    model: IMAGE_MODEL,
+    max_tokens: 4000,
+    temperature: 0,
+    response_format: { type: 'json_object' },
+    messages: [
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            text:
+              'This image is a shop\'s product or price list (a photo, screenshot, spreadsheet or handwriting). ' +
+              'Return JSON {"rows": [[...], ...]} where the first row is exactly ["Name","Price","Stock","Description","SKU","Category"] ' +
+              'and every following row is one product with those six cells as strings ("" when not shown). ' +
+              'Copy names and prices exactly as written (keep Bangla as Bangla). Stock: the quantity, or "in stock"/"out of stock" if marked. ' +
+              'If the image holds no product list, return {"rows": []}.'
+          },
+          { type: 'image_url', image_url: { url: `data:${media.mimetype};base64,${media.data}`, detail: 'high' } }
+        ]
+      }
+    ]
+  });
+  let rows = [];
+  try {
+    const parsed = JSON.parse(completion.choices?.[0]?.message?.content || '{}');
+    if (Array.isArray(parsed.rows)) rows = parsed.rows.filter(Array.isArray).map((r) => r.map((c) => String(c ?? '')));
+  } catch {
+    rows = [];
+  }
+  const usage = completion.usage || {};
+  return { rows, model: IMAGE_MODEL, promptTokens: usage.prompt_tokens || 0, cachedTokens: cachedTokensOf(usage), completionTokens: usage.completion_tokens || 0 };
+}
+
+export default { generateReply, describeImage, readProductTable };
