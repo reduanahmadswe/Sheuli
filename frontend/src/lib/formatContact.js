@@ -1,12 +1,14 @@
 export const isTelegramId = (id) => /^tg:-?\d+$/.test(String(id || ''));
 export const isMessengerId = (id) => /^fb:\d+:\d+$/.test(String(id || ''));
 export const isInstagramId = (id) => /^ig:\d+:\d+$/.test(String(id || ''));
+export const isWidgetId = (id) => /^web:[a-zA-Z0-9_-]+:[a-zA-Z0-9_-]+$/.test(String(id || ''));
 
 // The channel a contact id belongs to, as shown to people.
 export function channelName(id) {
   if (isTelegramId(id)) return 'Telegram';
   if (isMessengerId(id)) return 'Messenger';
   if (isInstagramId(id)) return 'Instagram';
+  if (isWidgetId(id)) return 'Website';
   return 'WhatsApp';
 }
 
@@ -15,7 +17,7 @@ export function isRawId(str) {
   const s = String(str).trim();
   if (s.includes('@c.us') || s.includes('@lid') || s.includes('@g.us') || s.includes('@newsletter')) return true;
   if (/^\d{10,}$/.test(s)) return true;
-  if (isTelegramId(s) || isMessengerId(s) || isInstagramId(s)) return true;
+  if (isTelegramId(s) || isMessengerId(s) || isInstagramId(s) || isWidgetId(s)) return true;
   return false;
 }
 

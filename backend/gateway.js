@@ -1162,6 +1162,7 @@ function forward(req, res) {
 }
 
 app.use('/api', forward);
+app.use('/widget', forward);
 app.use('/socket.io', forward);
 
 server.on('upgrade', (req, socket, head) => {

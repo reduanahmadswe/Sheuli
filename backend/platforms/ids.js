@@ -6,9 +6,11 @@ export const TELEGRAM_PREFIX = 'tg:';
 export const MESSENGER_PREFIX = 'fb:';
 export const INSTAGRAM_PREFIX = 'ig:';
 
-export const PLATFORM_LABELS = { whatsapp: 'WhatsApp', telegram: 'Telegram', messenger: 'Messenger', instagram: 'Instagram' };
+export const WIDGET_PREFIX = 'web:';
 
-const PREFIXES = { telegram: TELEGRAM_PREFIX, messenger: MESSENGER_PREFIX, instagram: INSTAGRAM_PREFIX };
+export const PLATFORM_LABELS = { whatsapp: 'WhatsApp', telegram: 'Telegram', messenger: 'Messenger', instagram: 'Instagram', widget: 'Website' };
+
+const PREFIXES = { telegram: TELEGRAM_PREFIX, messenger: MESSENGER_PREFIX, instagram: INSTAGRAM_PREFIX, widget: WIDGET_PREFIX };
 
 export function platformOf(contactId) {
   const id = String(contactId || '');
@@ -37,6 +39,14 @@ export function parseMetaContactId(contactId) {
 }
 
 export const platformLabel = (contactId) => PLATFORM_LABELS[platformOf(contactId)];
+
+export const widgetContactId = (widgetId, visitorId) => `${WIDGET_PREFIX}${widgetId}:${visitorId}`;
+
+export function parseWidgetContactId(contactId) {
+  const match = /^web:([a-zA-Z0-9_-]{8,40}):([a-zA-Z0-9_-]{8,40})$/.exec(String(contactId || ''));
+  if (!match) return null;
+  return { widgetId: match[1], visitorId: match[2] };
+}
 
 export const telegramContactId = (chatId) => `${TELEGRAM_PREFIX}${chatId}`;
 

@@ -210,6 +210,17 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_broadcast_sent ON broadcast_recipients(status, sent_at);
   CREATE INDEX IF NOT EXISTS idx_broadcast_contact ON broadcast_recipients(contact_id);
+
+  CREATE TABLE IF NOT EXISTS widget_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    widget_id TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    domains TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL DEFAULT '#6366f1',
+    greeting TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
 `);
 
 // ── Lightweight column migrations (SQLite has no "ADD COLUMN IF NOT EXISTS") ──
@@ -1055,6 +1066,30 @@ export function getLastMessageTimestamps() {
     lastIncomingAt: lastIncoming?.created_at || null,
     lastReplyAt: lastReply?.created_at || null
   };
+}
+
+// ── Widget ────────────────────────────────────────────────────────────
+
+export function getWidgetConfig() {
+  return db.prepare('SELECT * FROM widget_config WHERE id = 1').get() || null;
+}
+
+export function saveWidgetConfig({ widgetId, name, domains, color, greeting, enabled }) {
+  const existing = getWidgetConfig();
+  if (existing) {
+    db.prepare(
+      `UPDATE widget_config SET name = ?, domains = ?, color = ?, greeting = ?, enabled = ? WHERE id = 1`
+    ).run(name, domains, color || '#6366f1', greeting || '', enabled ? 1 : 0);
+  } else {
+    db.prepare(
+      `INSERT INTO widget_config (id, widget_id, name, domains, color, greeting, enabled) VALUES (1, ?, ?, ?, ?, ?, ?)`
+    ).run(widgetId, name, domains, color || '#6366f1', greeting || '', enabled ? 1 : 0);
+  }
+  return getWidgetConfig();
+}
+
+export function deleteWidgetConfig() {
+  db.prepare('DELETE FROM widget_config WHERE id = 1').run();
 }
 
 export default db;

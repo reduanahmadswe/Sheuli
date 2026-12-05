@@ -10,6 +10,7 @@ import GoogleButton from '../components/GoogleButton.jsx';
 import TelegramCard, { telegramStateLabel, useTelegram } from '../components/TelegramCard.jsx';
 import MetaCard, { META_RESULTS, metaStateLabel, useMeta } from '../components/MetaCard.jsx';
 import WhatsAppCard from '../components/WhatsAppCard.jsx';
+import WidgetCard, { useWidget, widgetStateLabel } from '../components/WidgetCard.jsx';
 import SecurityCard from '../components/SecurityCard.jsx';
 import { googleError, googleUrl } from '../lib/google.js';
 import { tr } from '../lib/i18n.js';
@@ -58,6 +59,7 @@ export default function Account() {
   const [info, setInfo] = useState(null);
   const telegram = useTelegram();
   const meta = useMeta();
+  const widget = useWidget();
   const [whatsapp, setWhatsapp] = useState('');
   const [password, setPassword] = useState('');
   const [nextType, setNextType] = useState(null);
@@ -191,6 +193,9 @@ export default function Account() {
             ) : (
               <p className="text-sm text-muted">{tr('Google Calendar is not set up on this server.')}</p>
             )}
+          </Integration>
+          <Integration id="widget" name={tr('Website Widget')} good={widget.info?.connected} status={widgetStateLabel(widget)} open={openPanel === 'widget'} onToggle={() => toggle('widget')}>
+            <WidgetCard widget={widget} onNotice={setNotice} />
           </Integration>
           <Integration name={tr('Google sign in')} good={Boolean(user.google)} status={user.google ? user.google.email : tr('Not connected')} open={openPanel === 'google'} onToggle={() => toggle('google')}>
             {user.google ? (

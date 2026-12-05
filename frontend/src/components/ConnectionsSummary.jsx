@@ -2,7 +2,7 @@
 // panel on the Account page. Personal accounts see no Facebook or Gmail rows.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LuCalendarDays, LuMail, LuChevronRight } from 'react-icons/lu';
+import { LuCalendarDays, LuGlobe, LuMail, LuChevronRight } from 'react-icons/lu';
 import api from '../lib/api.js';
 import getSocket from '../lib/socket.js';
 import { useAccount } from '../lib/account.js';
@@ -19,8 +19,8 @@ export default function ConnectionsSummary({ whatsappReady }) {
   useEffect(() => {
     let alive = true;
     const refresh = () =>
-      Promise.all([load('/telegram'), load('/meta'), business ? load('/account') : null]).then(([telegram, meta, account]) => {
-        if (alive) setState({ telegram, meta, account, loaded: true });
+      Promise.all([load('/telegram'), load('/meta'), business ? load('/account') : null, load('/widget')]).then(([telegram, meta, account, widget]) => {
+        if (alive) setState({ telegram, meta, account, widget, loaded: true });
       });
     refresh();
     const socket = getSocket();
@@ -31,7 +31,7 @@ export default function ConnectionsSummary({ whatsappReady }) {
     };
   }, [business]);
 
-  const { telegram, meta, account, loaded } = state;
+  const { telegram, meta, account, widget, loaded } = state;
   const pages = meta?.pages || [];
   const metaName = pages.length === 1 ? pages[0].name : pages.length ? tr('{n} Pages', { n: pages.length }) : null;
   const rows = [
@@ -39,6 +39,7 @@ export default function ConnectionsSummary({ whatsappReady }) {
     { id: 'telegram', name: 'Telegram', channel: 'Telegram', on: telegram?.state === 'running', status: telegram?.state === 'running' ? tr('Connected') : tr('Not connected') },
     business && { id: 'meta', name: tr('Facebook & Instagram'), channel: 'Messenger', on: pages.length > 0, status: metaName || tr('Not connected') },
     business && { id: 'gmail', name: 'Gmail', icon: LuMail, on: Boolean(account?.gmail?.connected), status: account?.gmail?.connected ? account.gmail.email : tr('Not connected') },
+    { id: 'widget', name: tr('Website Widget'), icon: LuGlobe, on: Boolean(widget?.connected), status: widget?.connected ? widget.name : tr('Not connected') },
     { id: 'calendar', name: tr('Google Calendar'), icon: LuCalendarDays, on: Boolean(account?.calendar?.connected), status: account?.calendar?.connected ? account.calendar.email : tr('Not connected') }
   ].filter(Boolean);
 

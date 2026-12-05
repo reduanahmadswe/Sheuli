@@ -40,8 +40,11 @@ import ordersRoutes from './routes/orders.js';
 import emailRoutes from './routes/email.js';
 import broadcastRoutes from './routes/broadcasts.js';
 import handoffRoutes from './routes/handoff.js';
+import widgetRoutes from './routes/widget.js';
+import widgetPublicRoutes from './routes/widgetPublic.js';
 import { setBroadcastIo, runBroadcasts } from './broadcast.js';
 import { startTelegram, shutdownTelegram } from './telegram/service.js';
+import './platforms/widget.js';
 
 fs.mkdirSync(config.dataDir, { recursive: true });
 fs.mkdirSync(config.logsDir, { recursive: true });
@@ -111,6 +114,9 @@ app.use('/api/orders', requireAuth, ordersRoutes);
 app.use('/api/email', requireAuth, emailRoutes);
 app.use('/api/broadcasts', requireAuth, broadcastRoutes);
 app.use('/api/handoff', requireAuth, handoffRoutes);
+app.use('/api/widget', requireAuth, widgetRoutes);
+app.use('/widget', express.static(path.join(config.rootDir, 'backend', 'public', 'widget')));
+app.use('/widget', widgetPublicRoutes);
 
 mountFrontend(app, config.rootDir);
 
