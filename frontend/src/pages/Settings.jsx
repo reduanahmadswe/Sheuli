@@ -1,5 +1,6 @@
 import { LuSlidersHorizontal, LuMessageSquare, LuSunrise, LuCheck, LuLock } from 'react-icons/lu';
 import PhoneApp from '../components/PhoneApp.jsx';
+import ChatBehaviour from '../components/ChatBehaviour.jsx';
 import { useEffect, useRef, useState } from 'react';
 import api from '../lib/api.js';
 import { tr } from '../lib/i18n.js';
@@ -478,6 +479,7 @@ export default function Settings() {
         </div>
       )}
 
+      {tab === 'replies' && <ChatBehaviour settings={settings} onSave={save} />}
     </div>
   );
 }

@@ -11,6 +11,8 @@ import Contacts from './pages/Contacts.jsx';
 import Settings from './pages/Settings.jsx';
 import Logs from './pages/Logs.jsx';
 import Profile from './pages/Profile.jsx';
+import Knowledge from './pages/Knowledge.jsx';
+import Invoices from './pages/Invoices.jsx';
 import Admin from './pages/Admin.jsx';
 import Landing from './pages/Landing.jsx';
 import Faq from './pages/Faq.jsx';
@@ -122,6 +124,22 @@ export default function App() {
         element={
           <ProtectedRoute>
             <Profile />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/invoices"
+        element={
+          <BusinessRoute>
+            <Invoices />
+          </BusinessRoute>
+        }
+      />
+      <Route
+        path="/knowledge"
+        element={
+          <ProtectedRoute>
+            <Knowledge />
           </ProtectedRoute>
         }
       />

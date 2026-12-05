@@ -42,7 +42,10 @@ const EDITABLE_KEYS = [
   'calendarPrivacy',
   'calendarShareTitle',
   'calendarShareLocation',
-  'askOwnerEnabled'
+  'askOwnerEnabled',
+  'welcomeMessage',
+  'holdingMessage',
+  'mergeWindowSeconds'
 ];
 const BOOLEAN_KEYS = ['quietEndings', 'memoryEnabled', 'draftMode', 'remindersEnabled', 'onboardingDone', 'calendarShareTitle', 'calendarShareLocation', 'askOwnerEnabled'];
 const MAX_KNOWLEDGE = 3000;
@@ -75,6 +78,15 @@ router.get('/', (req, res) => {
 
 router.put('/', (req, res) => {
   const updates = req.body || {};
+
+  for (const [key, max] of [['welcomeMessage', 1000], ['holdingMessage', 280]]) {
+    if (updates[key] !== undefined) updates[key] = String(updates[key] ?? '').trim().slice(0, max);
+  }
+  if (updates.mergeWindowSeconds !== undefined) {
+    const seconds = Number(updates.mergeWindowSeconds);
+    if (!Number.isInteger(seconds) || seconds < 0 || seconds > 15) return res.status(400).json({ error: 'Wait time must be 0 to 15 seconds.' });
+    updates.mergeWindowSeconds = seconds;
+  }
 
   if (updates.costLimitDaily !== undefined) {
     const value = Number(updates.costLimitDaily);

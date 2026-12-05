@@ -3,6 +3,8 @@ import OpenAI from 'openai';
 import config from './config.js';
 import { getAllSettings, getContact, listFacts } from './db.js';
 import { styleContext, contactContext, timeContext, unreadableContext, knowledgeContext, matchCustomRule } from './personal.js';
+import { getKnowledgeBase } from './db.js';
+import { personaContext, selectKnowledge } from './knowledgeBase.js';
 import logger from './logger.js';
 import { buildSystemPrompt, buildProfileRules, buildFallback } from './prompt.js';
 import { accountProfile } from './account.js';
@@ -138,13 +140,15 @@ export async function generateReply({
     emojiEnabled: settings.emojiEnabled
   };
 
+  const knowledgeBase = getKnowledgeBase();
   const messages = buildMessages({
     assistant: names.assistant,
     owner: names.owner,
     personalContext: [
       business ? businessContext(business) : '',
       settings.askOwnerEnabled !== false ? ASK_OWNER_RULE : '',
-      knowledgeContext(settings.knowledge, business ? business.name : names.owner),
+      personaContext(knowledgeBase),
+      knowledgeContext(selectKnowledge(knowledgeBase, incomingBody, settings.knowledge), business ? business.name : names.owner),
       shop?.rules,
       styleContext(settings.styleSamples),
       contactContext({

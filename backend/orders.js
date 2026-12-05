@@ -7,6 +7,7 @@ import { getDb, getSetting, setSetting } from './db.js';
 import { listProducts, getSource, sheetsService } from './catalog.js';
 import { resolveProduct, money } from './productSearch.js';
 import { latinDigits, CatalogError } from './sheetParse.js';
+import { unitPriceFor } from './productForm.js';
 import { ORDER_HEADER } from './services/googleSheets.js';
 import { platformOf, PLATFORM_LABELS } from './platforms/ids.js';
 import { sendOwnerNote } from './platforms/registry.js';
@@ -170,7 +171,7 @@ function checkItems(wanted, products) {
     const quantity = Number(latinDigits(entry.quantity ?? ''));
     const valid = Number.isInteger(quantity) && quantity >= 1 && quantity <= 10000;
     if (valid && product.quantity !== null && quantity > product.quantity) problems.push(`Only ${product.quantity} of ${product.name} in stock`);
-    items.push({ name: product.name, sku: product.sku, quantity: valid ? quantity : null, unitPrice: product.price });
+    items.push({ name: product.name, sku: product.sku, quantity: valid ? quantity : null, unitPrice: unitPriceFor(product, valid ? quantity : 1) });
   }
   return { items, problems };
 }

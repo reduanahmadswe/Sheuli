@@ -2,8 +2,9 @@
 // happens in the gateway.
 import express, { Router } from 'express';
 import { createThrottle } from '../conversation.js';
-import { listProducts, getSource, importFile, importImage, chooseSheet, syncSheet, clearCatalog, sheetsService, SYNC_EVERY_MS } from '../catalog.js';
+import { listCatalog, getSource, importFile, importImage, chooseSheet, syncSheet, clearCatalog, sheetsService, SYNC_EVERY_MS } from '../catalog.js';
 import { CatalogError, MAX_IMAGE_BYTES, imageType } from '../sheetParse.js';
+import { saveProduct, deleteProduct, saveImage, imagePath } from '../productStore.js';
 import { businessOnly, handle } from './shared.js';
 
 const router = Router();
@@ -17,7 +18,7 @@ function status() {
     google: { connected: sheets.connected(), canWrite: sheets.canWrite(), email: connection?.google_email || null },
     source: getSource(),
     syncMinutes: SYNC_EVERY_MS / 60000,
-    products: listProducts()
+    products: listCatalog()
   };
 }
 
@@ -32,9 +33,38 @@ router.get('/', handle(() => status()));
 // The file itself is the request body; its name comes in the query.
 // Files are checked again by size per kind (1 MB sheets, 4 MB photos).
 const rawFile = express.raw({ type: 'application/octet-stream', limit: MAX_IMAGE_BYTES });
+const readRaw = (req, res, next) => rawFile(req, res, (err) => (err ? res.status(err.status || 400).json({ error: err.status === 413 ? 'The file is too large.' : 'Could not read the upload.' }) : next()));
+
+// Products added by hand.
+const productId = (req) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) throw new CatalogError('Product not found.', 404);
+  return id;
+};
+router.post('/products', handle((req) => {
+  saveProduct(req.body || {});
+  return status();
+}));
+router.put('/products/:id', handle((req) => {
+  saveProduct(req.body || {}, productId(req));
+  return status();
+}));
+router.delete('/products/:id', handle((req) => {
+  deleteProduct(productId(req));
+  return status();
+}));
+router.post('/images', readRaw, handle((req) => ({ name: saveImage(req.body) })));
+router.get('/images/:name', (req, res) => {
+  try {
+    res.sendFile(imagePath(req.params.name), { dotfiles: 'allow' });
+  } catch {
+    res.status(404).json({ error: 'Photo not found.' });
+  }
+});
+
 router.post(
   '/upload',
-  (req, res, next) => rawFile(req, res, (err) => (err ? res.status(err.status || 400).json({ error: err.status === 413 ? 'The file is too large.' : 'Could not read the upload.' }) : next())),
+  readRaw,
   handle(async (req) => {
     if (!Buffer.isBuffer(req.body)) throw new CatalogError('Upload an .xlsx or .csv file.');
     const name = String(req.query.name || '');

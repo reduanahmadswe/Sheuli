@@ -81,6 +81,7 @@ import { googleConfig, revokeToken } from './google.js';
 import { createGoogleAuth, createGoogleAccountRoutes } from './googleAuth.js';
 import { validateBusiness } from './business.js';
 import { mountFrontend } from './frontend.js';
+import { mountWidget } from './widgetGateway.js';
 import { mountMeta, connectEnvPage } from './meta/gatewayRoutes.js';
 import { isSuperAdmin, canHaveBot, isProtectedAccount, roleChangeError } from './roles.js';
 import {
@@ -1162,7 +1163,7 @@ function forward(req, res) {
 }
 
 app.use('/api', forward);
-app.use('/widget', forward);
+mountWidget(app, { botFor: (id) => bots.get(id), proxy });
 app.use('/socket.io', forward);
 
 server.on('upgrade', (req, socket, head) => {

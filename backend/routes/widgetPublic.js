@@ -1,121 +1,78 @@
+// What the widget on a customer's website talks to. No login: the widget id and
+// the allowed domains decide who is served. A message is only accepted here; the
+// widget reads the answer (and anything the owner writes) from the history.
+import crypto from 'node:crypto';
 import { Router } from 'express';
+import config from '../config.js';
 import { getWidgetConfig, getAllSettings, getRecentConversation } from '../db.js';
 import { widgetContactId } from '../platforms/ids.js';
 import { receiveMessage } from '../pipeline.js';
+import { createLimiter } from '../security.js';
 import logger from '../logger.js';
 
 const router = Router();
+// Every message can cost points, so one visitor and the whole widget are capped.
+const perVisitor = createLimiter(8, 60_000);
+const perWidget = createLimiter(40, 60_000);
+const VISITOR_RE = /^[a-zA-Z0-9_-]{16,40}$/;
 
-function checkOrigin(req, cfg) {
-  const origin = req.get('origin') || req.get('referer') || '';
-  if (!origin) return true;
-  const allowed = cfg.domains.split(',').map((d) => d.trim().toLowerCase());
-  if (allowed.includes('*') || allowed.includes('localhost')) return true;
+export function originAllowed(origin, domains, ownHost = '') {
+  let host;
   try {
-    const host = new URL(origin).hostname.toLowerCase();
-    return allowed.some((d) => host === d || host.endsWith(`.${d}`));
+    host = new URL(origin).hostname.toLowerCase();
   } catch {
     return false;
   }
+  if (ownHost && host === ownHost.toLowerCase()) return true;
+  return String(domains)
+    .split(',')
+    .map((d) => d.trim().toLowerCase().replace(/:\d+$/, ''))
+    .filter(Boolean)
+    .some((d) => d === '*' || host === d || host.endsWith(`.${d}`));
 }
 
-router.get('/config/:widgetId', (req, res) => {
+function widget(req, res, next) {
   const cfg = getWidgetConfig();
-  if (!cfg || cfg.widget_id !== req.params.widgetId || !cfg.enabled) {
-    return res.status(404).json({ error: 'Widget not found.' });
-  }
-  if (!checkOrigin(req, cfg)) {
+  if (!cfg || cfg.widget_id !== req.params.widgetId || !cfg.enabled) return res.status(404).json({ error: 'Widget not found.' });
+  const ownHost = config.tenantMode ? String(req.get('x-forwarded-host') || '').split(':')[0] : req.hostname;
+  if (!originAllowed(req.get('origin') || req.get('referer') || '', cfg.domains, ownHost)) {
     return res.status(403).json({ error: 'Domain not allowed.' });
   }
+  req.widget = cfg;
+  return next();
+}
+
+router.get('/config/:widgetId', widget, (req, res) => {
   const settings = getAllSettings();
   res.json({
-    name: cfg.name,
+    name: req.widget.name,
     assistantName: settings.assistantName,
-    color: cfg.color,
-    greeting: cfg.greeting || `${settings.assistantName || 'Sheuli'} এখানে! কিভাবে সাহায্য করতে পারি?`
+    color: req.widget.color,
+    greeting: req.widget.greeting || `${settings.assistantName} এখানে! কিভাবে সাহায্য করতে পারি?`
   });
 });
 
-router.post('/message/:widgetId', async (req, res) => {
-  const cfg = getWidgetConfig();
-  if (!cfg || cfg.widget_id !== req.params.widgetId || !cfg.enabled) {
-    return res.status(404).json({ error: 'Widget not found.' });
-  }
-  if (!checkOrigin(req, cfg)) {
-    return res.status(403).json({ error: 'Domain not allowed.' });
-  }
-
+router.post('/message/:widgetId', widget, async (req, res) => {
   const { message, visitorId } = req.body || {};
-  if (!message || typeof message !== 'string' || !message.trim()) {
-    return res.status(400).json({ error: 'Message is required.' });
-  }
-  if (!visitorId || typeof visitorId !== 'string') {
-    return res.status(400).json({ error: 'Visitor ID is required.' });
-  }
-  const cleanVisitorId = visitorId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
-  if (cleanVisitorId.length < 8) {
-    return res.status(400).json({ error: 'Invalid visitor ID.' });
-  }
-
-  const contactId = widgetContactId(cfg.widget_id, cleanVisitorId);
-  const text = message.trim().slice(0, 2000);
-
+  const text = typeof message === 'string' ? message.trim().slice(0, 2000) : '';
+  if (!text) return res.status(400).json({ error: 'Message is required.' });
+  if (!VISITOR_RE.test(String(visitorId || ''))) return res.status(400).json({ error: 'Invalid visitor ID.' });
+  if (perVisitor(visitorId) || perWidget(req.widget.widget_id)) return res.status(429).json({ error: 'Too many messages. Wait a minute.' });
   try {
-    const reply = await new Promise((resolve) => {
-      let replied = false;
-      const timeout = setTimeout(() => {
-        if (!replied) {
-          replied = true;
-          resolve(null);
-        }
-      }, 30000);
-
-      receiveMessage({
-        chatId: contactId,
-        contactName: `Website visitor`,
-        content: text,
-        extra: { widgetReply: (replyText) => {
-          if (!replied) {
-            replied = true;
-            clearTimeout(timeout);
-            resolve(replyText);
-          }
-        }}
-      }).catch((err) => {
-        logger.error({ err: err.message }, 'Widget message processing failed');
-        if (!replied) {
-          replied = true;
-          clearTimeout(timeout);
-          resolve(null);
-        }
-      });
-    });
-
-    res.json({ reply: reply || null });
+    const tag = crypto.createHash('sha256').update(visitorId).digest('hex').slice(0, 4).toUpperCase();
+    await receiveMessage({ chatId: widgetContactId(req.widget.widget_id, visitorId), contactName: `Website visitor ${tag}`, content: text });
+    return res.json({ ok: true });
   } catch (err) {
-    logger.error({ err: err.message }, 'Widget chat error');
-    res.status(500).json({ error: 'Could not process message.' });
+    logger.error({ err: err?.message || err }, 'Widget message processing failed');
+    return res.status(500).json({ error: 'Could not process message.' });
   }
 });
 
-router.get('/history/:widgetId/:visitorId', (req, res) => {
-  const cfg = getWidgetConfig();
-  if (!cfg || cfg.widget_id !== req.params.widgetId || !cfg.enabled) {
-    return res.status(404).json({ error: 'Widget not found.' });
-  }
-  if (!checkOrigin(req, cfg)) {
-    return res.status(403).json({ error: 'Domain not allowed.' });
-  }
-  const cleanVisitorId = (req.params.visitorId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
-  if (cleanVisitorId.length < 8) return res.json({ messages: [] });
-  const contactId = widgetContactId(cfg.widget_id, cleanVisitorId);
-  const rows = getRecentConversation(contactId, 20);
-  const messages = rows.map((r) => ({
-    direction: r.direction,
-    body: r.body,
-    createdAt: r.created_at
-  }));
-  res.json({ messages });
+router.get('/history/:widgetId/:visitorId', widget, (req, res) => {
+  if (!VISITOR_RE.test(req.params.visitorId)) return res.json({ messages: [] });
+  const rows = getRecentConversation(widgetContactId(req.widget.widget_id, req.params.visitorId), 25);
+  res.set('Cache-Control', 'no-store');
+  return res.json({ messages: rows.filter((r) => r.body).map((r) => ({ direction: r.direction, body: r.body })) });
 });
 
 export default router;

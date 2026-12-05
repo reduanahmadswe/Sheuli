@@ -35,7 +35,7 @@ export default function WidgetCard({ widget, onNotice }) {
     if (!name.trim() || !domains.trim()) return;
     setBusy(true);
     try {
-      const { data } = await api.post('/widget/connect', { name: name.trim(), domains: domains.trim() });
+      await api.post('/widget/connect', { name: name.trim(), domains: domains.trim() });
       onNotice({ text: tr('Widget connected!') });
       await reload();
     } catch (err) {

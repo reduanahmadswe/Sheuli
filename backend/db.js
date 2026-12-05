@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { KB_SECTIONS, MAX_SECTION, MAX_PERSONA } from './knowledgeBase.js';
 import Database from 'better-sqlite3';
 import config from './config.js';
 import { resolveModel } from './models.js';
@@ -211,6 +212,21 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_broadcast_sent ON broadcast_recipients(status, sent_at);
   CREATE INDEX IF NOT EXISTS idx_broadcast_contact ON broadcast_recipients(contact_id);
 
+  CREATE TABLE IF NOT EXISTS invoices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number TEXT NOT NULL DEFAULT '',
+    contact_id TEXT NOT NULL DEFAULT '',
+    data TEXT NOT NULL,
+    sent_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS knowledge_base (
+    section TEXT PRIMARY KEY,
+    content TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
   CREATE TABLE IF NOT EXISTS widget_config (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     widget_id TEXT NOT NULL,
@@ -251,6 +267,9 @@ ensureColumn('messages', 'voice_transcript', 'TEXT');
 // The order ID customers see (the business chooses its prefix and start).
 ensureColumn('orders', 'number', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('orders', 'seq', 'INTEGER');
+// Products added by hand survive imports; the rest of their form is JSON.
+ensureColumn('products', 'manual', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('products', 'extra', "TEXT NOT NULL DEFAULT '{}'");
 
 export function getDb() {
   return db;
@@ -394,6 +413,9 @@ export function getAllSettings() {
     // Stored as text, but a value like "100" would be read back as a number.
     knowledge: String(getSetting('knowledge', d.knowledge)),
     uiLanguage: getSetting('uiLanguage', 'en'),
+    welcomeMessage: String(getSetting('welcomeMessage', '')),
+    holdingMessage: String(getSetting('holdingMessage', '')),
+    mergeWindowSeconds: Number(getSetting('mergeWindowSeconds', 0)) || 0,
     modePriority: getSetting('modePriority', d.modePriority),
     scheduleModeId: getSetting('scheduleModeId', d.scheduleModeId),
     calendarPrivacy: getSetting('calendarPrivacy', d.calendarPrivacy),
@@ -421,7 +443,7 @@ export function isRawId(str) {
   if (!str) return true;
   const s = String(str).trim();
   if (s.includes('@c.us') || s.includes('@lid') || s.includes('@g.us') || s.includes('@newsletter')) return true;
-  if (/^tg:-?\d+$/.test(s) || /^(fb|ig):\d+:\d+$/.test(s)) return true;
+  if (/^tg:-?\d+$/.test(s) || /^(fb|ig):\d+:\d+$/.test(s) || /^web:[\w-]+:[\w-]+$/.test(s)) return true;
   if (/^\d{10,}$/.test(s)) return true;
   return false;
 }
@@ -1090,6 +1112,20 @@ export function saveWidgetConfig({ widgetId, name, domains, color, greeting, ena
 
 export function deleteWidgetConfig() {
   db.prepare('DELETE FROM widget_config WHERE id = 1').run();
+}
+
+export function getKnowledgeBase() {
+  const result = Object.fromEntries(KB_SECTIONS.map((s) => [s, '']));
+  for (const row of db.prepare('SELECT section, content FROM knowledge_base').all()) result[row.section] = row.content;
+  return result;
+}
+
+export function saveKnowledgeSection(section, content) {
+  if (!KB_SECTIONS.includes(section)) return;
+  db.prepare(
+    `INSERT INTO knowledge_base (section, content) VALUES (?, ?)
+     ON CONFLICT(section) DO UPDATE SET content = excluded.content, updated_at = datetime('now')`
+  ).run(section, String(content || '').slice(0, section === 'persona' ? MAX_PERSONA : MAX_SECTION));
 }
 
 export default db;

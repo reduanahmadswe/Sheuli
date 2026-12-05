@@ -78,7 +78,7 @@ export function audience({ platform = 'all', days = 0 } = {}) {
     .prepare(
       `SELECT c.id, c.name, c.number, c.last_message_at FROM contacts c
        WHERE c.is_group = 0 AND c.blacklisted = 0 AND c.opted_out_at IS NULL
-       AND c.id NOT LIKE '%@broadcast' AND c.id NOT LIKE '%@newsletter' AND c.id NOT LIKE 'status@%'
+       AND c.id NOT LIKE 'web:%' AND c.id NOT LIKE '%@broadcast' AND c.id NOT LIKE '%@newsletter' AND c.id NOT LIKE 'status@%'
        ${platformWhere(platform)} ${since}
        ORDER BY c.last_message_at DESC NULLS LAST`
     )

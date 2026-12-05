@@ -6,6 +6,8 @@ import { getDb, getSetting, setSetting } from './db.js';
 import { rowsToProducts, parseProductFile, CatalogError, imageType, MAX_IMAGE_BYTES } from './sheetParse.js';
 import { createSheetsService, parseSpreadsheetId, ORDERS_TAB } from './services/googleSheets.js';
 import { openMasterDb } from './master.js';
+import { sellable, imagesOf } from './productForm.js';
+import { removeImages } from './productStore.js';
 import { accountProfile } from './account.js';
 
 export const SYNC_EVERY_MS = 30 * 60 * 1000;
@@ -27,7 +29,9 @@ export const getSource = () => getSetting('catalogSource', null);
 const setSource = (source) => setSetting('catalogSource', source || 'null');
 
 const toProduct = (r) => ({
+  ...JSON.parse(r.extra || '{}'),
   id: r.id,
+  manual: Boolean(r.manual),
   name: r.name,
   price: r.price,
   priceText: r.price_text,
@@ -39,7 +43,9 @@ const toProduct = (r) => ({
   category: r.category
 });
 
-export const listProducts = () => getDb().prepare('SELECT * FROM products ORDER BY id').all().map(toProduct);
+// The list as the owner manages it, and as it is sold (variations apart).
+export const listCatalog = () => getDb().prepare('SELECT * FROM products ORDER BY id').all().map(toProduct);
+export const listProducts = () => listCatalog().flatMap(sellable);
 export const countProducts = () => getDb().prepare('SELECT COUNT(*) AS n FROM products').get().n;
 
 export function replaceProducts(products) {
@@ -49,13 +55,15 @@ export function replaceProducts(products) {
      VALUES (@name, @price, @priceText, @stockText, @inStock, @quantity, @description, @sku, @category)`
   );
   db.transaction(() => {
-    db.prepare('DELETE FROM products').run();
+    // Products added by hand are not part of a file or sheet, so they stay.
+    db.prepare('DELETE FROM products WHERE manual = 0').run();
     for (const p of products) insert.run({ ...p, inStock: p.inStock === null ? null : p.inStock ? 1 : 0 });
   })();
 }
 
 export function clearCatalog() {
-  replaceProducts([]);
+  removeImages(listCatalog().flatMap(imagesOf));
+  getDb().prepare('DELETE FROM products').run();
   setSource(null);
 }
 

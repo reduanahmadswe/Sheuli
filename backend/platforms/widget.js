@@ -1,52 +1,25 @@
+// The website chat widget as a channel. Nothing is pushed to the visitor: every
+// reply is logged, and the widget reads its own history.
 import { registerPlatform } from './registry.js';
 import { getWidgetConfig } from '../db.js';
-import logger from '../logger.js';
+
+const stop = Object.assign(async () => {}, { resume: async () => {} });
 
 registerPlatform({
   platform: 'widget',
-
-  isConnected() {
-    const cfg = getWidgetConfig();
-    return Boolean(cfg?.enabled);
+  sendsVoice: false,
+  isConnected: () => Boolean(getWidgetConfig()?.enabled),
+  isPaused: () => false,
+  refuses: () => null,
+  startTyping: async () => stop,
+  react: async () => {},
+  sendReply: async () => {},
+  sendVoice: async () => {
+    throw new Error('The widget sends text only');
   },
-
-  isPaused() {
-    return false;
-  },
-
-  refuses() {
-    return null;
-  },
-
-  async startTyping() {
-    return Object.assign(() => {}, { resume: async () => {} });
-  },
-
-  async react() {},
-
-  async sendReply(job, text) {
-    if (typeof job.widgetReply === 'function') {
-      job.widgetReply(text);
-    } else {
-      logger.debug({ chatId: job.chatId }, 'Widget reply has no callback — message logged only');
-    }
-  },
-
-  async sendVoice(job, _audio) {
-    if (typeof job.widgetReply === 'function') {
-      job.widgetReply('[Voice message]');
-    }
-  },
-
-  async sendAsOwner(contactId, text) {
-    logger.debug({ contactId }, 'Widget sendAsOwner — no live push yet');
-  },
-
-  contactIds(contactId) {
-    return [contactId];
-  },
-
-  async notifyOwner() {
-    throw new Error('Widget cannot notify the owner directly');
+  sendAsOwner: async () => {},
+  contactIds: async (contactId) => [contactId],
+  notifyOwner: async () => {
+    throw new Error('The widget cannot reach the owner');
   }
 });

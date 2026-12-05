@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { getChats, getContactMessages, getContact, markContactRead } from '../db.js';
 import { sendFromDashboard } from '../pipeline.js';
 import { classifyChatId } from '../chatFilter.js';
-import { platformOf, isPrivateTelegramId, parseMetaContactId } from '../platforms/ids.js';
+import { platformOf, isPrivateTelegramId, parseMetaContactId, parseWidgetContactId } from '../platforms/ids.js';
 import { cleanMessage } from './messageText.js';
 
 const router = Router();
@@ -32,7 +32,7 @@ router.post('/:contactId/send', async (req, res) => {
   const { contactId } = req.params;
   const platform = platformOf(contactId);
   const individual =
-    platform === 'telegram' ? isPrivateTelegramId(contactId) : platform === 'whatsapp' ? !classifyChatId(contactId) : Boolean(parseMetaContactId(contactId));
+    platform === 'widget' ? Boolean(parseWidgetContactId(contactId)) : platform === 'telegram' ? isPrivateTelegramId(contactId) : platform === 'whatsapp' ? !classifyChatId(contactId) : Boolean(parseMetaContactId(contactId));
   if (!getContact(contactId) || !individual) {
     return res.status(404).json({ error: 'Contact not found' });
   }

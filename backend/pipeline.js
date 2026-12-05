@@ -66,7 +66,10 @@ const pendingJobs = new Map();
 const bufferedChats = new Set();
 // New messages wait here briefly so a burst is answered once.
 const incomingBursts = createBurstBuffer({
-  delay: () => timing.burstDelay(),
+  delay: () => {
+    const seconds = getAllSettings().mergeWindowSeconds;
+    return seconds > 0 ? seconds * 1000 : timing.burstDelay();
+  },
   onFlush: (chatId, jobs) => {
     bufferedChats.delete(chatId);
     enqueueReply(mergeJobs(chatId, jobs, jobs[0].priorContact)).catch((err) => {
@@ -413,10 +416,23 @@ async function replyToContact(job) {
 
   // Shown from the moment work starts until the reply has gone out.
   const startedAt = Date.now();
+  // Once, to someone who has never written before.
+  if (!priorContact && settings.welcomeMessage) {
+    try {
+      await adapter.sendReply(job, settings.welcomeMessage);
+      logMessage({ contactId: chatId, contactName, direction: 'out', body: settings.welcomeMessage, status: 'replied' });
+      emitMessage({ contactId: chatId, contactName, direction: 'out', body: settings.welcomeMessage, status: 'replied' });
+    } catch (err) {
+      logger.warn({ err: err?.message || err, chatId }, 'Welcome message could not be sent');
+    }
+  }
   const stopTyping = await adapter.startTyping(chatId, shouldSendVoiceReply ? 'recording' : 'typing');
 
   try {
-    const { reply, promptTokens, completionTokens, askOwner } = await write();
+    const written = await write();
+    const { promptTokens, completionTokens, askOwner } = written;
+    // The owner's own holding line, when the assistant has to ask them.
+    const reply = askOwner && settings.holdingMessage ? settings.holdingMessage : written.reply;
 
     const parts = shouldSendVoiceReply ? [reply] : splitReply(reply);
     await timing.sleep(typingDelayMs(parts[0], Date.now() - startedAt));

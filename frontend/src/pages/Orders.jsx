@@ -6,6 +6,7 @@ import getSocket from '../lib/socket.js';
 import GoogleButton from '../components/GoogleButton.jsx';
 import { Card, Notice, errorText, taka } from '../components/ShopCard.jsx';
 import { googleUrl } from '../lib/google.js';
+import { channelName } from '../lib/formatContact.js';
 import { tr, dateLocale } from '../lib/i18n.js';
 
 const STATUSES = [
@@ -133,7 +134,7 @@ function OrderCard({ order, busy, onStatus, onRetry }) {
             #{order.number} · {order.contactName || order.fields.find((f) => f.key === 'name')?.value || tr('Customer')}
           </h3>
           <p className="text-xs text-muted">
-            {order.platform === 'telegram' ? 'Telegram' : 'WhatsApp'} · {when}
+            {channelName(order.contactId)} · {when}
           </p>
         </div>
         <select className="input w-40" aria-label={tr('Order status')} disabled={busy} value={order.status} onChange={(e) => onStatus(order.id, e.target.value)}>
@@ -164,6 +165,7 @@ function OrderCard({ order, busy, onStatus, onRetry }) {
           </div>
         ))}
       </dl>
+      <Link to={`/invoices?order=${order.id}`} className="btn-secondary mt-3 px-4">{tr('Create invoice')}</Link>
       {order.sheetStatus === 'added' && <p className="mt-2 text-xs text-muted">{tr('Added to Google Sheet')}</p>}
       {order.sheetStatus === 'failed' && (
         <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-red-700 dark:text-red-300">

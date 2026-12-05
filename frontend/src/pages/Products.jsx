@@ -2,28 +2,16 @@
 // The assistant answers price and stock questions from it.
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { LuCamera, LuRefreshCw, LuUpload } from 'react-icons/lu';
+import { LuCamera, LuPencil, LuPlus, LuRefreshCw, LuTrash2, LuUpload } from 'react-icons/lu';
 import api from '../lib/api.js';
 import GoogleButton from '../components/GoogleButton.jsx';
 import { Card, Notice, errorText, taka } from '../components/ShopCard.jsx';
+import ProductForm from '../components/ProductForm.jsx';
+import { shrinkPhoto } from '../lib/photo.js';
 import { googleError, googleUrl } from '../lib/google.js';
 import { tr, dateLocale } from '../lib/i18n.js';
 
 const MAX_FILE_BYTES = 1_000_000;
-const MAX_PHOTO_SIDE = 2000;
-
-// Phone photos are large: redraw them at most 2000 px on the long side as JPEG,
-// which keeps the text readable and the upload well under the 4 MB limit.
-async function shrinkPhoto(file) {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close?.();
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('photo'))), 'image/jpeg', 0.85));
-}
 const SHOWN = 100;
 
 function stock(p) {
@@ -40,6 +28,8 @@ export default function Products() {
   const [link, setLink] = useState('');
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
+  // null: closed; {}: a new product; a product: editing it.
+  const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState(() => {
     if (params.get('error')) return { text: googleError(params.get('error')), error: true };
     if (params.get('google') === 'connected') return { text: tr('Google Sheets connected.') };
@@ -88,12 +78,17 @@ export default function Products() {
       setNotice({ text: tr('The file must be 1 MB or smaller.'), error: true });
       return;
     }
-    if (info.products.length && !window.confirm(tr('Replace the current product list with this file?'))) return;
+    if (info.products.some((p) => !p.manual) && !window.confirm(tr('Replace the imported products with this file? Products you added by hand stay.'))) return;
     run(async () => {
       if (photo) setNotice({ text: tr('Reading your photo. This takes about half a minute…') });
       const body = photo ? await shrinkPhoto(file) : file;
       return api.post('/catalog/upload', body, { params: { name: file.name }, headers: { 'Content-Type': 'application/octet-stream' }, timeout: 120000 });
     });
+  };
+
+  const saveProduct = async (form) => {
+    const id = editing?.id;
+    if (await run(() => (id ? api.put(`/catalog/products/${id}`, form) : api.post('/catalog/products', form)), tr('Saved'))) setEditing(null);
   };
 
   const choose = async (body) => {
@@ -115,6 +110,22 @@ export default function Products() {
         <p className="page-lede">{tr('Your assistant answers price and stock questions from this list and never makes up a price.')}</p>
       </div>
       <Notice notice={notice} />
+
+      {editing ? (
+        <ProductForm
+          key={editing.id || 'new'}
+          product={editing.id ? editing : null}
+          busy={busy}
+          onSave={saveProduct}
+          onCancel={() => setEditing(null)}
+          onError={(text) => setNotice({ text, error: true })}
+        />
+      ) : (
+        <button type="button" onClick={() => setEditing({})} className="btn-primary px-5">
+          <LuPlus className="h-4 w-4" aria-hidden="true" />
+          {tr('Add product')}
+        </button>
+      )}
 
       <Card
         title={tr('Google Sheets')}
@@ -221,19 +232,34 @@ export default function Products() {
                     <th className="py-2 pr-3 font-semibold">{tr('Product')}</th>
                     <th className="py-2 pr-3 font-semibold">{tr('Price')}</th>
                     <th className="py-2 pr-3 font-semibold">{tr('Stock')}</th>
-                    <th className="py-2 font-semibold">{tr('Code')}</th>
+                    <th className="py-2 pr-3 font-semibold">{tr('Code')}</th>
+                    <th className="py-2"><span className="sr-only">{tr('Edit')}</span></th>
                   </tr>
                 </thead>
                 <tbody>
                   {matches.slice(0, SHOWN).map((p) => (
                     <tr key={p.id} className="border-t border-line align-top">
                       <td data-label={tr('Product')} className="py-2 pr-3 text-ink">
+                        {p.images?.[0] && <img src={`/api/catalog/images/${p.images[0]}`} alt="" className="mb-1 h-12 w-12 rounded-lg object-cover" />}
                         <span className="font-semibold">{p.name}</span>
+                        {p.variations?.length > 0 && <span className="block text-xs text-muted">{tr('{n} variations', { n: p.variations.length })}</span>}
                         {p.description && <span className="block max-w-md text-xs text-muted">{p.description}</span>}
                       </td>
                       <td data-label={tr('Price')} className="py-2 pr-3 tabular-nums">{p.price !== null ? taka(p.price) : p.priceText || '—'}</td>
                       <td data-label={tr('Stock')} className="py-2 pr-3">{stock(p)}</td>
-                      <td data-label={tr('Code')} className="py-2 text-muted">{p.sku || '—'}</td>
+                      <td data-label={tr('Code')} className="py-2 pr-3 text-muted">{p.sku || '—'}</td>
+                      <td className="py-2">
+                        {p.manual && (
+                          <span className="flex justify-end gap-1">
+                            <button type="button" aria-label={tr('Edit')} onClick={() => { setEditing(p); window.scrollTo(0, 0); }} className="btn-ghost px-3">
+                              <LuPencil className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                            <button type="button" aria-label={tr('Delete')} disabled={busy} onClick={() => window.confirm(tr('Delete this product?')) && run(() => api.delete(`/catalog/products/${p.id}`), tr('Removed'))} className="btn-ghost px-3">
+                              <LuTrash2 className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

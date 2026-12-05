@@ -10,6 +10,9 @@ export default defineConfig({
         target: 'http://localhost:5000',
         changeOrigin: true
       },
+      '/widget': {
+        target: 'http://localhost:5000'
+      },
       '/socket.io': {
         target: 'http://localhost:5000',
         changeOrigin: true,

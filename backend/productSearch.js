@@ -2,6 +2,7 @@
 // AI prompt. Only a few matching rows are sent with a reply, never the whole
 // list. Pure (tests/catalog.test.mjs).
 import { latinDigits } from './sheetParse.js';
+import { unitPriceFor } from './productForm.js';
 
 export const MAX_MATCHES = 8;
 
@@ -78,6 +79,8 @@ const FIELDS = [
   ['name', 3],
   ['sku', 3],
   ['category', 1.5],
+  ['brand', 1.5],
+  ['tags', 1.5],
   ['description', 0.7]
 ];
 
@@ -156,6 +159,10 @@ function stockLabel(p) {
 export function productLine(p) {
   const parts = [p.name, priceLabel(p), stockLabel(p)];
   if (p.sku) parts.push(`code ${p.sku}`);
+  if (p.brand) parts.push(`brand ${p.brand}`);
+  if (p.regularPrice > p.price) parts.push(`regular price ${money(p.regularPrice)}, offer price now`);
+  for (const d of p.discounts || []) parts.push(`${d.minQty}+ pieces: ${money(unitPriceFor(p, d.minQty))} each`);
+  if (p.freeDelivery) parts.push('FREE delivery on this product (charge nothing for delivering it)');
   if (p.description) parts.push(p.description.length > 120 ? `${p.description.slice(0, 120)}…` : p.description);
   return `- ${parts.join(' | ')}`;
 }

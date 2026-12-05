@@ -335,3 +335,10 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgb(var(--saffron) / 0.5);
 }
+
+/* Printing shows only the invoice. */
+@media print {
+  body:has(.invoice-sheet) * { visibility: hidden; }
+  .invoice-sheet, body:has(.invoice-sheet) .invoice-sheet * { visibility: visible; }
+  .invoice-sheet { position: absolute; left: 0; top: 0; width: 100%; border: 0; }
+}

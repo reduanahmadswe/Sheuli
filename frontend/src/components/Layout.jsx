@@ -9,6 +9,7 @@ import {
   LuEllipsis,
   LuCalendarDays,
   LuPackage,
+  LuReceipt,
   LuShoppingBag,
   LuMail,
   LuMegaphone,
@@ -46,6 +47,7 @@ const BUSINESS_ITEMS = [
   { to: '/broadcast', label: tr('Broadcast'), short: tr('Broadcast'), icon: LuMegaphone },
   { to: '/email', label: tr('Email'), short: tr('Email'), icon: LuMail },
   { to: '/orders', label: tr('Orders'), short: tr('Orders'), icon: LuShoppingBag },
+  { to: '/invoices', label: tr('Invoices'), short: tr('Invoices'), icon: LuReceipt },
   { to: '/products', label: tr('Products'), short: tr('Products'), icon: LuPackage }
 ];
 
