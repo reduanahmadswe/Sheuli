@@ -8,6 +8,7 @@ const stop = Object.assign(async () => {}, { resume: async () => {} });
 registerPlatform({
   platform: 'widget',
   sendsVoice: false,
+  sendsDocuments: false,
   isConnected: () => Boolean(getWidgetConfig()?.enabled),
   isPaused: () => false,
   refuses: () => null,

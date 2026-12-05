@@ -1767,5 +1767,8 @@ export default {
   "The file must be 4 MB or smaller.": "ফাইল ৪ MB বা ছোট হতে হবে।",
   "Use a JPG, PNG or WebP photo, or an MP3, M4A or OGG voice file.": "JPG, PNG বা WebP ছবি, অথবা MP3, M4A বা OGG ভয়েস ফাইল দিন।",
   "Too many saved files.": "অনেক বেশি ফাইল সেভ করা আছে।",
-  "No file.": "কোনো ফাইল নেই।"
+  "No file.": "কোনো ফাইল নেই।",
+  "Suggest tags with AI": "AI দিয়ে ট্যাগ সাজেস্ট",
+  "Send invoices as a PDF": "ইনভয়েস PDF হিসেবে পাঠান",
+  "Sent as text if the chat cannot take a file, such as Instagram or your website.": "চ্যাট ফাইল নিতে না পারলে (যেমন Instagram বা ওয়েবসাইট) টেক্সট হিসেবে যায়।"
 };

@@ -3,11 +3,12 @@
 // alerts, the blacklist / schedule / rate / credit checks, calendar-aware AI
 // replies, drafts, and sending. Channels plug in through platforms/registry.js.
 import config from './config.js';
-import { autoInvoice } from './invoices.js';
+import { autoInvoice, getInvoiceSettings, invoiceCaption } from './invoices.js';
 import { voiceSettings } from './account.js';
 import logger from './logger.js';
 import { generateReply, describeImage } from './ai.js';
 import { loadAttachment } from './media.js';
+import { invoiceAttachment } from './invoicePdf.js';
 import { isAssistantActive } from './schedule.js';
 import { isCostLimitReached, recordApiCost, recordExtraCost } from './costGuard.js';
 import { hasCredit } from './credits.js';
@@ -23,7 +24,7 @@ import { awaitingConfirmation, setOrdersIo } from './orders.js';
 import { imageShopHints } from './shop.js';
 import { availabilityContext } from './availability.js';
 import { platformOf, PLATFORM_LABELS } from './platforms/ids.js';
-import { adapterFor, notConnected, sendOwnerNote, canSendMedia } from './platforms/registry.js';
+import { adapterFor, notConnected, sendOwnerNote, canSendMedia, canSendDocument } from './platforms/registry.js';
 import { flagNeedsOwner, clearNeedsOwner, isTakenOver, ownerNote } from './handoff.js';
 import { handleBroadcastReply } from './broadcast.js';
 import {
@@ -544,8 +545,14 @@ async function sendOrderInvoice(adapter, job, written) {
     await autoInvoice(written.placedOrderId, {
       contactId: chatId,
       language: written.language,
-      deliver: async (text) => {
-        await adapter.sendReply(job, text);
+      deliver: async (text, invoice) => {
+        const pdf = canSendDocument(adapter) ? await invoiceAttachment(invoice, getInvoiceSettings(), { language: written.language, caption: invoiceCaption(invoice, written.language) }) : null;
+        // The PDF, or the same invoice as text if it cannot go.
+        const sent = pdf ? await adapter.sendMedia(job, pdf).then(() => true, (err) => {
+          logger.warn({ err: err?.message || err, chatId }, 'The invoice PDF was not accepted');
+          return false;
+        }) : false;
+        if (!sent) await adapter.sendReply(job, text);
         logMessage({ contactId: chatId, contactName, direction: 'out', body: text, status: 'replied' });
         emitMessage({ contactId: chatId, contactName, direction: 'out', body: text, status: 'replied' });
       }
@@ -604,6 +611,20 @@ export async function sendFromDashboard(contactId, text) {
     return { ok: false, status: 502, error: `${PLATFORM_LABELS[adapter.platform]} did not accept the message.` };
   }
   recordOwnerReply(getContact(contactId), await adapter.contactIds(contactId), text);
+  return { ok: true };
+}
+
+// The same, with a file. Returns ok: false when this chat cannot take one.
+export async function sendFileFromDashboard(contactId, attachment, record) {
+  const adapter = adapterFor(contactId);
+  if (!adapter?.isConnected() || !canSendDocument(adapter)) return { ok: false };
+  try {
+    await adapter.sendMedia({ chatId: contactId }, attachment);
+  } catch (err) {
+    logger.warn({ err: err?.message || err, contactId }, 'The file could not be sent');
+    return { ok: false };
+  }
+  recordOwnerReply(getContact(contactId), await adapter.contactIds(contactId), record);
   return { ok: true };
 }
 

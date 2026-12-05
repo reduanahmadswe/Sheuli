@@ -98,6 +98,13 @@ function Settings({ settings, busy, onChange, onSave }) {
           <span className="label">{tr('Terms and conditions')}</span>
           <textarea className="input" rows={3} maxLength={600} {...bind('terms')} />
         </label>
+        <label className="flex items-start gap-3">
+          <input type="checkbox" className="mt-1 h-4 w-4 accent-orange-600" checked={settings.pdf} onChange={(e) => onChange({ ...settings, pdf: e.target.checked })} />
+          <span>
+            <span className="block text-sm font-semibold text-ink">{tr('Send invoices as a PDF')}</span>
+            <span className="block text-xs text-muted">{tr('Sent as text if the chat cannot take a file, such as Instagram or your website.')}</span>
+          </span>
+        </label>
         <button type="submit" disabled={busy} className="btn-primary px-5">{tr('Save')}</button>
       </form>
     </Card>

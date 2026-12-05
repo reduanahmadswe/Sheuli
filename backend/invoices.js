@@ -8,7 +8,7 @@ import { latinDigits, CatalogError } from './sheetParse.js';
 
 const MAX_ITEMS = 20;
 const PREFIX_RE = /^[A-Za-z0-9#_\/-]{0,10}$/;
-const DEFAULTS = { prefix: 'INV', footer: '', terms: '' };
+const DEFAULTS = { prefix: 'INV', footer: '', terms: '', pdf: true };
 
 const line = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const text = (v, max) => String(v ?? '').replace(/\r/g, '').trim().slice(0, max);
@@ -30,6 +30,7 @@ export function saveInvoiceSettings(input = {}) {
   }
   if (input.footer !== undefined) next.footer = text(input.footer, 300);
   if (input.terms !== undefined) next.terms = text(input.terms, 600);
+  if (typeof input.pdf === 'boolean') next.pdf = input.pdf;
   setSetting('invoiceSettings', next);
   return next;
 }
@@ -118,12 +119,17 @@ export function invoiceText(invoice, settings = getInvoiceSettings(), business =
     .join('\n');
 }
 
+export const invoiceCaption = (invoice, language = 'english') => {
+  const w = WORDS[language] || WORDS.english;
+  return `${w.invoice} ${invoice.number} · ${w.total}: ${money(invoice.total)}`;
+};
+
 export async function sendInvoice(id, contactId, send) {
   const invoice = getInvoice(id);
   if (!invoice) throw new CatalogError('Invoice not found.', 404);
   const to = String(contactId || invoice.contactId || '');
   if (!to || !getContact(to)) throw new CatalogError('Choose which chat to send it to.');
-  const result = await send(to, invoiceText(invoice));
+  const result = await send(to, invoiceText(invoice), invoice);
   if (!result.ok) throw new CatalogError(result.error, result.status);
   getDb().prepare("UPDATE invoices SET contact_id = ?, sent_at = datetime('now') WHERE id = ?").run(to, id);
   return getInvoice(id);

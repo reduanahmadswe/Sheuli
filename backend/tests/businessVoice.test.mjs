@@ -201,6 +201,31 @@ await runCases('business voice', {
     db.setSetting('welcomeMedia', '');
     db.setSetting('welcomeMessage', '');
   },
+  'the invoice can go as a PDF, and falls back to text without a browser': async () => {
+    const { invoiceAttachment, invoiceHtml, setPdfRenderer } = await import('../invoicePdf.js');
+    const { createInvoice, invoiceCaption, getInvoiceSettings, saveInvoiceSettings } = await import('../invoices.js');
+    const invoice = createInvoice({ customer: { name: '<b>Mina</b>' }, items: [{ name: 'Saree', quantity: 2, rate: 1000 }], delivery: 120 });
+    const html = invoiceHtml(invoice, getInvoiceSettings(), { name: 'Rina Boutique' }, 'bangla');
+    assert.match(html, /সর্বমোট[\s\S]*৳2,120/);
+    assert.ok(!html.includes('<b>Mina'));
+    setPdfRenderer(async () => Buffer.from('%PDF-1.4 test'));
+    const file = await invoiceAttachment(invoice, getInvoiceSettings(), { caption: invoiceCaption(invoice) });
+    assert.deepEqual([file.kind, file.mimetype, file.filename], ['document', 'application/pdf', `${invoice.number}.pdf`]);
+    assert.match(file.caption, /Total: ৳2,120/);
+    assert.equal(await invoiceAttachment(invoice, saveInvoiceSettings({ pdf: false })), null);
+    saveInvoiceSettings({ pdf: true });
+    setPdfRenderer(async () => { throw new Error('no browser'); });
+    assert.equal(await invoiceAttachment(invoice, getInvoiceSettings()), null);
+    setPdfRenderer(null);
+  },
+  'tags are suggested from what the owner typed': async () => {
+    const { suggestTags } = await import('../tagWriter.js');
+    const create = openai.chat.completions.create;
+    openai.chat.completions.create = async () => ({ choices: [{ message: { content: '1. saree, শাড়ি,\n- cotton saree, saree' } }], usage: {} });
+    assert.deepEqual(await suggestTags({ name: 'Cotton Saree' }), ['saree', 'শাড়ি', 'cotton saree']);
+    await assert.rejects(() => suggestTags({}), /name/);
+    openai.chat.completions.create = create;
+  },
   'asking what there is gets a summary of the whole product list': async () => {
     const { catalogContext } = await import('../productSearch.js');
     const list = [

@@ -509,7 +509,7 @@ export async function sendSelfMessage(text) {
   await deliverText(selfId, text);
 }
 
-async function getBrowserExecutablePath() {
+export async function getBrowserExecutablePath() {
   if (process.env.PUPPETEER_EXECUTABLE_PATH && fs.existsSync(process.env.PUPPETEER_EXECUTABLE_PATH)) {
     return process.env.PUPPETEER_EXECUTABLE_PATH;
   }
@@ -564,6 +564,12 @@ async function getBrowserExecutablePath() {
   }
 
   return undefined;
+}
+
+// For drawing invoice PDFs without starting a second browser.
+export function getWhatsAppBrowser() {
+  const browser = client?.pupBrowser;
+  return browser && (connectionStatus === 'ready' || connectionStatus === 'connected') && browser.isConnected?.() !== false ? browser : null;
 }
 
 let isResetting = false;

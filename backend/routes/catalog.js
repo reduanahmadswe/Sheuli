@@ -5,6 +5,7 @@ import { createThrottle } from '../conversation.js';
 import { listCatalog, getSource, importFile, importImage, chooseSheet, syncSheet, clearCatalog, sheetsService, SYNC_EVERY_MS } from '../catalog.js';
 import { CatalogError, MAX_IMAGE_BYTES, imageType } from '../sheetParse.js';
 import { saveProduct, deleteProduct, saveImage, imagePath } from '../productStore.js';
+import { suggestTags } from '../tagWriter.js';
 import { businessOnly, handle } from './shared.js';
 
 const router = Router();
@@ -52,6 +53,11 @@ router.put('/products/:id', handle((req) => {
 router.delete('/products/:id', handle((req) => {
   deleteProduct(productId(req));
   return status();
+}));
+const allowTags = createThrottle(3000);
+router.post('/tags', handle(async (req) => {
+  if (!allowTags('tags')) throw new CatalogError('Wait a moment before the next try.', 429);
+  return { tags: await suggestTags(req.body) };
 }));
 router.post('/images', readRaw, handle((req) => ({ name: saveImage(req.body) })));
 router.get('/images/:name', (req, res) => {

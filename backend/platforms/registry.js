@@ -31,6 +31,7 @@ export const getPlatform = (platform) => adapters.get(platform) || null;
 export const adapterFor = (contactId) => getPlatform(platformOf(contactId));
 
 export const canSendMedia = (adapter) => Boolean(adapter?.sendMedia) && adapter.sendsMedia !== false;
+export const canSendDocument = (adapter) => canSendMedia(adapter) && adapter.sendsDocuments !== false;
 
 export const platformConnected = (platform) => Boolean(getPlatform(platform)?.isConnected());
 

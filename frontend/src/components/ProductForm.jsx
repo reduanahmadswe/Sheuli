@@ -88,6 +88,23 @@ export default function ProductForm({ product, busy, onSave, onCancel, onError }
   const dropRow = (list, index) => setForm((f) => ({ ...f, [list]: f[list].filter((_, i) => i !== index) }));
   const varied = form.variations.length > 0;
 
+  const [suggesting, setSuggesting] = useState(false);
+  const suggest = async () => {
+    setSuggesting(true);
+    try {
+      const { name, category, brand, description } = form;
+      const { data } = await api.post('/catalog/tags', { name, category, brand, description }, { timeout: 60000 });
+      setForm((f) => {
+        const own = f.tags.split(',').map((t) => t.trim()).filter(Boolean);
+        return { ...f, tags: [...new Set([...own, ...data.tags])].slice(0, 15).join(', ') };
+      });
+    } catch (err) {
+      onError(errorText(err));
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
   return (
     <Card title={product ? tr('Edit product') : tr('Create product')}>
       <form
@@ -107,7 +124,12 @@ export default function ProductForm({ product, busy, onSave, onCancel, onError }
           <Field label={tr('Brand')} maxLength={60} {...bind('brand')} />
           <Field label={tr('Category')} maxLength={60} {...bind('category')} />
           <Field label={tr('Code (SKU)')} maxLength={40} {...bind('sku')} />
-          <Field label={tr('Tags')} hint={tr('Separate with commas: warranty, cotton')} {...bind('tags')} />
+          <div>
+            <Field label={tr('Tags')} hint={tr('Separate with commas: warranty, cotton')} {...bind('tags')} />
+            <button type="button" onClick={suggest} disabled={suggesting || !form.name.trim()} className="btn-secondary mt-2 px-4 text-xs">
+              {suggesting ? tr('Writing…') : tr('Suggest tags with AI')}
+            </button>
+          </div>
         </div>
         <label className="flex items-start gap-3">
           <input type="checkbox" className="mt-1 h-4 w-4 accent-orange-600" checked={form.freeDelivery} onChange={(e) => set('freeDelivery', e.target.checked)} />
