@@ -1,5 +1,6 @@
 // Shared by the Products and Orders pages.
 import { tr } from '../lib/i18n.js';
+import { shopSymbol } from '../lib/account.js';
 
 export function Card({ title, hint, action, children }) {
   return (
@@ -29,4 +30,4 @@ export function Notice({ notice }) {
 export const errorText = (err, fallback = tr('Something went wrong. Try again.')) =>
   err.response?.data?.error ? tr(err.response.data.error) : fallback;
 
-export const taka = (n) => `৳${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+export const taka = (n) => `${shopSymbol()}${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;

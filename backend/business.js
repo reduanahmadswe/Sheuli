@@ -4,11 +4,16 @@
 // (tests/business.test.mjs). FAQ, products and prices are not stored here:
 // they live in the existing "Information to share" (settings.knowledge).
 import { WEEKDAYS, getZonedParts, toMinutes } from './schedule.js';
+import { CURRENCY_SYMBOLS } from './productSearch.js';
 
 export const BUSINESS_CATEGORIES = [
   'shop', 'restaurant', 'agency', 'freelancer', 'education', 'health', 'beauty',
-  'services', 'ecommerce', 'organization', 'other'
+  'services', 'ecommerce', 'organization', 'clothing', 'electronics', 'grocery', 'pharmacy', 'furniture',
+  'travel', 'realestate', 'it', 'automobile', 'manufacturing', 'other'
 ];
+
+// A public chat page address: /c/<slug>.
+export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$/;
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -63,8 +68,16 @@ export function validateBusiness(input = {}, defaults = {}) {
   const logoUrl = text(input.logoUrl, 500);
   if (logoUrl && !/^https:\/\//i.test(logoUrl)) return { error: 'Logo must be an https:// image link.' };
 
+  const currency = text(input.currency, 3).toUpperCase() || 'BDT';
+  if (!Object.hasOwn(CURRENCY_SYMBOLS, currency)) return { error: 'Choose a currency.' };
+
+  const slug = text(input.slug, 60).toLowerCase();
+  if (slug && !SLUG_RE.test(slug)) return { error: 'The page link can use 3 to 40 small letters, numbers and hyphens.' };
+
   return {
     value: {
+      currency,
+      slug,
       name,
       category,
       description: String(input.description ?? '').trim().slice(0, 600),

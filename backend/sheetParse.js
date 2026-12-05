@@ -251,7 +251,7 @@ const clean = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().sl
 export function parsePrice(value) {
   const text = latinDigits(value)
     .toLowerCase()
-    .replace(/৳|bdt|tk\.?|taka|টাকা|\$|usd|\/-|\/=|,|\s/g, '');
+    .replace(/৳|bdt|tk\.?|taka|টাকা|\$|usd|€|eur|£|gbp|₹|inr|aed|sar|rm|myr|\/-|\/=|,|\s/g, '');
   if (!/^\d+(\.\d+)?$/.test(text)) return null;
   const n = Number(text);
   return Number.isFinite(n) && n >= 0 ? n : null;

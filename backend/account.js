@@ -4,6 +4,7 @@
 import config from './config.js';
 import logger from './logger.js';
 import { openMasterDb, getUserById, getBusiness } from './master.js';
+import { setMoneyCurrency } from './productSearch.js';
 
 const enabled = Boolean(config.tenantMode && config.tenantId && config.masterDbPath);
 
@@ -36,7 +37,9 @@ export function accountProfile() {
     openMasterDb(config.masterDbPath);
     const user = getUserById(config.tenantId);
     if (user?.account_type !== 'business') return { accountType: 'personal', business: null };
-    return { accountType: 'business', business: getBusiness(config.tenantId), since: user.type_changed_at || null };
+    const business = getBusiness(config.tenantId);
+    setMoneyCurrency(business?.currency);
+    return { accountType: 'business', business, since: user.type_changed_at || null };
   } catch (err) {
     logger.warn({ err: err.message }, 'Could not read the account profile');
     return { accountType: 'personal', business: null };

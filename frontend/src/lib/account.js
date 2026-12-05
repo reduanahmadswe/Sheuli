@@ -3,7 +3,11 @@ import { tr } from './i18n.js';
 
 // The logged-in account (credit balance, role) and the state of their bot,
 // shared by every page. Filled from /api/auth/me.
-let state = { user: null, bot: null, emailEnabled: false, freePoints: 10000 };
+let state = { user: null, bot: null, emailEnabled: false, freePoints: 10000, currency: 'BDT' };
+
+export const SHOP_CURRENCIES = { BDT: '৳', USD: '$', EUR: '€', GBP: '£', INR: '₹', AED: 'AED ', SAR: 'SAR ', MYR: 'RM ' };
+// The business's own currency, for product, order and invoice amounts.
+export const shopSymbol = () => SHOP_CURRENCIES[state.currency] || '৳';
 const listeners = new Set();
 
 export function setAccount(next) {
@@ -11,6 +15,7 @@ export function setAccount(next) {
     user: next?.user || null,
     bot: next?.bot || null,
     emailEnabled: Boolean(next?.emailEnabled),
+    currency: next?.currency || 'BDT',
     freePoints: Number(next?.freePoints) || 10000
   };
   listeners.forEach((listener) => listener());

@@ -6,6 +6,7 @@ import { setAccount, useAccount } from '../lib/account.js';
 import AccountTypeChoice from '../components/AccountTypeChoice.jsx';
 import ConfirmTypeChange from '../components/ConfirmTypeChange.jsx';
 import BusinessForm from '../components/BusinessForm.jsx';
+import ConfirmWord from '../components/ConfirmWord.jsx';
 import GoogleButton from '../components/GoogleButton.jsx';
 import TelegramCard, { telegramStateLabel, useTelegram } from '../components/TelegramCard.jsx';
 import MetaCard, { META_RESULTS, metaStateLabel, useMeta } from '../components/MetaCard.jsx';
@@ -63,6 +64,7 @@ export default function Account() {
   const [whatsapp, setWhatsapp] = useState('');
   const [password, setPassword] = useState('');
   const [nextType, setNextType] = useState(null);
+  const [removing, setRemoving] = useState(false);
   const [openPanel, setOpenPanel] = useState(() => params.get('open') || (params.get('google') === 'connected' ? 'calendar' : ''));
   const toggle = (name) => setOpenPanel((current) => (current === name ? '' : name));
   const [notice, setNotice] = useState(() => {
@@ -131,7 +133,21 @@ export default function Account() {
 
       {user.accountType === 'business' && (
         <Card title={tr('Business profile')} hint={tr('Replies use this, including whether you are open right now.')}>
-          <BusinessForm business={info.business} onSaved={() => setNotice({ text: tr('Saved') })} />
+          <BusinessForm business={info.business} onSaved={() => { setNotice({ text: tr('Saved') }); load().catch(() => {}); }} />
+          <button type="button" onClick={() => setRemoving(true)} className="mt-4 text-sm font-semibold text-red-700 hover:underline dark:text-red-300">{tr('Delete business')}</button>
+          {removing && (
+            <ConfirmWord
+              title={tr('Delete this business?')}
+              text={tr('Its profile, products, orders, invoices, business knowledge and business connections are erased for good. Your chats and personal settings stay, and the account becomes personal.')}
+              word="delete"
+              action={tr('Delete business')}
+              onClose={() => setRemoving(false)}
+              onConfirm={() => {
+                setRemoving(false);
+                run(() => api.post('/account/business/delete', { confirm: 'delete' }, { timeout: 60000 }), tr('The business was deleted.'));
+              }}
+            />
+          )}
         </Card>
       )}
 

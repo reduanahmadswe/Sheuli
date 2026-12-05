@@ -145,7 +145,14 @@ const CATALOG_QUESTION =
 
 export const asksForCatalog = (text) => CATALOG_QUESTION.test(String(text || ''));
 
-export const money = (n) => `৳${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+export const CURRENCY_SYMBOLS = { BDT: '৳', USD: '$', EUR: '€', GBP: '£', INR: '₹', AED: 'AED ', SAR: 'SAR ', MYR: 'RM ' };
+// The shop's currency, set whenever the account profile is read (account.js).
+let symbol = CURRENCY_SYMBOLS.BDT;
+export function setMoneyCurrency(code) {
+  symbol = CURRENCY_SYMBOLS[code] || CURRENCY_SYMBOLS.BDT;
+}
+
+export const money = (n) => `${symbol}${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 
 export function priceLabel(product) {
   if (product.price !== null && product.price !== undefined) return money(product.price);

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import api from '../lib/api.js';
 import { tr } from '../lib/i18n.js';
+import { SHOP_CURRENCIES } from '../lib/account.js';
 
 export const CATEGORIES = [
   ['shop', tr('Shop')],
@@ -13,6 +14,16 @@ export const CATEGORIES = [
   ['services', tr('Services')],
   ['ecommerce', tr('Online shop')],
   ['organization', tr('Organization')],
+  ['clothing', tr('Clothing & fashion')],
+  ['electronics', tr('Electronics')],
+  ['grocery', tr('Grocery & food')],
+  ['pharmacy', tr('Pharmacy')],
+  ['furniture', tr('Furniture & home')],
+  ['travel', tr('Travel')],
+  ['realestate', tr('Real estate')],
+  ['it', tr('IT & software')],
+  ['automobile', tr('Automobile')],
+  ['manufacturing', tr('Manufacturing')],
   ['other', tr('Other')]
 ];
 
@@ -24,7 +35,7 @@ const DAYS = [
 const EMPTY = {
   name: '', category: 'shop', description: '', website: '', email: '', phone: '', address: '',
   workingDays: ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'], openTime: '09:00', closeTime: '18:00',
-  timezone: 'Asia/Dhaka', logoUrl: ''
+  timezone: 'Asia/Dhaka', logoUrl: '', currency: 'BDT', slug: ''
 };
 
 const timezones = () => {
@@ -79,6 +90,19 @@ export default function BusinessForm({ business, onSaved, submitLabel = tr('Save
             <option key={value} value={value}>{label}</option>
           ))}
         </select>
+      </Field>
+      <Field label={tr('Currency')}>
+        <select value={form.currency} onChange={set('currency')} className="input">
+          {Object.entries(SHOP_CURRENCIES).map(([code, symbol]) => (
+            <option key={code} value={code}>{code} ({symbol.trim()})</option>
+          ))}
+        </select>
+      </Field>
+      <Field label={tr('Chat page link (optional)')}>
+        {input('slug', { maxLength: 40, placeholder: 'my-shop', autoCapitalize: 'off', spellCheck: false })}
+        <span className="mt-1 block break-all text-xs text-muted">
+          {form.slug ? `${window.location.origin}/c/${form.slug}` : tr('A page of your own where customers can chat.')} {tr('Turn on the Website Widget below for the chat to work.')}
+        </span>
       </Field>
       <Field label={tr('Description')} wide>
         <textarea value={form.description} onChange={set('description')} rows={3} maxLength={600} className="input resize-y" />

@@ -226,6 +226,44 @@ await runCases('business voice', {
     await assert.rejects(() => suggestTags({}), /name/);
     openai.chat.completions.create = create;
   },
+  'a business chooses its currency and page link': async () => {
+    const { validateBusiness } = await import('../business.js');
+    const input = { name: 'Rina Boutique', category: 'clothing', workingDays: ['Sun'], currency: 'usd', slug: 'Rina-Shop' };
+    const { value } = validateBusiness(input);
+    assert.deepEqual([value.currency, value.slug], ['USD', 'rina-shop']);
+    assert.match(validateBusiness({ ...input, slug: 'a b' }).error, /page link/);
+    assert.match(validateBusiness({ ...input, currency: 'XYZ' }).error, /currency/);
+    master.saveBusiness(1, value);
+    assert.equal(master.getBusinessOwnerBySlug('rina-shop'), 1);
+    assert.ok(master.slugTaken('rina-shop', 2));
+    const { accountProfile } = await import('../account.js');
+    const { money } = await import('../productSearch.js');
+    accountProfile();
+    assert.equal(money(12.5), '$12.5');
+    master.saveBusiness(1, { ...value, currency: 'BDT' });
+    accountProfile();
+    assert.equal(money(10), '৳10');
+  },
+  'deleting a business erases its data and leaves the personal side': async () => {
+    const { purgeBusinessData } = await import('../businessRemoval.js');
+    const Database = (await import('better-sqlite3')).default;
+    const dir = fs.mkdtempSync(path.join(tmp, 'gone-'));
+    fs.mkdirSync(path.join(dir, 'data', 'product-images'), { recursive: true });
+    const own = new Database(path.join(dir, 'data', 'sheuli.db'));
+    own.exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE products (id INTEGER); CREATE TABLE contacts (id TEXT);
+      CREATE TABLE knowledge_base (section TEXT, content TEXT);
+      INSERT INTO settings VALUES ('biz.knowledge', 'shop'), ('orderSettings', '{}'), ('knowledge', 'mine');
+      INSERT INTO products VALUES (1); INSERT INTO contacts VALUES ('a'); INSERT INTO knowledge_base VALUES ('faq', 'shop'), ('me.faq', 'mine');`);
+    own.close();
+    purgeBusinessData(dir);
+    const after = new Database(path.join(dir, 'data', 'sheuli.db'));
+    assert.deepEqual(after.prepare('SELECT key FROM settings').all().map((r) => r.key), ['knowledge']);
+    assert.deepEqual(after.prepare('SELECT section FROM knowledge_base').all().map((r) => r.section), ['me.faq']);
+    assert.equal(after.prepare('SELECT COUNT(*) AS n FROM products').get().n, 0);
+    assert.equal(after.prepare('SELECT COUNT(*) AS n FROM contacts').get().n, 1);
+    after.close();
+    assert.ok(!fs.existsSync(path.join(dir, 'data', 'product-images')));
+  },
   'asking what there is gets a summary of the whole product list': async () => {
     const { catalogContext } = await import('../productSearch.js');
     const list = [

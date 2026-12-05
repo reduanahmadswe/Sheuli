@@ -109,6 +109,8 @@
       if (open) { render([]); poll(); input.focus(); } else clearTimeout(timer);
     });
     document.addEventListener('visibilitychange', poll);
+    // The business's own chat page starts with the chat open.
+    if (script.getAttribute('data-open') === '1') bubble.click();
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();

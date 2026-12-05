@@ -5,6 +5,7 @@ import api from '../lib/api.js';
 import getSocket from '../lib/socket.js';
 import GoogleButton from '../components/GoogleButton.jsx';
 import { Card, Notice, errorText, taka } from '../components/ShopCard.jsx';
+import { shopSymbol } from '../lib/account.js';
 import { googleUrl } from '../lib/google.js';
 import { channelName } from '../lib/formatContact.js';
 import { tr, dateLocale } from '../lib/i18n.js';
@@ -60,11 +61,11 @@ function OrderSettings({ info, busy, onSave }) {
             <input className="input" maxLength={40} placeholder="Dhaka" {...bind('area')} />
           </label>
           <label>
-            <span className="label">{tr('Charge inside the area (৳)')}</span>
+            <span className="label">{tr('Charge inside the area ({symbol})', { symbol: shopSymbol().trim() })}</span>
             <input className="input" inputMode="numeric" placeholder="60" {...bind('inside')} />
           </label>
           <label>
-            <span className="label">{tr('Charge outside the area (৳)')}</span>
+            <span className="label">{tr('Charge outside the area ({symbol})', { symbol: shopSymbol().trim() })}</span>
             <input className="input" inputMode="numeric" placeholder="120" {...bind('outside')} />
           </label>
         </div>

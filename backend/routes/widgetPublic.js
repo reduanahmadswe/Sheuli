@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import config from '../config.js';
-import { replyVoice } from '../account.js';
+import { replyVoice, accountProfile } from '../account.js';
 import { getWidgetConfig, getAllSettings, getRecentConversation, contactHasMedia } from '../db.js';
 import { mediaPath } from '../media.js';
 import { widgetContactId } from '../platforms/ids.js';
@@ -43,6 +43,23 @@ function widget(req, res, next) {
   req.widget = cfg;
   return next();
 }
+
+const escape = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// The public chat page behind /c/<slug> (business accounts).
+router.get('/page', (req, res) => {
+  const { business } = accountProfile();
+  const cfg = getWidgetConfig();
+  if (!business) return res.status(404).type('text/plain').send('Not found');
+  const open = cfg?.enabled;
+  const about = [business.description, business.address, business.phone].filter(Boolean);
+  return res.type('html').send(`<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escape(business.name)}</title><meta name="description" content="${escape(business.description || business.name)}">
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f8fafc;color:#0f172a;font:16px/1.6 system-ui,"Noto Sans Bengali",sans-serif}main{max-width:32rem;padding:2rem 1.25rem 6rem;text-align:center}p{white-space:pre-line;color:#475569}</style></head>
+<body><main><h1>${escape(business.name)}</h1>${about.map((t) => `<p>${escape(t)}</p>`).join('')}
+<p>${open ? 'নিচের চ্যাট বাটনে মেসেজ করুন।' : 'চ্যাট এখন বন্ধ আছে।'}</p></main>
+${open ? `<script src="/widget/loader.js" data-widget-id="${escape(cfg.widget_id)}" data-open="1" async></script>` : ''}</body></html>`);
+});
 
 router.get('/config/:widgetId', widget, (req, res) => {
   const settings = getAllSettings();

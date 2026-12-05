@@ -83,6 +83,8 @@ import { validateBusiness } from './business.js';
 import { mountFrontend } from './frontend.js';
 import { mountWidget } from './widgetGateway.js';
 import { startMysqlSync } from './mysqlSync.js';
+import { purgeBusinessData } from './businessRemoval.js';
+import { getBusinessOwnerBySlug, slugTaken, deleteBusiness } from './master.js';
 import { mountMeta, connectEnvPage } from './meta/gatewayRoutes.js';
 import { isSuperAdmin, canHaveBot, isProtectedAccount, roleChangeError } from './roles.js';
 import {
@@ -497,6 +499,7 @@ function mePayload(user) {
     assistantName: ASSISTANT_NAME,
     signupEnabled: ALLOW_SIGNUP,
     user: publicUser(user),
+    currency: (user.account_type === 'business' && getBusiness(user.id)?.currency) || 'BDT',
     bot: isSuperAdmin(user) ? null : botStatus(user.id)
   };
 }
@@ -712,7 +715,33 @@ account.put('/business', (req, res) => {
   if (req.user.account_type !== 'business') return res.status(400).json({ error: 'Switch to a business account first.' });
   const { value, error } = validateBusiness(req.body || {}, { timezone: env.TIMEZONE });
   if (error) return res.status(400).json({ error });
+  if (slugTaken(value.slug, req.user.id)) return res.status(409).json({ error: 'This page link is taken. Choose another.' });
   res.json({ business: saveBusiness(req.user.id, value) });
+});
+
+// Erases the business and turns the account back into a personal one.
+account.post('/business/delete', async (req, res) => {
+  if (req.user.account_type !== 'business') return res.status(400).json({ error: 'Switch to a business account first.' });
+  if (String(req.body?.confirm || '').trim().toLowerCase() !== 'delete') return res.status(400).json({ error: 'Type delete to confirm.' });
+  const userId = req.user.id;
+  // Stopped first, so nothing is writing while the data goes.
+  await stopBot(userId);
+  try {
+    // A shared Google grant stays while Calendar still uses it.
+    if (!getCalendarConnection(userId)) {
+      const tokens = [getSheetsConnection(userId), getGmailConnection(userId)]
+        .map((c) => c && (decryptSecret(c.refresh_token) || decryptSecret(c.access_token)))
+        .filter(Boolean);
+      await Promise.allSettled(tokens.map((token) => revokeToken(token)));
+    }
+    purgeBusinessData(botDir(userId));
+    deleteBusiness(userId);
+    setAccountType(userId, 'personal');
+    log.info({ userId }, 'Business deleted by its owner');
+  } finally {
+    startBot(userId);
+  }
+  res.json({ user: publicUser(getUserById(userId)) });
 });
 
 account.use(createGoogleAccountRoutes({ log }));
@@ -1180,6 +1209,21 @@ server.on('upgrade', (req, socket, head) => {
   } catch {
     socket.destroy();
   }
+});
+
+// A business's public chat page; its own bot draws it.
+app.get('/c/:slug', (req, res, next) => {
+  const slug = String(req.params.slug).toLowerCase();
+  const userId = getBusinessOwnerBySlug(slug);
+  if (!userId) return next();
+  const bot = bots.get(userId);
+  if (!bot?.proc || !bot.ready) return res.status(503).type('text/plain').send('Chat is not available right now.');
+  delete req.headers.cookie;
+  delete req.headers.authorization;
+  delete req.headers['x-internal-auth'];
+  delete req.headers['x-forwarded-host'];
+  req.url = '/widget/page';
+  return proxy.web(req, res, { target: `http://127.0.0.1:${bot.port}` });
 });
 
 // ── Dashboard ──

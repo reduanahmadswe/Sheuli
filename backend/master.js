@@ -220,6 +220,9 @@ function migrateMasterDb(d) {
       connected_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  addColumn(d, 'businesses', 'currency', "TEXT NOT NULL DEFAULT 'BDT'");
+  addColumn(d, 'businesses', 'slug', "TEXT NOT NULL DEFAULT ''");
+  d.exec("CREATE UNIQUE INDEX IF NOT EXISTS businesses_slug ON businesses (slug) WHERE slug != ''");
 }
 
 function requireDb() {
@@ -449,7 +452,7 @@ export function setAccountType(userId, accountType) {
 
 const BUSINESS_FIELDS = [
   'name', 'category', 'description', 'website', 'email', 'phone', 'address',
-  'working_days', 'open_time', 'close_time', 'timezone', 'logo_url'
+  'working_days', 'open_time', 'close_time', 'timezone', 'logo_url', 'currency', 'slug'
 ];
 
 export function getBusiness(ownerUserId) {
@@ -475,11 +478,35 @@ export function getBusiness(ownerUserId) {
     closeTime: row.close_time,
     timezone: row.timezone,
     logoUrl: row.logo_url,
+    currency: row.currency || 'BDT',
+    slug: row.slug || '',
     updatedAt: row.updated_at
   };
 }
 
 // `value` is already validated (business.js#validateBusiness).
+// The owner of a public chat page address, if that account may still use it.
+export function getBusinessOwnerBySlug(slug) {
+  if (!slug) return null;
+  const row = requireDb()
+    .prepare("SELECT u.id FROM businesses b JOIN users u ON u.id = b.owner_user_id WHERE b.slug = ? AND u.account_type = 'business' AND u.disabled = 0")
+    .get(slug);
+  return row?.id || null;
+}
+
+export function slugTaken(slug, userId) {
+  return Boolean(slug && requireDb().prepare('SELECT 1 FROM businesses WHERE slug = ? AND owner_user_id != ?').get(slug, userId));
+}
+
+export function deleteBusiness(userId) {
+  const d = requireDb();
+  d.transaction(() => {
+    d.prepare('DELETE FROM business_members WHERE business_id IN (SELECT id FROM businesses WHERE owner_user_id = ?)').run(userId);
+    d.prepare('DELETE FROM businesses WHERE owner_user_id = ?').run(userId);
+    for (const table of ['google_sheets', 'google_gmail', 'meta_pages']) d.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
+  })();
+}
+
 export function saveBusiness(ownerUserId, value) {
   const d = requireDb();
   const row = {
@@ -494,7 +521,9 @@ export function saveBusiness(ownerUserId, value) {
     open_time: value.openTime,
     close_time: value.closeTime,
     timezone: value.timezone,
-    logo_url: value.logoUrl
+    logo_url: value.logoUrl,
+    currency: value.currency || 'BDT',
+    slug: value.slug || ''
   };
   d.transaction(() => {
     const existing = d.prepare('SELECT id FROM businesses WHERE owner_user_id = ?').get(ownerUserId);
