@@ -211,6 +211,21 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_customer_messages_due ON customer_messages(status, due_at);
   CREATE INDEX IF NOT EXISTS idx_followups_contact ON followups(contact_id, created_at);
 
+  CREATE TABLE IF NOT EXISTS comment_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    platform TEXT NOT NULL,
+    comment_id TEXT NOT NULL,
+    post_id TEXT NOT NULL DEFAULT '',
+    sender_id TEXT NOT NULL DEFAULT '',
+    sender_name TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL,
+    reply TEXT NOT NULL DEFAULT '',
+    error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_comment_log ON comment_log(action, created_at);
+
   CREATE TABLE IF NOT EXISTS broadcasts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     text TEXT NOT NULL,

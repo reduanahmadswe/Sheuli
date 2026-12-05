@@ -5,6 +5,7 @@ import getSocket from '../lib/socket.js';
 import { tr, dateLocale } from '../lib/i18n.js';
 import { ChannelMark } from '../components/ChannelBadge.jsx';
 import { ScheduledMessages, FollowUpAgent } from '../components/CustomerFollowUps.jsx';
+import CommentReplies from '../components/CommentReplies.jsx';
 
 const TARGETS = [
   { id: 'all', name: tr('All channels') },
@@ -367,7 +368,8 @@ function BroadcastNow() {
 const TABS = [
   { id: 'now', label: tr('Send now'), View: BroadcastNow },
   { id: 'later', label: tr('Message later'), View: ScheduledMessages },
-  { id: 'followup', label: tr('Follow-up agent'), View: FollowUpAgent }
+  { id: 'followup', label: tr('Follow-up agent'), View: FollowUpAgent },
+  { id: 'comments', label: tr('Comments'), View: CommentReplies }
 ];
 
 export default function Broadcast() {

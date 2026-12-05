@@ -10,6 +10,7 @@ import { metaContactId, parseMetaContactId } from '../platforms/ids.js';
 import { receiveMessage, logSkip } from '../pipeline.js';
 import { getContact, hasProcessedMessage, markMessageProcessed } from '../db.js';
 import { createGraph, describeMetaMessage } from './graph.js';
+import { handleComment } from './comments.js';
 
 // Older events were queued by Meta while the server was down; a reply now would be odd.
 const STALE_MS = 10 * 60 * 1000;
@@ -59,9 +60,9 @@ export function receiveMetaEvents(events = []) {
     const page = pageFor(event.platform, event.accountId);
     if (!page) continue;
     accepted += 1;
-    const key = `${event.platform}:${event.accountId}:${event.senderId}`;
+    const key = `${event.type || 'message'}:${event.platform}:${event.accountId}:${event.senderId}`;
     const next = (chains.get(key) || Promise.resolve())
-      .then(() => handleEvent(event, page))
+      .then(() => (event.type === 'comment' ? handleComment(event, page, graph) : handleEvent(event, page)))
       .catch((err) => logger.error({ err: err?.message || String(err), platform: event.platform }, 'Could not handle a Meta message'))
       .finally(() => {
         if (chains.get(key) === next) chains.delete(key);

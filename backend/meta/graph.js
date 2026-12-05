@@ -90,8 +90,26 @@ export function createGraph({ fetchImpl = (...a) => fetch(...a), base = process.
         }));
     },
 
-    subscribePage: (pageId, pageToken) =>
-      call('POST', `${pageId}/subscribed_apps`, { token: pageToken, query: { subscribed_fields: 'messages,messaging_postbacks' } }),
+    // 'feed' (comments) needs permissions an app may not have yet; messages
+    // must keep working without them.
+    async subscribePage(pageId, pageToken) {
+      const subscribe = (fields) => call('POST', `${pageId}/subscribed_apps`, { token: pageToken, query: { subscribed_fields: fields } });
+      try {
+        return await subscribe('messages,messaging_postbacks,feed');
+      } catch {
+        return subscribe('messages,messaging_postbacks');
+      }
+    },
+
+    // Comments. Hiding can be undone in Meta; nothing is deleted.
+    hideComment: (commentId, pageToken, platform) =>
+      call('POST', commentId, { token: pageToken, query: platform === 'instagram' ? { hide: true } : { is_hidden: true } }),
+
+    replyToComment: (commentId, pageToken, platform, message) =>
+      call('POST', `${commentId}/${platform === 'instagram' ? 'replies' : 'comments'}`, { token: pageToken, body: { message } }),
+
+    privateReply: (pageId, pageToken, commentId, text) =>
+      call('POST', `${pageId}/messages`, { token: pageToken, body: { recipient: { comment_id: commentId }, message: { text } } }),
 
     unsubscribePage: (pageId, pageToken) => call('DELETE', `${pageId}/subscribed_apps`, { token: pageToken }),
 
@@ -188,8 +206,32 @@ export function readWebhook(body = {}) {
         attachments: (message?.attachments || []).map((a) => ({ type: a.type, url: a.payload?.url || null }))
       });
     }
+    for (const change of entry.changes || []) {
+      const comment = readComment(platform, entry, change);
+      if (comment) events.push(comment);
+    }
   }
   return events.filter((e) => e.senderId);
+}
+
+// A new comment on a Facebook post ("feed") or on Instagram media ("comments").
+function readComment(platform, entry, change) {
+  const v = change?.value || {};
+  const facebook = platform === 'messenger';
+  if (facebook ? change.field !== 'feed' || v.item !== 'comment' || v.verb !== 'add' : change.field !== 'comments') return null;
+  const seconds = Number(facebook ? v.created_time : entry.time);
+  return {
+    type: 'comment',
+    platform,
+    accountId: String(entry.id),
+    senderId: String(v.from?.id || ''),
+    senderName: String(v.from?.name || v.from?.username || ''),
+    commentId: String((facebook ? v.comment_id : v.id) || ''),
+    postId: String((facebook ? v.post_id : v.media?.id) || ''),
+    isReply: facebook ? Boolean(v.parent_id && v.parent_id !== v.post_id) : Boolean(v.parent_id),
+    timestamp: seconds ? seconds * (seconds < 1e12 ? 1000 : 1) : Date.now(),
+    text: String((facebook ? v.message : v.text) || '').trim()
+  };
 }
 
 // Same shape the Telegram reader returns: { content, kind, caption, file } or null.

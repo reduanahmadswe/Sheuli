@@ -88,6 +88,37 @@ const event = (extra = {}) => ({
 });
 
 await runCases('Meta', {
+  'comments are read from the webhook, hidden or answered once': async () => {
+    const comments = await import('../meta/comments.js');
+    const body = {
+      object: 'page',
+      entry: [{ id: '111', changes: [{ field: 'feed', value: { item: 'comment', verb: 'add', comment_id: 'p_1', post_id: '111_9', parent_id: '111_9', from: { id: '700', name: 'Rina' }, message: 'price koto?', created_time: Math.floor(Date.now() / 1000) } }] }]
+    };
+    const [read] = graphLib.readWebhook(body);
+    assert.deepEqual([read.type, read.commentId, read.isReply, read.text], ['comment', 'p_1', false, 'price koto?']);
+    const [insta] = graphLib.readWebhook({ object: 'instagram', entry: [{ id: '999', time: Math.floor(Date.now() / 1000), changes: [{ field: 'comments', value: { id: 'ig1', text: 'nice', from: { id: '5', username: 'a' }, media: { id: 'm' } } }] }] });
+    assert.deepEqual([insta.platform, insta.commentId, insta.postId], ['instagram', 'ig1', 'm']);
+
+    master.setAccountType(1, 'business');
+    const send = async (extra) => {
+      calls.length = 0;
+      service.receiveMetaEvents([{ ...read, ...extra }]);
+      await service.metaSettled();
+      return calls.filter((c) => c.method === 'POST').map((c) => c.path.replace('/v21.0/', ''));
+    };
+    assert.deepEqual(await send({ commentId: 'p_off' }), []);
+    comments.saveCommentSettings({ replyEnabled: true, mode: 'both', hideLinks: true, blockedWords: 'fraud, বাজে' });
+    assert.deepEqual(await send({}), ['111/messages', 'p_1/comments']);
+    assert.deepEqual(await send({}), []);
+    assert.deepEqual(await send({ commentId: 'p_2' }), []);
+    assert.deepEqual(await send({ commentId: 'p_3', senderId: '701', isReply: true }), []);
+    assert.deepEqual(await send({ commentId: 'p_4', senderId: '111' }), []);
+    assert.deepEqual(await send({ commentId: 'p_5', senderId: '702', text: 'see www.spam.xyz' }), ['p_5']);
+    assert.deepEqual(await send({ commentId: 'p_6', senderId: '703', text: 'এটা বাজে', isReply: true }), ['p_6']);
+    assert.equal(comments.hideReason('fraudulent is another word'), null);
+    assert.deepEqual(comments.listComments().map((c) => c.action), ['hidden', 'hidden', 'replied']);
+    master.setAccountType(1, 'personal');
+  },
   'signature check accepts only the right HMAC'() {
     const raw = Buffer.from('{"object":"page"}');
     const good = `sha256=${crypto.createHmac('sha256', 'app-secret').update(raw).digest('hex')}`;

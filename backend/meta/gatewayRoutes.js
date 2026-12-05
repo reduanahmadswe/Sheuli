@@ -55,7 +55,11 @@ const PERMISSIONS = [
   'pages_read_engagement',
   'business_management',
   'instagram_basic',
-  'instagram_manage_messages'
+  'instagram_manage_messages',
+  // Comment replies and moderation (comments.js).
+  'pages_manage_engagement',
+  'pages_read_user_content',
+  'instagram_manage_comments'
 ];
 
 // state = userId.expiry.hmac, so the callback knows who started the login.

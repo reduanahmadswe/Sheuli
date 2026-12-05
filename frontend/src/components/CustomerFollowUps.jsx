@@ -173,7 +173,7 @@ export function FollowUpAgent() {
       {data.approvalMode && <p className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-sm text-ink">{tr('Approval mode is on, so no follow-up is sent.')}</p>}
       <form onSubmit={save} className="card space-y-4 p-4 sm:p-6">
         <label className="flex items-center gap-2 text-sm font-semibold text-ink">
-          <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={form.enabled} onChange={(e) => set('enabled', e.target.checked)} />
+          <input type="checkbox" className="h-4 w-4 accent-orange-600" checked={form.enabled} onChange={(e) => set('enabled', e.target.checked)} />
           {tr('Send follow-ups')}
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
