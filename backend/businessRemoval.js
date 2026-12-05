@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 
-const TABLES = ['products', 'orders', 'order_drafts', 'invoices', 'email_messages', 'email_rules', 'broadcast_recipients', 'broadcasts', 'widget_config'];
-const SETTINGS = ['orderSettings', 'invoiceSettings', 'catalogSource', 'emailSettings', 'broadcastDailyLimit', 'broadcastFooter'];
+const TABLES = ['products', 'orders', 'order_drafts', 'invoices', 'email_messages', 'email_rules', 'broadcast_recipients', 'broadcasts', 'customer_messages', 'followups', 'widget_config'];
+const SETTINGS = ['orderSettings', 'invoiceSettings', 'catalogSource', 'emailSettings', 'broadcastDailyLimit', 'broadcastFooter', 'followUpSettings', 'messageTemplates'];
 
 export function purgeBusinessData(tenantDir) {
   const file = path.join(tenantDir, 'data', 'sheuli.db');

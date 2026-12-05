@@ -4,6 +4,7 @@ import api from '../lib/api.js';
 import getSocket from '../lib/socket.js';
 import { tr, dateLocale } from '../lib/i18n.js';
 import { ChannelMark } from '../components/ChannelBadge.jsx';
+import { ScheduledMessages, FollowUpAgent } from '../components/CustomerFollowUps.jsx';
 
 const TARGETS = [
   { id: 'all', name: tr('All channels') },
@@ -59,7 +60,7 @@ function Progress({ b }) {
   );
 }
 
-export default function Broadcast() {
+function BroadcastNow() {
   const [data, setData] = useState(null);
   const [text, setText] = useState('');
   const [platform, setPlatform] = useState('all');
@@ -359,6 +360,35 @@ export default function Broadcast() {
           </form>
         )}
       </section>
+    </div>
+  );
+}
+
+const TABS = [
+  { id: 'now', label: tr('Send now'), View: BroadcastNow },
+  { id: 'later', label: tr('Message later'), View: ScheduledMessages },
+  { id: 'followup', label: tr('Follow-up agent'), View: FollowUpAgent }
+];
+
+export default function Broadcast() {
+  const [tab, setTab] = useState('now');
+  const { View } = TABS.find((t) => t.id === tab);
+  return (
+    <div className="space-y-4">
+      <nav aria-label={tr('Broadcast sections')} className="flex flex-wrap gap-1.5">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            aria-current={tab === t.id ? 'page' : undefined}
+            onClick={() => setTab(t.id)}
+            className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${tab === t.id ? 'bg-accent text-white' : 'bg-soft text-muted hover:bg-line hover:text-ink'}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      <View />
     </div>
   );
 }
