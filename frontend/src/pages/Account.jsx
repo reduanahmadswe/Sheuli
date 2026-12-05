@@ -16,6 +16,30 @@ import SecurityCard from '../components/SecurityCard.jsx';
 import { googleError, googleUrl } from '../lib/google.js';
 import { tr } from '../lib/i18n.js';
 
+function BusinessTeam() {
+  const [members, setMembers] = useState([]);
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState('agent');
+  const [error, setError] = useState('');
+  const load = useCallback(() => api.get('/account/team').then(({ data }) => setMembers(data.members)), []);
+  useEffect(() => { load().catch(() => {}); }, [load]);
+  const add = async (event) => {
+    event.preventDefault(); setError('');
+    try { await api.post('/account/team', { email, role }); setEmail(''); await load(); }
+    catch (err) { setError(err.response?.data?.error || tr('Could not add team member.')); }
+  };
+  const remove = async (id) => { await api.delete(`/account/team/${id}`); await load(); };
+  return <Card title={tr('Team access')} hint={tr('Add an existing Sheuli account to your business workspace.')}>
+    <form onSubmit={add} className="flex flex-col gap-2 sm:flex-row">
+      <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={tr('Team member email')} className="input flex-1" />
+      <select value={role} onChange={(e) => setRole(e.target.value)} className="input sm:w-36"><option value="admin">{tr('Admin')}</option><option value="agent">{tr('Agent')}</option><option value="viewer">{tr('Viewer')}</option></select>
+      <button className="btn-primary px-5">{tr('Add member')}</button>
+    </form>
+    {error && <p role="alert" className="mt-2 text-sm text-red-600">{tr(error)}</p>}
+    <div className="mt-3 divide-y divide-line">{members.map((m) => <div key={m.id} className="flex items-center justify-between gap-3 py-2 text-sm"><span className="text-ink">{m.name || m.email} <span className="text-muted">· {tr(m.role)}</span></span><button type="button" onClick={() => remove(m.id)} className="text-xs text-red-600">{tr('Remove')}</button></div>)}</div>
+  </Card>;
+}
+
 function Card({ id, title, hint, children }) {
   return (
     <section id={id} className="card scroll-mt-20 p-4 sm:p-6">
@@ -150,6 +174,7 @@ export default function Account() {
           )}
         </Card>
       )}
+      {user.accountType === 'business' && <BusinessTeam />}
 
       <Card title={tr('Connections')} hint={tr('Tap a channel to connect it or change it here.')}>
         <div className="divide-y divide-line">

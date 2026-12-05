@@ -42,6 +42,10 @@ import {
   setAccountType,
   ACCOUNT_TYPES,
   getBusiness,
+  getBusinessMembership,
+  listBusinessMembers,
+  addBusinessMember,
+  removeBusinessMember,
   saveBusiness,
   getGmailConnection,
   getCalendarConnection,
@@ -266,6 +270,10 @@ async function waitUntilReady(userId, bot) {
 function startBot(userId) {
   userId = Number(userId);
   const account = getUserById(userId);
+  const membership = getBusinessMembership(userId);
+  if (membership && membership.role !== 'owner') {
+    return { proc: null, port: botPort(userId), ready: false, stopping: false, restarts: 0, error: 'Team members use their business workspace.' };
+  }
   if (!canHaveBot(account)) {
     const error = isSuperAdmin(account) ? NO_BOT_FOR_ADMIN : 'This account is not active.';
     return { proc: null, port: botPort(userId), ready: false, stopping: false, restarts: 0, error };
@@ -710,6 +718,22 @@ account.post('/type', (req, res) => {
 });
 
 account.get('/business', (req, res) => res.json({ business: getBusiness(req.user.id) }));
+
+account.get('/team', (req, res) => {
+  if (req.user.account_type !== 'business') return res.status(403).json({ error: 'Business accounts only.' });
+  res.json({ members: listBusinessMembers(req.user.id) });
+});
+account.post('/team', (req, res) => {
+  if (req.user.account_type !== 'business') return res.status(403).json({ error: 'Business accounts only.' });
+  const result = addBusinessMember(req.user.id, String(req.body?.email || '').trim().toLowerCase(), String(req.body?.role || 'agent'));
+  if (result.error) return res.status(400).json({ error: result.error });
+  res.status(201).json(result);
+});
+account.delete('/team/:memberId', (req, res) => {
+  if (req.user.account_type !== 'business') return res.status(403).json({ error: 'Business accounts only.' });
+  if (!removeBusinessMember(req.user.id, Number(req.params.memberId))) return res.status(404).json({ error: 'Team member not found.' });
+  res.json({ ok: true });
+});
 
 account.put('/business', (req, res) => {
   if (req.user.account_type !== 'business') return res.status(400).json({ error: 'Switch to a business account first.' });
@@ -1186,11 +1210,22 @@ function forward(req, res) {
   const user = currentUser(req);
   if (!user) return res.status(401).json({ error: 'Not authenticated' });
   if (isSuperAdmin(user)) return res.status(403).json({ error: NO_BOT_FOR_ADMIN });
-  const bot = startBot(user.id);
+  const membership = getBusinessMembership(user.id);
+  const workspaceId = membership?.ownerUserId || user.id;
+  const role = membership?.role || 'owner';
+  const path = req.originalUrl.split('?')[0];
+  if (role === 'viewer' && req.method !== 'GET') return res.status(403).json({ error: 'Your team role is read-only.' });
+  if (role === 'agent' && !['/api/chats', '/api/handoff', '/api/status', '/api/drafts'].some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
+    return res.status(403).json({ error: 'Your team role cannot access this area.' });
+  }
+  if (role === 'viewer' && !['/api/chats', '/api/status'].some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
+    return res.status(403).json({ error: 'Your team role cannot access this area.' });
+  }
+  const bot = startBot(workspaceId);
   if (!bot.proc) return res.status(503).json({ error: bot.error || 'Your assistant is not running.' });
   if (!bot.ready) return res.status(503).json({ error: 'Your assistant is starting. Please try again in a few seconds.' });
   req.url = req.originalUrl;
-  proxy.web(req, res, { target: `http://127.0.0.1:${bot.port}`, headers: { 'x-internal-auth': INTERNAL_SECRET } });
+  proxy.web(req, res, { target: `http://127.0.0.1:${bot.port}`, headers: { 'x-internal-auth': INTERNAL_SECRET, 'x-team-user-id': String(user.id), 'x-team-role': role } });
 }
 
 app.use('/api', forward);
@@ -1203,9 +1238,11 @@ server.on('upgrade', (req, socket, head) => {
     const raw = cookie.parse(req.headers.cookie || '')[COOKIE];
     const value = raw ? cookieParser.signedCookie(raw, SESSION_SECRET) : null;
     const user = value ? userFromSession(value) : null;
-    const bot = canHaveBot(user) ? bots.get(user.id) : null;
+    const member = user && getBusinessMembership(user.id);
+    const workspaceId = member?.ownerUserId || user?.id;
+    const bot = canHaveBot(user) && member?.role !== 'viewer' ? bots.get(workspaceId) : null;
     if (!bot?.proc || !bot.ready) return socket.destroy();
-    proxy.ws(req, socket, head, { target: `http://127.0.0.1:${bot.port}`, headers: { 'x-internal-auth': INTERNAL_SECRET } });
+    proxy.ws(req, socket, head, { target: `http://127.0.0.1:${bot.port}`, headers: { 'x-internal-auth': INTERNAL_SECRET, 'x-team-user-id': String(user.id), 'x-team-role': member?.role || 'owner' } });
   } catch {
     socket.destroy();
   }

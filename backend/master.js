@@ -484,6 +484,43 @@ export function getBusiness(ownerUserId) {
   };
 }
 
+export const BUSINESS_MEMBER_ROLES = ['admin', 'agent', 'viewer'];
+export function getBusinessMembership(userId) {
+  const d = requireDb();
+  const row = d.prepare(`SELECT b.owner_user_id AS ownerUserId, bm.role, u.email, u.name
+    FROM business_members bm JOIN businesses b ON b.id = bm.business_id JOIN users u ON u.id = bm.user_id
+    WHERE bm.user_id = ?`).get(userId);
+  if (row) return row;
+  const owner = d.prepare('SELECT owner_user_id AS ownerUserId FROM businesses WHERE owner_user_id = ?').get(userId);
+  return owner ? { ownerUserId: userId, role: 'owner' } : null;
+}
+export function listBusinessMembers(ownerUserId) {
+  const d = requireDb();
+  const business = d.prepare('SELECT id FROM businesses WHERE owner_user_id = ?').get(ownerUserId);
+  if (!business) return [];
+  return d.prepare(`SELECT u.id, u.email, u.name, bm.role, bm.created_at AS addedAt FROM business_members bm
+    JOIN users u ON u.id = bm.user_id WHERE bm.business_id = ? AND u.id != ? ORDER BY bm.created_at`)
+    .all(business.id, ownerUserId);
+}
+export function addBusinessMember(ownerUserId, email, role) {
+  if (!BUSINESS_MEMBER_ROLES.includes(role)) return { error: 'Choose admin, agent or viewer.' };
+  const d = requireDb();
+  const business = d.prepare('SELECT id FROM businesses WHERE owner_user_id = ?').get(ownerUserId);
+  const user = getUserByEmail(email);
+  if (!business) return { error: 'Set up your business profile first.' };
+  if (!user || user.disabled || user.role === 'superadmin') return { error: 'Use an active Sheuli account email.' };
+  if (user.id === ownerUserId) return { error: 'The business owner already has full access.' };
+  if (d.prepare('SELECT 1 FROM business_members WHERE user_id = ?').get(user.id)) return { error: 'This account already belongs to a business team.' };
+  d.prepare('INSERT INTO business_members (business_id, user_id, role) VALUES (?, ?, ?)').run(business.id, user.id, role);
+  return { member: { id: user.id, email: user.email, name: user.name, role } };
+}
+export function removeBusinessMember(ownerUserId, memberId) {
+  const d = requireDb();
+  const result = d.prepare(`DELETE FROM business_members WHERE user_id = ? AND business_id =
+    (SELECT id FROM businesses WHERE owner_user_id = ?)` ).run(memberId, ownerUserId);
+  return result.changes > 0;
+}
+
 // `value` is already validated (business.js#validateBusiness).
 // The owner of a public chat page address, if that account may still use it.
 export function getBusinessOwnerBySlug(slug) {

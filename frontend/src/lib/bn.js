@@ -1887,5 +1887,14 @@ export default {
   "Group messages can appear in your inbox. Sheuli replies only to groups you enable individually.": "গ্রুপের মেসেজ ইনবক্সে দেখা যাবে। আলাদাভাবে চালু করা গ্রুপেই শুধু শিউলি উত্তর দেবে।",
   "Allow WhatsApp group replies": "WhatsApp গ্রুপে উত্তর চালু করুন",
   "Group replies on": "গ্রুপে উত্তর চালু",
-  "Enable this group": "এই গ্রুপ চালু করুন"
+  "Enable this group": "এই গ্রুপ চালু করুন",
+  "Team access": "টিম অ্যাক্সেস",
+  "Add an existing Sheuli account to your business workspace.": "আপনার business workspace-এ আগে থেকে থাকা Sheuli account যোগ করুন।",
+  "Team member email": "টিম সদস্যের ইমেইল",
+  "Admin": "অ্যাডমিন",
+  "Agent": "এজেন্ট",
+  "Viewer": "দর্শক",
+  "Add member": "সদস্য যোগ করুন",
+  "Remove": "সরান",
+  "Could not add team member.": "টিম সদস্য যোগ করা যায়নি।"
 };
