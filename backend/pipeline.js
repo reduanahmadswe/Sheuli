@@ -189,7 +189,7 @@ export async function receiveMessage({
     try {
       const media = await loadMedia();
       if (media?.data && /^image\//.test(media.mimetype || '')) {
-        const seen = await describeImage(media, caption, PLATFORM_LABELS[platformOf(chatId)], { productNames: imageShopHints() });
+        const seen = await describeImage(media, caption, PLATFORM_LABELS[platformOf(chatId)], { productNames: imageShopHints(), matching: getAllSettings().imageMatching });
         if (seen) {
           recordApiCost(seen.model, seen.promptTokens, seen.completionTokens, 'image', seen.cachedTokens).catch(() => {});
           incomingBody = `[Image: ${seen.description}]${caption ? ` ${caption}` : ''}`;

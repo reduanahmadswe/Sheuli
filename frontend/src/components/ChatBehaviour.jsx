@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import api from '../lib/api.js';
 import { shrinkPhoto } from '../lib/photo.js';
 import { tr } from '../lib/i18n.js';
+import { useAccount } from '../lib/account.js';
 
 // One photo or voice clip that goes out right after the welcome message.
 function WelcomeMedia({ name, onChange }) {
@@ -63,6 +64,7 @@ function WelcomeMedia({ name, onChange }) {
 }
 
 export default function ChatBehaviour({ settings, onSave, onChange }) {
+  const business = useAccount().user?.accountType === 'business';
   const pick = () => ({
     welcomeMessage: settings.welcomeMessage || '',
     holdingMessage: settings.holdingMessage || '',
@@ -78,6 +80,16 @@ export default function ChatBehaviour({ settings, onSave, onChange }) {
       <div className="mt-4">
         <WelcomeMedia name={settings.welcomeMedia} onChange={onChange} />
       </div>
+      {business && (
+        <label className="mt-4 block max-w-md">
+          <span className="label">{tr('Matching a customer’s photo to your products')}</span>
+          <select className="input" value={settings.imageMatching} onChange={(e) => onSave({ imageMatching: e.target.value })}>
+            <option value="strict">{tr('Strict: name a product only when sure')}</option>
+            <option value="balanced">{tr('Balanced: name the most likely product')}</option>
+            <option value="off">{tr('Off: only describe the photo')}</option>
+          </select>
+        </label>
+      )}
       <form
         className="mt-4 space-y-4"
         onSubmit={(e) => {

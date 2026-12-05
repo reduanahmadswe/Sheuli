@@ -276,7 +276,14 @@ export async function generateReply({
 // A shop (`productNames` given) gets a closer read: the whole picture's text,
 // order lists line by line, and which listed product it shows, so the normal
 // product search and order tools can work from it.
-export function imagePrompt(platform, caption = '', productNames = null) {
+// How sure a photo must look like a product before it is named.
+const MATCHING = {
+  strict: 'say "looks like <exact product name>" only when type, colour and pattern all match; otherwise "not in the list"',
+  balanced: 'say "looks like <exact product name>", or "not in the list"',
+  off: ''
+};
+
+export function imagePrompt(platform, caption = '', productNames = null, matching = 'balanced') {
   const said = caption ? ` The sender's caption: "${caption.slice(0, 200)}"` : '';
   if (!productNames) {
     return (
@@ -284,16 +291,17 @@ export function imagePrompt(platform, caption = '', productNames = null) {
       'Include any important visible text (names, prices, dates, numbers). No intro, just the description.' + said
     );
   }
-  const list = productNames.length ? ` The shop sells: ${productNames.join('; ')}.` : '';
+  const rule = MATCHING[matching] ?? MATCHING.balanced;
+  const list = rule && productNames.length ? ` The shop sells: ${productNames.join('; ')}.` : '';
   return (
     `A customer sent this image to an online shop on ${platform}. Write what a shop assistant needs, in plain English, max 90 words, no intro. ` +
-    'If it is a product photo: the product type, colour, pattern, material and any brand, size or price visible, and which of the shop\'s products it most likely is (say "looks like <exact product name>", or "not in the list"). ' +
+    `If it is a product photo: the product type, colour, pattern, material and any brand, size or price visible${rule ? `, and which of the shop's products it is (${rule})` : '; do not guess which product of the shop it is'}. ` +
     'If it is a list, order slip, screenshot, spreadsheet or handwriting: copy every item line as "item x quantity (size/colour, price)", and any name, phone number and address. ' +
     'If it is a payment screenshot: the method, amount, sender number and transaction id. Keep numbers exact.' + list + said
   );
 }
 
-export async function describeImage(media, caption = '', platform = 'WhatsApp', { productNames = null } = {}) {
+export async function describeImage(media, caption = '', platform = 'WhatsApp', { productNames = null, matching = 'balanced' } = {}) {
   const shop = Array.isArray(productNames);
   const completion = await openai.chat.completions.create({
     model: IMAGE_MODEL,
@@ -303,7 +311,7 @@ export async function describeImage(media, caption = '', platform = 'WhatsApp', 
       {
         role: 'user',
         content: [
-          { type: 'text', text: imagePrompt(platform, caption, shop ? productNames : null) },
+          { type: 'text', text: imagePrompt(platform, caption, shop ? productNames : null, matching) },
           { type: 'image_url', image_url: { url: `data:${media.mimetype};base64,${media.data}`, detail: shop ? 'auto' : 'low' } }
         ]
       }

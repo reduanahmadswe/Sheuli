@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LuCheck, LuLoader, LuSparkles } from 'react-icons/lu';
 import api from '../lib/api.js';
+import KycFields from '../components/KycFields.jsx';
+import { useAccount } from '../lib/account.js';
 import { tr } from '../lib/i18n.js';
 
 const SECTIONS = [
@@ -16,6 +18,7 @@ const MAX_LENGTH = 5000;
 const MAX_PERSONA = 3000;
 
 export default function Knowledge() {
+  const business = useAccount().user?.accountType === 'business';
   const [data, setData] = useState(null);
   const [active, setActive] = useState('persona');
   const [drafts, setDrafts] = useState({});
@@ -96,8 +99,18 @@ export default function Knowledge() {
             {(drafts[s.id] || '').trim() ? <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" /> : null}
           </button>
         ))}
+        {business && (
+          <button
+            type="button"
+            onClick={() => setActive('kyc')}
+            className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${active === 'kyc' ? 'bg-accent text-white' : 'bg-soft text-muted hover:bg-line hover:text-ink'}`}
+          >
+            {tr('KYC Fields')}
+          </button>
+        )}
       </nav>
 
+      {active === 'kyc' && business ? <KycFields /> : (
       <section className="card p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="section-title">{sec.label}</h2>
@@ -131,6 +144,7 @@ export default function Knowledge() {
           </button>
         </div>
       </section>
+      )}
     </div>
   );
 }

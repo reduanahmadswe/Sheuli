@@ -1789,5 +1789,18 @@ export default {
   "The page link can use 3 to 40 small letters, numbers and hyphens.": "পেজ লিংকে ৩–৪০টা ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন ব্যবহার করা যায়।",
   "This page link is taken. Choose another.": "এই পেজ লিংক অন্য কেউ নিয়েছে। অন্যটা দিন।",
   "Charge inside the area ({symbol})": "এলাকার ভেতরে চার্জ ({symbol})",
-  "Charge outside the area ({symbol})": "এলাকার বাইরে চার্জ ({symbol})"
+  "Charge outside the area ({symbol})": "এলাকার বাইরে চার্জ ({symbol})",
+  "Customer details": "কাস্টমারের তথ্য",
+  "Your assistant asks for these before it places an order. Product and quantity are always asked.": "অর্ডার নেওয়ার আগে অ্যাসিস্ট্যান্ট এগুলো জিজ্ঞেস করবে। প্রোডাক্ট আর পরিমাণ সবসময় জিজ্ঞেস করা হয়।",
+  "Another detail, such as Size": "আরেকটা তথ্য, যেমন সাইজ",
+  "Order taking is off. Turn it on from the Orders page.": "অর্ডার নেওয়া বন্ধ আছে। Orders পেজ থেকে চালু করুন।",
+  "KYC Fields": "KYC ফিল্ড",
+  "Delete this test chat": "এই টেস্ট চ্যাট মুছুন",
+  "New chat": "নতুন চ্যাট",
+  "Chat {n}": "চ্যাট {n}",
+  "Matching a customer’s photo to your products": "কাস্টমারের ছবির সাথে আপনার প্রোডাক্ট মেলানো",
+  "Strict: name a product only when sure": "কড়া: নিশ্চিত হলেই প্রোডাক্টের নাম বলবে",
+  "Balanced: name the most likely product": "মাঝারি: সবচেয়ে সম্ভাব্য প্রোডাক্টের নাম বলবে",
+  "Off: only describe the photo": "বন্ধ: শুধু ছবির বর্ণনা",
+  "Choose how strict photo matching should be.": "ছবি মেলানো কতটা কড়া হবে বাছুন।"
 };

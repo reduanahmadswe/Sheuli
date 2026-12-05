@@ -45,6 +45,7 @@ const EDITABLE_KEYS = [
   'calendarShareLocation',
   'askOwnerEnabled',
   'welcomeMessage',
+  'imageMatching',
   'holdingMessage',
   'mergeWindowSeconds'
 ];
@@ -134,6 +135,10 @@ router.put('/', (req, res) => {
     const seconds = Number(updates.mergeWindowSeconds);
     if (!Number.isInteger(seconds) || seconds < 0 || seconds > 15) return res.status(400).json({ error: 'Wait time must be 0 to 15 seconds.' });
     updates.mergeWindowSeconds = seconds;
+  }
+
+  if (updates.imageMatching !== undefined && !['strict', 'balanced', 'off'].includes(updates.imageMatching)) {
+    return res.status(400).json({ error: 'Choose how strict photo matching should be.' });
   }
 
   if (updates.costLimitDaily !== undefined) {

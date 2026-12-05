@@ -441,6 +441,7 @@ export function getAllSettings() {
     uiLanguage: getSetting('uiLanguage', 'en'),
     welcomeMessage: String(getSetting('welcomeMessage', '')),
     welcomeMedia: getSetting('welcomeMedia', null) || null,
+    imageMatching: getSetting('imageMatching', 'balanced'),
     holdingMessage: String(getSetting('holdingMessage', '')),
     mergeWindowSeconds: Number(getSetting('mergeWindowSeconds', 0)) || 0,
     modePriority: getSetting('modePriority', d.modePriority),

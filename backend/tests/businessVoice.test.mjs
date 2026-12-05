@@ -264,6 +264,14 @@ await runCases('business voice', {
     after.close();
     assert.ok(!fs.existsSync(path.join(dir, 'data', 'product-images')));
   },
+  'photo matching can be strict or off': async () => {
+    const { imagePrompt } = await import('../ai.js');
+    assert.match(imagePrompt('WhatsApp', '', ['Silk Saree'], 'strict'), /only when type, colour and pattern all match/);
+    assert.match(imagePrompt('WhatsApp', '', ['Silk Saree']), /looks like[\s\S]*Silk Saree/);
+    const off = imagePrompt('WhatsApp', '', ['Silk Saree'], 'off');
+    assert.doesNotMatch(off, /Silk Saree/);
+    assert.match(off, /do not guess which product/);
+  },
   'asking what there is gets a summary of the whole product list': async () => {
     const { catalogContext } = await import('../productSearch.js');
     const list = [
