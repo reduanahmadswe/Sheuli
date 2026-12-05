@@ -12,6 +12,8 @@ const STOP = new Set(
     'a an the is are am be of for to in on at and or me my i you your we it this that these those do does have has ' +
     'what which how much many price cost rate stock available availability order buy want need please plz hello hi ' +
     'can could would will with any some give send show tell about product products item items ' +
+    'apnader tomader ache pawa paoa pabo service services collection list apnara ' +
+    'আপনাদের তোমাদের পাওয়া পাবো সার্ভিস লিস্ট তালিকা পণ্য প্রোডাক্ট কালেকশন ' +
     'ami apni tumi amar apnar ki ache achhe ase nai nei dam daam koto kot taka tk lagbe chai nibo nite dibo din diben ' +
     'ta ti te er ekta akta ekti vai bhai apu ji hae ha na kono ar o eta ota seta kinbo korbo korte bolen bolun ' +
     'আমি আপনি আমার আপনার কি কী আছে নাই নেই দাম কত টাকা লাগবে চাই নিব নেব নিতে দিন দিবেন টা টি একটা একটি ভাই আপু জি হ্যাঁ না কোন কোনো আর ও এটা ওটা সেটা কিনব করব করতে বলেন বলুন অর্ডার স্টক'
@@ -138,7 +140,7 @@ export function resolveProduct(products, wanted) {
 }
 
 const CATALOG_QUESTION =
-  /(price ?list|menu|catalog(ue)?|what (do|are) (you|u) (sell|have|selling)|your products|ki ?ki (ache|ase|pawa)|ki ki (bikri|sell)|কি ?কি (আছে|বিক্রি|পাওয়া)|কী ?কী (আছে|বিক্রি)|পণ্য ?(তালিকা|লিস্ট)|দামের তালিকা|প্রাইস ?লিস্ট)/i;
+  /(price ?list|menu|catalog(ue)?|what (do|are|all) (you|u) (sell|have|selling|offer)|what (products|items|services)|(your|all) (products|items|services|collection)|(product|item|service) ?list|ki ?ki (a+che|a+se|achhe|pawa|paoa|pabo|sell|bikri|product|service|item|nibo)|(product|item|service)s? ?(ki ?ki|gula|gulo|ki a+che|ki a+se)|ki (product|item|service)|কি ?কি (আছে|বিক্রি|পাওয়া|পাবো|পণ্য|প্রোডাক্ট|সার্ভিস)|কী ?কী (আছে|বিক্রি|পাওয়া|পাবো|পণ্য)|(পণ্য|প্রোডাক্ট|সার্ভিস) ?(তালিকা|লিস্ট|গুলো|কি ?কি)|দামের তালিকা|প্রাইস ?লিস্ট)/i;
 
 export const asksForCatalog = (text) => CATALOG_QUESTION.test(String(text || ''));
 
@@ -167,9 +169,38 @@ export function productLine(p) {
   return `- ${parts.join(' | ')}`;
 }
 
+const OVERVIEW_GROUPS = 10;
+const OVERVIEW_ITEMS = 12;
+
+// The whole list in a few lines: each kind with its price range and examples.
+export function catalogOverview(products) {
+  const groups = new Map();
+  for (const p of products) {
+    const key = p.category || '';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(p);
+  }
+  const shown = [...groups].sort((a, b) => b[1].length - a[1].length).slice(0, OVERVIEW_GROUPS);
+  const each = Math.max(2, Math.floor(OVERVIEW_ITEMS / shown.length));
+  const lines = shown.map(([category, list]) => {
+    const prices = list.map((p) => p.price).filter((n) => n !== null && n !== undefined);
+    const range = prices.length ? `${money(Math.min(...prices))}${Math.max(...prices) > Math.min(...prices) ? `–${money(Math.max(...prices))}` : ''}` : '';
+    const available = list.filter((p) => p.inStock !== false);
+    const examples = (available.length ? available : list).slice(0, each).map((p) => `${p.name} ${priceLabel(p)}`);
+    return `- ${category || (groups.size > 1 ? 'Other' : 'Products')} (${list.length}${range ? `, ${range}` : ''}): ${examples.join('; ')}`;
+  });
+  if (groups.size > shown.length) lines.push(`- and ${groups.size - shown.length} more kinds`);
+  return (
+    `PRODUCT LIST SUMMARY, from the business's own list (${products.length} products):\n${lines.join('\n')}\n` +
+    'They asked what is available: give a short, tidy summary of this (the kinds, a few examples with prices; up to 8 short lines is fine), then ask which one they want.'
+  );
+}
+
 // The product part of the prompt for this one message.
 export function catalogContext(products, { message, history = [] }) {
   if (!products.length) return '';
+  // Asking what there is, with no particular product named.
+  if (asksForCatalog(message) && !searchProducts(products, [{ text: message }]).length) return catalogOverview(products);
   const earlier = history
     .slice(-4)
     .reverse()
@@ -177,13 +208,6 @@ export function catalogContext(products, { message, history = [] }) {
   const matches = searchProducts(products, [{ text: message, weight: 1 }, ...earlier]);
   if (matches.length) {
     return `PRODUCTS matching this chat (from the business's own list; ${products.length} products in total):\n${matches.map((m) => productLine(m.product)).join('\n')}`;
-  }
-  if (asksForCatalog(message)) {
-    const categories = [...new Set(products.map((p) => p.category).filter(Boolean))].slice(0, 20);
-    return (
-      `PRODUCT LIST OVERVIEW (${products.length} products).${categories.length ? ` Categories: ${categories.join(', ')}.` : ''}\n` +
-      `${products.slice(0, MAX_MATCHES).map(productLine).join('\n')}\nMention a few and ask what they are looking for.`
-    );
   }
   return 'PRODUCTS: nothing in the business\'s list matches this message. If they asked about a product, price or stock, say you will check and the team will confirm.';
 }

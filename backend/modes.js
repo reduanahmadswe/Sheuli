@@ -127,6 +127,9 @@ export function getActiveModeDetails(settings, db = null, now = new Date()) {
 const fillOwner = (text, settings) => text.replaceAll('{owner}', () => settings.effectiveOwnerName || 'the owner');
 
 export function getActivitySystemInstruction(activity, settings = {}) {
+  // "Away from the phone" is a personal note; a business only mentions a mode
+  // or calendar entry that was actually chosen.
+  if (settings.isBusiness && (!activity || (activity.type === 'mode' && activity.mode === 'normal'))) return '';
   let text = activityTemplate(activity, settings);
   if (activity?.type === 'mode' && settings.modeUntil) {
     const time = new Date(settings.modeUntil).toLocaleTimeString('en-US', {

@@ -3,6 +3,7 @@
 // the process: an unhandled error would take WhatsApp down with it, so every
 // asynchronous path ends in a catch.
 import crypto from 'node:crypto';
+import { replyVoice } from '../account.js';
 import logger from '../logger.js';
 import { encryptSecret, decryptSecret } from '../secrets.js';
 import { createTelegramApi, TelegramError, TOKEN_RE, API_BASE } from './api.js';
@@ -102,6 +103,12 @@ const changed = () => io?.emit('telegram:status', telegramStatus());
 // ── Texts ───────────────────────────────────────────────────────────────
 
 function defaultWelcome(settings) {
+  const voice = replyVoice(settings);
+  if (voice.isBusiness) {
+    return settings.uiLanguage === 'bn'
+      ? `আসসালামু আলাইকুম! ${voice.owner}-এ মেসেজ করার জন্য ধন্যবাদ। কোন পণ্য বা সার্ভিস খুঁজছেন, নাকি অর্ডার করতে চান?`
+      : `Hello! Thank you for contacting ${voice.owner}. Which product or service are you looking for, or would you like to order?`;
+  }
   const names = { assistant: settings.assistantName, owner: settings.effectiveOwnerName };
   return settings.uiLanguage === 'bn'
     ? `আসসালামু আলাইকুম! আমি ${names.assistant}, ${names.owner}-এর সহকারী। আপনার মেসেজটা এখানে লিখুন।`
@@ -111,6 +118,12 @@ function defaultWelcome(settings) {
 const welcomeText = (settings) => String(settings.telegramWelcome || '').trim() || defaultWelcome(settings);
 
 function contactHelp(settings) {
+  const voice = replyVoice(settings);
+  if (voice.isBusiness) {
+    return settings.uiLanguage === 'bn'
+      ? `${voice.owner}-এ স্বাগতম। আপনার প্রশ্ন বা অর্ডার টেক্সট, ভয়েস বা ছবিতে পাঠান।`
+      : `Welcome to ${voice.owner}. Send your question or order as text, a voice message or a photo.`;
+  }
   return settings.uiLanguage === 'bn'
     ? `আমি ${settings.assistantName}, ${settings.effectiveOwnerName}-এর সহকারী। টেক্সট, ভয়েস বা ছবি পাঠান।`
     : `I'm ${settings.assistantName}, ${settings.effectiveOwnerName}'s assistant. Send a text, voice message or photo.`;

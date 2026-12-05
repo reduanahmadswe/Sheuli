@@ -3,6 +3,7 @@
 // alerts, the blacklist / schedule / rate / credit checks, calendar-aware AI
 // replies, drafts, and sending. Channels plug in through platforms/registry.js.
 import config from './config.js';
+import { voiceSettings } from './account.js';
 import logger from './logger.js';
 import { generateReply, describeImage } from './ai.js';
 import { isAssistantActive } from './schedule.js';
@@ -369,9 +370,10 @@ async function replyToContact(job) {
 
   // Real-time priority activity (calendar → mode).
   const events = await calendarService().eventsForReply();
-  const currentActivity = getCurrentActivity(settings, getDb(), new Date(), events);
-  const activityContext = getActivitySystemInstruction(currentActivity, settings);
-  const scheduleContext = availabilityContext(settings, events);
+  const shown = voiceSettings(settings);
+  const currentActivity = getCurrentActivity(shown, getDb(), new Date(), events);
+  const activityContext = getActivitySystemInstruction(currentActivity, shown);
+  const scheduleContext = availabilityContext(shown, events);
 
   const write = async () => {
     const result = await generateReply({

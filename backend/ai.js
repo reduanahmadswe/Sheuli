@@ -7,7 +7,7 @@ import { getKnowledgeBase } from './db.js';
 import { personaContext, selectKnowledge } from './knowledgeBase.js';
 import logger from './logger.js';
 import { buildSystemPrompt, buildProfileRules, buildFallback } from './prompt.js';
-import { accountProfile } from './account.js';
+import { replyVoice } from './account.js';
 import { businessContext, buildBusinessSystemPrompt } from './business.js';
 import { cachedTokensOf } from './models.js';
 import { platformLabel } from './platforms/ids.js';
@@ -57,7 +57,7 @@ function clip(text, max) {
 // (prompt caching), so everything that stays the same between replies comes
 // first, and everything that changes (time, status, language) comes last in a
 // single short message.
-export function buildMessages({ assistant, owner, systemPrompt, personalContext, timeNote, history, incomingBody, isFirstReply, languageHint, activityContext, modeContext, scheduleContext, shopContext }) {
+export function buildMessages({ assistant, owner, isBusiness = false, systemPrompt, personalContext, timeNote, history, incomingBody, isFirstReply, languageHint, activityContext, modeContext, scheduleContext, shopContext }) {
   const messages = [{ role: 'system', content: systemPrompt }];
 
   for (const content of personalContext) {
@@ -91,16 +91,24 @@ export function buildMessages({ assistant, owner, systemPrompt, personalContext,
   const unreadable = unreadableContext(incomingBody, owner);
   if (unreadable) notes.push(unreadable);
 
-  notes.push(
-    isFirstReply
-      ? `This is your first reply to them: start with the GREETING, then introduce yourself ("I'm ${assistant}, ${owner}'s assistant"), then answer.`
-      : 'You have already introduced yourself: do not do it again, answer directly.'
-  );
+  const introduction = isBusiness
+    ? `This is your first reply to them: start with the GREETING, thank them for contacting ${owner}, answer anything they asked, ` +
+      'and ask how you can help: which product or service they need, or whether they want to order. Never call yourself anyone’s assistant.'
+    : `This is your first reply to them: start with the GREETING, then introduce yourself ("I'm ${assistant}, ${owner}'s assistant"), then answer.`;
+  notes.push(isFirstReply ? introduction : 'You have already introduced yourself: do not do it again, answer directly.');
   notes.push(`Their latest message is in ${languageHint}: reply in ${languageHint}.`);
 
   messages.push({ role: 'system', content: notes.join('\n') });
   messages.push({ role: 'user', content: clip(incomingBody, 2000) });
   return messages;
+}
+
+// What is known about this contact. "Family" or "friend" is the owner's own
+// life, and so is anything noted before the account became a business.
+function personAnswered(contact, facts, voice) {
+  if (!voice.isBusiness) return { relationship: contact?.relationship, note: contact?.note, facts };
+  const since = voice.since || '';
+  return { note: since ? '' : contact?.note, facts: facts.filter((f) => f.created_at > since) };
 }
 
 export async function generateReply({
@@ -120,7 +128,8 @@ export async function generateReply({
   // one they were using.
   const spoken = /\p{L}/u.test(incomingBody) ? incomingBody : [...history].reverse().find((h) => h.direction === 'in' && /\p{L}/u.test(h.body || ''))?.body;
   const languageHint = detectLanguageHint(spoken || incomingBody);
-  const names = { assistant: settings.assistantName, owner: settings.effectiveOwnerName };
+  const voice = replyVoice(settings);
+  const names = { assistant: settings.assistantName, owner: voice.owner, isBusiness: voice.isBusiness };
   const contact = getContact(contactId);
 
   // An exact trigger gets the owner's own answer at no cost. Not on the first
@@ -130,7 +139,7 @@ export async function generateReply({
     return { reply: ruleReply, model: settings.model, promptTokens: 0, cachedTokens: 0, completionTokens: 0, fallback: false, fromRule: true };
   }
 
-  const { business } = accountProfile();
+  const { business } = voice;
   const shop = shopFor({ contactId, contactName, message: incomingBody, history, allowOrders });
   const platform = platformLabel(contactId);
   const profile = {
@@ -144,6 +153,7 @@ export async function generateReply({
   const messages = buildMessages({
     assistant: names.assistant,
     owner: names.owner,
+    isBusiness: voice.isBusiness,
     personalContext: [
       business ? businessContext(business) : '',
       settings.askOwnerEnabled !== false ? ASK_OWNER_RULE : '',
@@ -151,14 +161,10 @@ export async function generateReply({
       knowledgeContext(selectKnowledge(knowledgeBase, incomingBody, settings.knowledge), business ? business.name : names.owner),
       shop?.rules,
       styleContext(settings.styleSamples),
-      contactContext({
-        relationship: contact?.relationship,
-        note: contact?.note,
-        facts: settings.memoryEnabled ? listFacts(contactId) : []
-      })
+      contactContext(personAnswered(contact, settings.memoryEnabled ? listFacts(contactId) : [], voice))
     ],
     timeNote: timeContext(new Date(), config.timezone, settings.religion),
-    systemPrompt: business
+    systemPrompt: voice.isBusiness
       ? `${buildBusinessSystemPrompt({ assistant: names.assistant, business, platform })}\n${buildProfileRules(profile)}`
       : buildSystemPrompt({ ...names, profile, platform }),
     history,

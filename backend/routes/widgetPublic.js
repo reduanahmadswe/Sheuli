@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import config from '../config.js';
+import { replyVoice } from '../account.js';
 import { getWidgetConfig, getAllSettings, getRecentConversation } from '../db.js';
 import { widgetContactId } from '../platforms/ids.js';
 import { receiveMessage } from '../pipeline.js';
@@ -44,11 +45,16 @@ function widget(req, res, next) {
 
 router.get('/config/:widgetId', widget, (req, res) => {
   const settings = getAllSettings();
+  const voice = replyVoice(settings);
   res.json({
     name: req.widget.name,
     assistantName: settings.assistantName,
     color: req.widget.color,
-    greeting: req.widget.greeting || `${settings.assistantName} এখানে! কিভাবে সাহায্য করতে পারি?`
+    greeting:
+      req.widget.greeting ||
+      (voice.isBusiness
+        ? `${voice.owner}-এ স্বাগতম! কোন পণ্য বা সার্ভিস খুঁজছেন?`
+        : `${settings.assistantName} এখানে! কিভাবে সাহায্য করতে পারি?`)
   });
 });
 

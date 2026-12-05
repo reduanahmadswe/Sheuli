@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import config from '../config.js';
 import { isAllowedModel, MODEL_PRICES } from '../models.js';
-import { getAllSettings, setSetting, cleanName, setModeTimer } from '../db.js';
+import { getAllSettings, setSetting, cleanName, setModeTimer, copyPersonalProfile } from '../db.js';
 import { cleanStyleSamples } from '../personal.js';
 import { cleanPriority, PRIVACY_LEVELS } from '../availability.js';
 import { MODES } from '../modes.js';
@@ -74,6 +74,14 @@ router.get('/modes', (req, res) => {
 
 router.get('/', (req, res) => {
   res.json(getAllSettings());
+});
+
+// A business starts with nothing from the personal account; this brings it over.
+router.post('/copy-personal', (req, res) => {
+  const copied = copyPersonalProfile();
+  const settings = getAllSettings();
+  req.app.get('io')?.emit('settings:updated', settings);
+  res.json({ copied, settings });
 });
 
 router.put('/', (req, res) => {

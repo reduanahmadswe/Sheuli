@@ -1743,5 +1743,9 @@ export default {
   "Website name is required.": "ওয়েবসাইটের নাম দিন।",
   "Enter a valid domain.": "সঠিক ডোমেইন দিন।",
   "Could not connect.": "যুক্ত করা যায়নি।",
-  "Could not disconnect.": "বিচ্ছিন্ন করা যায়নি।"
+  "Could not disconnect.": "বিচ্ছিন্ন করা যায়নি।",
+  "Your business has its own rules and information. Nothing from your personal account is sent to customers.": "আপনার ব্যবসার নিয়ম ও তথ্য আলাদা। পার্সোনাল অ্যাকাউন্টের কিছুই কাস্টমারের কাছে যায় না।",
+  "Bring over my personal settings": "আমার পার্সোনাল সেটিংস আনুন",
+  "Bring your personal account’s rules and information into the business? Customers may then be told what is written there.": "পার্সোনাল অ্যাকাউন্টের নিয়ম ও তথ্য ব্যবসায় আনবেন? তাহলে সেখানে লেখা কথা কাস্টমারকে বলা হতে পারে।",
+  "There was nothing to bring over.": "আনার মতো কিছু নেই।"
 };

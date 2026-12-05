@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { KB_SECTIONS, MAX_SECTION, MAX_PERSONA } from './knowledgeBase.js';
 import Database from 'better-sqlite3';
 import config from './config.js';
+import { accountProfile } from './account.js';
 import { resolveModel } from './models.js';
 import logger from './logger.js';
 import { platformSql } from './platforms/ids.js';
@@ -335,8 +336,14 @@ const setSettingStmt = db.prepare(
   'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
 );
 
+// What the owner writes about themselves is never reused for the business, and
+// the other way round: a business account keeps its own copy of these.
+export const PROFILE_SETTINGS = ['knowledge', 'customInstructions', 'customRules', 'styleSamples', 'welcomeMessage', 'holdingMessage', 'telegramWelcome'];
+const isBusiness = () => accountProfile().accountType === 'business';
+const scoped = (key) => (PROFILE_SETTINGS.includes(key) && isBusiness() ? `biz.${key}` : key);
+
 export function getSetting(key, fallback = null) {
-  const row = getSettingStmt.get(key);
+  const row = getSettingStmt.get(scoped(key));
   if (!row) return fallback;
   try {
     return JSON.parse(row.value);
@@ -346,7 +353,7 @@ export function getSetting(key, fallback = null) {
 }
 
 export function setSetting(key, value) {
-  setSettingStmt.run(key, typeof value === 'string' ? value : JSON.stringify(value));
+  setSettingStmt.run(scoped(key), typeof value === 'string' ? value : JSON.stringify(value));
   return value;
 }
 
@@ -573,13 +580,15 @@ export function deleteFact(contactId, factId) {
 // Conversation not yet looked at for notes, oldest first.
 export function getMessagesToRemember(contactId, limit = 30) {
   const seen = getContactStmt.get(contactId)?.memory_seen_id || 0;
+  // Notes for a business are never taken from the personal account's chats.
+  const since = accountProfile().since || '';
   return db
     .prepare(
       `SELECT id, direction, body FROM messages
-       WHERE contact_id = ? AND id > ? AND body != '' AND status IN ('received', 'replied', 'owner', 'broadcast')
+       WHERE contact_id = ? AND id > ? AND created_at > ? AND body != '' AND status IN ('received', 'replied', 'owner', 'broadcast')
        ORDER BY id DESC LIMIT ?`
     )
-    .all(contactId, seen, limit)
+    .all(contactId, seen, since, limit)
     .reverse();
 }
 
@@ -711,7 +720,10 @@ export function logMessage({
 
 export function getRecentConversation(contactId, limit = 10) {
   const contact = getContactStmt.get(contactId);
-  const clearedAt = contact?.memory_cleared_at || '0001-01-01 00:00:00';
+  // A business never reads back what was said while the account was personal.
+  const since = accountProfile().since || '';
+  const cleared = contact?.memory_cleared_at || '0001-01-01 00:00:00';
+  const clearedAt = since > cleared ? since : cleared;
   const rows = db
     .prepare(
       `SELECT direction, body, status, created_at FROM messages
@@ -1114,10 +1126,30 @@ export function deleteWidgetConfig() {
   db.prepare('DELETE FROM widget_config WHERE id = 1').run();
 }
 
+// The business's sections are stored under their own names, a person's under "me.".
+const sectionKey = (section) => (isBusiness() ? section : `me.${section}`);
+
 export function getKnowledgeBase() {
-  const result = Object.fromEntries(KB_SECTIONS.map((s) => [s, '']));
-  for (const row of db.prepare('SELECT section, content FROM knowledge_base').all()) result[row.section] = row.content;
-  return result;
+  const rows = new Map(db.prepare('SELECT section, content FROM knowledge_base').all().map((r) => [r.section, r.content]));
+  return Object.fromEntries(KB_SECTIONS.map((s) => [s, rows.get(sectionKey(s)) || '']));
+}
+
+// Only when the owner asks: brings what they wrote on their personal account
+// into the business, without overwriting anything the business already has.
+export function copyPersonalProfile() {
+  if (!isBusiness()) return 0;
+  let copied = 0;
+  for (const key of PROFILE_SETTINGS) {
+    const own = getSettingStmt.get(key);
+    if (own && !getSettingStmt.get(`biz.${key}`)) {
+      setSettingStmt.run(`biz.${key}`, own.value);
+      copied += 1;
+    }
+  }
+  copied += db
+    .prepare("INSERT OR IGNORE INTO knowledge_base (section, content) SELECT substr(section, 4), content FROM knowledge_base WHERE section LIKE 'me.%'")
+    .run().changes;
+  return copied;
 }
 
 export function saveKnowledgeSection(section, content) {
@@ -1125,7 +1157,7 @@ export function saveKnowledgeSection(section, content) {
   db.prepare(
     `INSERT INTO knowledge_base (section, content) VALUES (?, ?)
      ON CONFLICT(section) DO UPDATE SET content = excluded.content, updated_at = datetime('now')`
-  ).run(section, String(content || '').slice(0, section === 'persona' ? MAX_PERSONA : MAX_SECTION));
+  ).run(sectionKey(section), String(content || '').slice(0, section === 'persona' ? MAX_PERSONA : MAX_SECTION));
 }
 
 export default db;

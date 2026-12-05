@@ -2,6 +2,7 @@
 // but nothing is sent to WhatsApp or saved as a chat. Each try is a paid AI call.
 import { Router } from 'express';
 import config from '../config.js';
+import { voiceSettings } from '../account.js';
 import { generateReply } from '../ai.js';
 import { getAllSettings, getContact, getDb } from '../db.js';
 import { hasCredit } from '../credits.js';
@@ -33,7 +34,8 @@ router.post('/', async (req, res) => {
 
   const settings = getAllSettings();
   const events = await calendarService().eventsForReply();
-  const activity = getActivitySystemInstruction(getCurrentActivity(settings, getDb(), new Date(), events), settings);
+  const shown = voiceSettings(settings);
+  const activity = getActivitySystemInstruction(getCurrentActivity(shown, getDb(), new Date(), events), shown);
   const result = await generateReply({
     contactId: contactId || 'test-chat',
     incomingBody: message,
@@ -42,7 +44,7 @@ router.post('/', async (req, res) => {
     // Trying the assistant never places an order.
     allowOrders: false,
     activityContext: activity,
-    scheduleContext: availabilityContext(settings, events)
+    scheduleContext: availabilityContext(shown, events)
   });
   if (result.fallback) return res.status(502).json({ error: 'The AI could not be reached. Try again.' });
 

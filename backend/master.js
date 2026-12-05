@@ -73,6 +73,7 @@ function migrateMasterDb(d) {
   addColumn(d, 'users', 'signup_ip', 'TEXT');
   addColumn(d, 'users', 'signup_device', 'TEXT');
   addColumn(d, 'users', 'signup_fp', 'TEXT');
+  addColumn(d, 'users', 'type_changed_at', 'TEXT');
   // 'legacy' (before the trial guard), 'pending' (waits for email check),
   // 'granted', 'blocked' or 'none' (super admins).
   addColumn(d, 'users', 'trial_status', "TEXT NOT NULL DEFAULT 'legacy'");
@@ -438,7 +439,9 @@ export function unlinkGoogle(userId) {
 
 export function setAccountType(userId, accountType) {
   if (!ACCOUNT_TYPES.includes(accountType)) throw new Error('Unknown account type');
-  requireDb().prepare('UPDATE users SET account_type = ? WHERE id = ?').run(accountType, userId);
+  requireDb()
+    .prepare("UPDATE users SET type_changed_at = datetime('now'), account_type = ? WHERE id = ? AND account_type != ?")
+    .run(accountType, userId, accountType);
   return getUserById(userId);
 }
 

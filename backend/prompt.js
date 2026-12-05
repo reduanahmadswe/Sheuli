@@ -61,7 +61,12 @@ export function buildSystemPrompt({ assistant, owner, profile, platform = 'Whats
   );
 }
 
-export function buildFallback({ assistant, owner }, languageHint, mode = '') {
+export function buildFallback({ assistant, owner, isBusiness = false }, languageHint, mode = '') {
+  if (isBusiness) {
+    if (languageHint === 'english') return `Thank you for contacting ${owner}. We will reply shortly.`;
+    if (languageHint === 'banglish') return `${owner}-e message korar jonno dhonnobad. Amra ektu porei reply dicchi.`;
+    return `${owner}-এ মেসেজ করার জন্য ধন্যবাদ। আমরা একটু পরেই উত্তর দিচ্ছি।`;
+  }
   const tag = mode ? ` (${mode})` : '';
   if (languageHint === 'english') return `${owner} is not available right now${tag} and will reply later. — ${assistant}`;
   if (languageHint === 'banglish') return `${owner} ekhon available nei${tag}, pore reply korbe. — ${assistant}`;

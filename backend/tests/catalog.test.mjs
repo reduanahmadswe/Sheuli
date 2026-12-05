@@ -73,7 +73,7 @@ await runCases('catalog', {
   'nothing found means "I will check", a list question gets an overview': () => {
     assert.match(catalogContext(SHOP, { message: 'refrigerator ache?' }), /you will check/);
     const overview = catalogContext(SHOP, { message: 'ki ki ache?' });
-    assert.match(overview, /PRODUCT LIST OVERVIEW \(34 products\)/);
+    assert.match(overview, /PRODUCT LIST SUMMARY, from the business's own list \(34 products\)/);
     assert.ok(overview.split('\n').length < 14);
   },
   'a product name resolves only when it is clear': () => {

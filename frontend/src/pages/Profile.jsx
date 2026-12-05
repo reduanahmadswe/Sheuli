@@ -138,6 +138,7 @@ function AccountCard({ flash }) {
 export default function Profile() {
   const assistant = useAssistantName();
   const [settings, setSettings] = useState(null);
+  const isBusiness = useAccount().user?.accountType === 'business';
   const [rules, setRules] = useState([]);
   const [instructions, setInstructions] = useState('');
   const [samples, setSamples] = useState('');
@@ -177,6 +178,21 @@ export default function Profile() {
     }
   };
 
+  const copyPersonal = async () => {
+    if (!window.confirm(tr('Bring your personal account’s rules and information into the business? Customers may then be told what is written there.'))) return;
+    try {
+      const { data } = await api.post('/settings/copy-personal');
+      setSettings(data.settings);
+      setRules(data.settings.customRules || []);
+      setSamples((data.settings.styleSamples || []).join('\n'));
+      setKnowledge(data.settings.knowledge || '');
+      setInstructions(String(data.settings.customInstructions ?? ''));
+      flash(data.copied ? 'Saved' : tr('There was nothing to bring over.'));
+    } catch (err) {
+      flash(tr(err.response?.data?.error || 'Could not save. Please try again.'), true);
+    }
+  };
+
   if (!settings) {
     return <p className="animate-pulse text-muted">{tr('Loading profile…')}</p>;
   }
@@ -207,6 +223,15 @@ export default function Profile() {
           {tr('Tell {assistant} who you are and how you like to talk. These rules are used in every reply, so the answers sound like you — friendly, warm and human.', { assistant })}
         </p>
       </div>
+
+      {isBusiness && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
+          <p className="max-w-xl text-sm text-muted">
+            {tr('Your business has its own rules and information. Nothing from your personal account is sent to customers.')}
+          </p>
+          <button type="button" onClick={copyPersonal} className="btn-secondary px-4">{tr('Bring over my personal settings')}</button>
+        </div>
+      )}
 
       {notice && (
         <div
