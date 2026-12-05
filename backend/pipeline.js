@@ -3,6 +3,7 @@
 // alerts, the blacklist / schedule / rate / credit checks, calendar-aware AI
 // replies, drafts, and sending. Channels plug in through platforms/registry.js.
 import config from './config.js';
+import { autoInvoice } from './invoices.js';
 import { voiceSettings } from './account.js';
 import logger from './logger.js';
 import { generateReply, describeImage } from './ai.js';
@@ -495,6 +496,7 @@ async function replyToContact(job) {
     logMessage({ contactId: chatId, contactName, direction: 'out', body: sentText, status: 'replied', promptTokens, completionTokens });
     emitMessage({ contactId: chatId, contactName, direction: 'out', body: sentText, status: 'replied' });
     ioRef?.emit('stats:updated');
+    if (written.placedOrderId) await sendOrderInvoice(adapter, job, written);
     if (askOwner) await askTheOwner({ chatId, contactName, contact, question: incomingBody, note: askOwner });
     // Runs on its own: the chat does not wait for it.
     learnFromChat(chatId).catch((err) => logger.warn({ err: err?.message || err }, 'Contact memory failed'));
@@ -503,6 +505,25 @@ async function replyToContact(job) {
     recordSkip('error');
   } finally {
     await stopTyping();
+  }
+}
+
+// The invoice for the order that reply just placed. A problem here never
+// undoes the reply or the order.
+async function sendOrderInvoice(adapter, job, written) {
+  const { chatId, contactName } = job;
+  try {
+    await autoInvoice(written.placedOrderId, {
+      contactId: chatId,
+      language: written.language,
+      deliver: async (text) => {
+        await adapter.sendReply(job, text);
+        logMessage({ contactId: chatId, contactName, direction: 'out', body: text, status: 'replied' });
+        emitMessage({ contactId: chatId, contactName, direction: 'out', body: text, status: 'replied' });
+      }
+    });
+  } catch (err) {
+    logger.warn({ err: err?.message || err, chatId }, 'The invoice could not be sent');
   }
 }
 

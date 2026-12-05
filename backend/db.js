@@ -268,6 +268,8 @@ ensureColumn('messages', 'voice_transcript', 'TEXT');
 // The order ID customers see (the business chooses its prefix and start).
 ensureColumn('orders', 'number', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('orders', 'seq', 'INTEGER');
+// The delivery charge included in the total, when the business has set one.
+ensureColumn('orders', 'delivery', 'REAL');
 // Products added by hand survive imports; the rest of their form is JSON.
 ensureColumn('products', 'manual', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('products', 'extra', "TEXT NOT NULL DEFAULT '{}'");
@@ -275,6 +277,21 @@ ensureColumn('products', 'extra', "TEXT NOT NULL DEFAULT '{}'");
 export function getDb() {
   return db;
 }
+
+// Run once: a business account that was already using shared information, set
+// answers and welcome texts keeps them now that the two kinds are kept apart.
+// Writing samples and personal instructions stay with the personal account.
+const KEPT_BY_BUSINESS = ['knowledge', 'customRules', 'welcomeMessage', 'holdingMessage', 'telegramWelcome'];
+export function adoptEarlierProfile(profile = accountProfile()) {
+  if (db.prepare("SELECT 1 FROM settings WHERE key = 'profileSplit'").get()) return 0;
+  db.prepare("INSERT INTO settings (key, value) VALUES ('profileSplit', '1')").run();
+  if (profile.accountType !== 'business' || profile.since) return 0;
+  let kept = 0;
+  const copy = db.prepare("INSERT OR IGNORE INTO settings (key, value) SELECT 'biz.' || key, value FROM settings WHERE key = ?");
+  for (const key of KEPT_BY_BUSINESS) kept += copy.run(key).changes;
+  return kept;
+}
+adoptEarlierProfile();
 
 // One-time upgrade: earlier versions hard-coded rateLimitPerHour's default at
 // 3, which got persisted into the settings table on installs that never

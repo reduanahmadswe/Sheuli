@@ -40,9 +40,40 @@ function OrderSettings({ info, busy, onSave }) {
   const [prefix, setPrefix] = useState(settings.idPrefix);
   const [start, setStart] = useState(String(settings.idStart));
   const [rules, setRules] = useState(settings.rules);
+  const [delivery, setDelivery] = useState({ ...settings.delivery, inside: settings.delivery.inside ?? '', outside: settings.delivery.outside ?? '' });
+  const bind = (key) => ({ value: delivery[key], onChange: (e) => setDelivery({ ...delivery, [key]: e.target.value }) });
 
   return (
     <Card title={tr('Taking orders')} hint={tr('Product and quantity are always asked. The customer confirms before an order is saved.')}>
+      <form
+        className="mb-4 space-y-3 border-b border-line pb-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave({ delivery });
+        }}
+      >
+        <p className="text-sm font-semibold text-ink">{tr('Delivery charge and time')}</p>
+        <p className="text-xs text-muted">{tr('Your assistant tells customers exactly this, and adds the charge to their order.')}</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label>
+            <span className="label">{tr('Your delivery area')}</span>
+            <input className="input" maxLength={40} placeholder="Dhaka" {...bind('area')} />
+          </label>
+          <label>
+            <span className="label">{tr('Charge inside the area (৳)')}</span>
+            <input className="input" inputMode="numeric" placeholder="60" {...bind('inside')} />
+          </label>
+          <label>
+            <span className="label">{tr('Charge outside the area (৳)')}</span>
+            <input className="input" inputMode="numeric" placeholder="120" {...bind('outside')} />
+          </label>
+        </div>
+        <label className="block">
+          <span className="label">{tr('Delivery time')}</span>
+          <input className="input" maxLength={200} placeholder={tr('Inside Dhaka 1–2 days, outside 3–5 days')} {...bind('time')} />
+        </label>
+        <button type="submit" disabled={busy} className="btn-primary px-5">{tr('Save delivery')}</button>
+      </form>
       <div className="space-y-2">
         <Check label={tr('Take orders in chat')} checked={settings.enabled} disabled={busy} onChange={(e) => onSave({ enabled: e.target.checked })} />
         {!productCount && (
@@ -52,6 +83,13 @@ function OrderSettings({ info, busy, onSave }) {
         )}
         {settings.enabled && (
           <>
+            <Check
+              label={tr('Send the invoice automatically after an order')}
+              hint={tr('The customer gets it in the same chat. Not sent while a price still has to be confirmed.')}
+              checked={settings.autoInvoice}
+              disabled={busy}
+              onChange={(e) => onSave({ autoInvoice: e.target.checked })}
+            />
             <fieldset className="flex flex-wrap gap-x-6">
               <legend className="mb-1 text-xs font-semibold text-muted">{tr('Also ask for')}</legend>
               {COLLECT.map(([key, label]) => (
@@ -150,6 +188,12 @@ function OrderCard({ order, busy, onStatus, onRetry }) {
             <span className="tabular-nums">{i.unitPrice === null ? tr('Price to be confirmed') : taka(i.unitPrice * i.quantity)}</span>
           </li>
         ))}
+        {order.delivery !== null && (
+          <li className="flex justify-between gap-3 text-muted">
+            <span>{tr('Delivery charge')}</span>
+            <span className="tabular-nums">{taka(order.delivery)}</span>
+          </li>
+        )}
         {order.total !== null && (
           <li className="flex justify-between gap-3 border-t border-line pt-1 font-semibold">
             <span>{tr('Total')}</span>
@@ -267,7 +311,7 @@ export default function Orders() {
         </div>
       )}
       <OrderSettings
-        key={[info.settings.extraFields.join('|'), info.settings.idPrefix, info.settings.idStart, info.settings.rules].join('~')}
+        key={[info.settings.extraFields.join('|'), info.settings.idPrefix, info.settings.idStart, info.settings.rules, JSON.stringify(info.settings.delivery)].join('~')}
         info={info}
         busy={busy}
         onSave={(changes) => run(async () => setInfo((await api.put('/orders/settings', changes)).data))}

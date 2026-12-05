@@ -303,7 +303,9 @@ await runCases('orders', {
     // "ok" would normally only get a reaction; with a summary waiting it is a yes.
     await say('e@c.us', 'ok');
     assert.deepEqual(whatsapp.reactions, []);
-    assert.equal(whatsapp.sent.at(-1), 'Order done!');
+    // The reply, and then the invoice by itself.
+    assert.equal(whatsapp.sent.at(-2), 'Order done!');
+    assert.match(whatsapp.sent.at(-1), /Invoice INV-\d+[\s\S]*Total: ৳5,000/);
     const [order] = orders.listOrders();
     assert.deepEqual([order.contactId, order.status, order.total, order.sheetStatus], ['e@c.us', 'new', 5000, 'added']);
     assert.match(whatsapp.notes.join(), new RegExp(`New order #${order.id}`));

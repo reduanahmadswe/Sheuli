@@ -34,16 +34,22 @@ export function setOrdersIo(io) {
 
 // ── What to collect ─────────────────────────────────────────────────────
 
-const DEFAULTS = { enabled: false, collect: { name: true, phone: true, address: true }, extraFields: [], appendToSheet: false, idPrefix: '', idStart: 1, rules: '' };
+const DEFAULTS = {
+  enabled: false, collect: { name: true, phone: true, address: true }, extraFields: [], appendToSheet: false, idPrefix: '', idStart: 1, rules: '',
+  // Sends the invoice into the chat as soon as an order is placed.
+  autoInvoice: true,
+  // Charges are null until the owner fills them in.
+  delivery: { area: 'Dhaka', inside: null, outside: null, time: '' }
+};
 
 export function getOrderSettings() {
   const saved = getSetting('orderSettings', null) || {};
-  return { ...DEFAULTS, ...saved, collect: { ...DEFAULTS.collect, ...saved.collect } };
+  return { ...DEFAULTS, ...saved, collect: { ...DEFAULTS.collect, ...saved.collect }, delivery: { ...DEFAULTS.delivery, ...saved.delivery } };
 }
 
 export function saveOrderSettings(input = {}) {
   const next = getOrderSettings();
-  for (const key of ['enabled', 'appendToSheet']) {
+  for (const key of ['enabled', 'appendToSheet', 'autoInvoice']) {
     if (input[key] === undefined) continue;
     if (typeof input[key] !== 'boolean') throw new CatalogError('That setting must be on or off.');
     next[key] = input[key];
@@ -66,6 +72,17 @@ export function saveOrderSettings(input = {}) {
     next.idStart = start;
   }
   if (input.rules !== undefined) next.rules = String(input.rules ?? '').replace(/\r/g, '').trim().slice(0, MAX_RULES_CHARS);
+  if (input.delivery !== undefined) {
+    const given = input.delivery || {};
+    const charge = (v) => {
+      if (v === '' || v === null || v === undefined) return null;
+      const n = Number(latinDigits(v));
+      if (!Number.isFinite(n) || n < 0 || n > 100000) throw new CatalogError('Delivery charge must be a number.');
+      return n;
+    };
+    const short = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+    next.delivery = { area: short(given.area, 40) || 'Dhaka', inside: charge(given.inside), outside: charge(given.outside), time: short(given.time, 200) };
+  }
   setSetting('orderSettings', next);
   return next;
 }
@@ -75,6 +92,32 @@ export function orderFields(settings = getOrderSettings()) {
     ...BUILTIN_FIELDS.filter(([key]) => settings.collect[key]).map(([key, label]) => ({ key, label })),
     ...settings.extraFields.map((label, i) => ({ key: `extra${i + 1}`, label }))
   ];
+}
+
+// Two different charges mean the customer's area has to be known.
+const twoCharges = (d) => d.inside !== null && d.outside !== null && d.inside !== d.outside;
+const allFree = (items) => items.length > 0 && items.every((i) => i.freeDelivery);
+
+// null when there is no charge set, or the area is not known yet.
+export function deliveryFor(items, area, delivery = getOrderSettings().delivery) {
+  if (delivery.inside === null && delivery.outside === null) return null;
+  if (allFree(items)) return 0;
+  if (!twoCharges(delivery)) return delivery.inside ?? delivery.outside;
+  return area === 'inside' ? delivery.inside : area === 'outside' ? delivery.outside : null;
+}
+
+// What the business has set about delivery and ordering, for every reply:
+// people ask about it long before they order, and in test chats.
+export function shopNotes({ takingOrders = false } = {}) {
+  const { delivery, rules } = getOrderSettings();
+  const lines = [];
+  const charges = [];
+  if (twoCharges(delivery)) charges.push(`inside ${delivery.area} ${money(delivery.inside)}, outside ${delivery.area} ${money(delivery.outside)}`);
+  else if (delivery.inside !== null || delivery.outside !== null) charges.push(money(delivery.inside ?? delivery.outside));
+  if (charges.length) lines.push(`Delivery charge: ${charges[0]}.`);
+  if (delivery.time) lines.push(`Delivery time: ${delivery.time}.`);
+  if (rules && !takingOrders) lines.push(rules);
+  return lines.length ? `THE BUSINESS’S DELIVERY AND ORDER SETTINGS (answer questions about delivery, charges, time and payment from these):\n${lines.join('\n')}` : '';
 }
 
 export function orderTools(fields = orderFields()) {
@@ -90,6 +133,10 @@ export function orderTools(fields = orderFields()) {
     }
   };
   for (const f of fields) properties[f.key] = { type: 'string', description: `${f.label}, exactly as the customer gave it` };
+  const { delivery } = getOrderSettings();
+  if (twoCharges(delivery)) {
+    properties.delivery_area = { type: 'string', enum: ['inside', 'outside'], description: `Whether their delivery address is inside or outside ${delivery.area}. Judge from the address; ask if unsure.` };
+  }
   const tool = (name, description, props = {}) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties: props } } });
   return [
     tool('update_order', 'Save or change order details as soon as the customer gives any. Never invent a value.', properties),
@@ -146,10 +193,21 @@ const itemLine = (i) => `${i.name} × ${i.quantity}${i.unitPrice === null ? ' (p
 const totalOf = (items) =>
   items.length && items.every((i) => i.unitPrice !== null) ? Math.round(items.reduce((t, i) => t + i.unitPrice * i.quantity, 0) * 100) / 100 : null;
 
+const withDelivery = (items, delivery) => {
+  const total = totalOf(items);
+  return total === null ? null : Math.round((total + (delivery || 0)) * 100) / 100;
+};
+
 export function orderSummary(order, fields) {
-  const total = totalOf(order.items);
+  const delivery = deliveryFor(order.items, order.area);
+  const total = withDelivery(order.items, delivery);
   const details = fields.map((f) => `${f.label}: ${order.values[f.key]}`);
-  return [...order.items.map(itemLine), `Total: ${total === null ? 'the team will confirm' : money(total)}`, ...details].join('\n');
+  return [
+    ...order.items.map(itemLine),
+    delivery === null ? null : `Delivery charge: ${delivery ? money(delivery) : 'free'}`,
+    `Total: ${total === null ? 'the team will confirm' : money(total)}`,
+    ...details
+  ].filter(Boolean).join('\n');
 }
 
 // Matches the wanted items against today's catalog.
@@ -171,7 +229,7 @@ function checkItems(wanted, products) {
     const quantity = Number(latinDigits(entry.quantity ?? ''));
     const valid = Number.isInteger(quantity) && quantity >= 1 && quantity <= 10000;
     if (valid && product.quantity !== null && quantity > product.quantity) problems.push(`Only ${product.quantity} of ${product.name} in stock`);
-    items.push({ name: product.name, sku: product.sku, quantity: valid ? quantity : null, unitPrice: unitPriceFor(product, valid ? quantity : 1) });
+    items.push({ name: product.name, sku: product.sku, quantity: valid ? quantity : null, unitPrice: unitPriceFor(product, valid ? quantity : 1), ...(product.freeDelivery ? { freeDelivery: true } : {}) });
   }
   return { items, problems };
 }
@@ -181,6 +239,8 @@ function missingDetails(draft, fields) {
   if (!draft.items.length) missing.push('product');
   for (const i of draft.items) if (!i.quantity) missing.push(`quantity of ${i.name}`);
   for (const f of fields) if (!draft.values[f.key]) missing.push(f.label);
+  const { delivery } = getOrderSettings();
+  if (twoCharges(delivery) && !allFree(draft.items) && !draft.area) missing.push(`whether the address is inside or outside ${delivery.area}`);
   return missing;
 }
 
@@ -207,10 +267,11 @@ function updateOrder(args, { contactId, turn }) {
     if (problem) problems.push(problem);
     draft.values[f.key] = value;
   }
+  if (['inside', 'outside'].includes(args.delivery_area)) draft.area = args.delivery_area;
   problems.unshift(...draft.itemProblems);
   const missing = missingDetails(draft, fields);
   const ready = !missing.length && !problems.length;
-  const unchanged = JSON.stringify([draft.items, draft.values]) === JSON.stringify([before.items, before.values]);
+  const unchanged = JSON.stringify([draft.items, draft.values, draft.area]) === JSON.stringify([before.items, before.values, before.area]);
   draft.readyAt = ready ? (unchanged && before.readyAt != null ? before.readyAt : turn) : null;
   putDraft(contactId, draft);
   if (!ready) return { status: 'incomplete', missing, problems, have: draft.items.map(itemLine) };
@@ -261,16 +322,17 @@ function confirmOrder({ contactId, contactName, turn }) {
   if (today >= MAX_ORDERS_PER_DAY) return { status: 'error', reason: 'Too many orders from this chat today. Say the team will contact them.' };
 
   const values = fields.map((f) => ({ key: f.key, label: f.label, value: draft.values[f.key] }));
+  const delivery = deliveryFor(draft.items, draft.area);
   const info = getDb().transaction(() => {
     const result = getDb()
-      .prepare('INSERT INTO orders (contact_id, contact_name, items, total, fields, seq, number) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(contactId, contactName || '', JSON.stringify(draft.items), totalOf(draft.items), JSON.stringify(values), ...nextNumber());
+      .prepare('INSERT INTO orders (contact_id, contact_name, items, total, delivery, fields, seq, number) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(contactId, contactName || '', JSON.stringify(draft.items), withDelivery(draft.items, delivery), delivery, JSON.stringify(values), ...nextNumber());
     dropDraft(contactId);
     return result;
   })();
   const order = getOrder(info.lastInsertRowid);
   announceOrder(order).catch((err) => logger.warn({ err: err?.message || err }, 'Could not announce the order'));
-  return { status: 'placed', orderNumber: order.number, total: order.total === null ? 'to be confirmed' : money(order.total), next: 'Thank them and give the order ID.' };
+  return { status: 'placed', orderId: order.id, orderNumber: order.number, total: order.total === null ? 'to be confirmed' : money(order.total), next: 'Thank them and give the order ID.' };
 }
 
 // Runs one tool call from the AI. Resolves to what the AI is told.
@@ -319,6 +381,7 @@ const toOrder = (r) =>
     platform: platformOf(r.contact_id),
     items: JSON.parse(r.items),
     total: r.total,
+    delivery: r.delivery ?? null,
     fields: JSON.parse(r.fields),
     status: r.status,
     sheetStatus: r.sheet_status,
@@ -398,9 +461,10 @@ export function ownerNoteText(order) {
     `*নতুন অর্ডার / New order #${order.number}*`,
     `${who} (${PLATFORM_LABELS[order.platform]})`,
     ...order.items.map(itemLine),
+    order.delivery === null ? null : `Delivery charge: ${money(order.delivery)}`,
     `Total: ${order.total === null ? 'to be confirmed' : money(order.total)}`,
     ...order.fields.map((f) => `${f.label}: ${f.value}`)
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 async function announceOrder(order) {

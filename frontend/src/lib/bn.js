@@ -1747,5 +1747,16 @@ export default {
   "Your business has its own rules and information. Nothing from your personal account is sent to customers.": "আপনার ব্যবসার নিয়ম ও তথ্য আলাদা। পার্সোনাল অ্যাকাউন্টের কিছুই কাস্টমারের কাছে যায় না।",
   "Bring over my personal settings": "আমার পার্সোনাল সেটিংস আনুন",
   "Bring your personal account’s rules and information into the business? Customers may then be told what is written there.": "পার্সোনাল অ্যাকাউন্টের নিয়ম ও তথ্য ব্যবসায় আনবেন? তাহলে সেখানে লেখা কথা কাস্টমারকে বলা হতে পারে।",
-  "There was nothing to bring over.": "আনার মতো কিছু নেই।"
+  "There was nothing to bring over.": "আনার মতো কিছু নেই।",
+  "Delivery charge and time": "ডেলিভারি চার্জ ও সময়",
+  "Your assistant tells customers exactly this, and adds the charge to their order.": "আপনার অ্যাসিস্ট্যান্ট কাস্টমারকে ঠিক এটাই বলবে, আর অর্ডারে চার্জ যোগ করবে।",
+  "Your delivery area": "আপনার ডেলিভারি এলাকা",
+  "Charge inside the area (৳)": "এলাকার ভেতরে চার্জ (৳)",
+  "Charge outside the area (৳)": "এলাকার বাইরে চার্জ (৳)",
+  "Delivery time": "ডেলিভারি সময়",
+  "Inside Dhaka 1–2 days, outside 3–5 days": "ঢাকার ভেতরে ১–২ দিন, বাইরে ৩–৫ দিন",
+  "Save delivery": "ডেলিভারি সেভ করুন",
+  "Send the invoice automatically after an order": "অর্ডারের পর ইনভয়েস অটো পাঠান",
+  "The customer gets it in the same chat. Not sent while a price still has to be confirmed.": "কাস্টমার একই চ্যাটে পাবে। কোনো দাম কনফার্ম বাকি থাকলে পাঠানো হয় না।",
+  "Delivery charge must be a number.": "ডেলিভারি চার্জ সংখ্যা হতে হবে।"
 };

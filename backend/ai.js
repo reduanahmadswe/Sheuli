@@ -12,6 +12,7 @@ import { businessContext, buildBusinessSystemPrompt } from './business.js';
 import { cachedTokensOf } from './models.js';
 import { platformLabel } from './platforms/ids.js';
 import { shopFor, orderFallback } from './shop.js';
+import { shopNotes } from './orders.js';
 
 // A reply that can quote products or run an order needs more room.
 const SHOP_MAX_TOKENS = 350;
@@ -24,24 +25,32 @@ export const openai = new OpenAI({ apiKey: config.openaiApiKey });
 const IMAGE_MODEL = 'gpt-4o-mini';
 
 const BANGLA_UNICODE_RANGE = /[ঀ-৿]/;
-const BANGLISH_WORDS = [
-  'ami', 'tumi', 'tui', 'apni', 'kemon', 'ache', 'achi', 'acho', 'achen', 'kothay', 'korbo',
-  'korte', 'koro', 'korchi', 'hobe', 'hocche', 'keno', 'bhalo', 'valo', 'lagbe', 'dite', 'diben',
-  'parbo', 'parben', 'parbi', 'bhai', 'tomar', 'tor', 'amar', 'apnar', 'ki', 'na', 'hae', 'jabo',
-  'asbe', 'ashbe', 'ekhon', 'ekhono', 'busy', 'kaj', 'shomoy', 'somoy', 'bolo', 'bolun', 'bolen'
-];
+// Bangla written in English letters, as customers type it. Only words that are
+// not also ordinary English.
+const BANGLISH_WORDS = new Set(
+  (
+    'ami amra amar amader tumi tomar tomader tui tor apni apnar apnara apnader kemon ache acche achhe achi acho achen ase asen nai nei ' +
+    'ki kii keno kothay koi kokhon kobe koto koy kot kivabe kibhabe kemne korbo korben korbe korte koro koren kore korchi korsi hobe hoy hocche hoise hoyeche ' +
+    'lagbe lagse chai chaile nibo niben nite nibe dibo diben dibe dite daw dao den dekhan dekhaben janan janaben bolen bolun bolo pathan pathaben pabo paoa pawa ' +
+    'bhalo valo bhai vai apu vaiya bhaiya ji hae haa accha acha thik bujhi bujhlam jabo asbe ashbe ekhon ekhono akhon shomoy somoy kaj ' +
+    'dam daam taka koyta gula gulo guli eta ota seta ei oi konta kono kichu onek kom beshi theke jonno sathe kintu tahole jodi shob sob ar er te ' +
+    'bahire baire vitore bhitore dhakar lagbena parbo parben parbi dorkar pari hbe hbe naki dhonnobad assalamualaikum walaikum'
+  ).split(/\s+/)
+);
 
-function detectLanguageHint(text) {
+export function detectLanguageHint(text) {
   const trimmed = (text || '').trim();
   if (!trimmed) return 'english';
   if (BANGLA_UNICODE_RANGE.test(trimmed)) return 'bangla';
-
   const words = trimmed.toLowerCase().match(/[a-z]+/g) || [];
-  const banglishHits = words.filter((w) => BANGLISH_WORDS.includes(w)).length;
-  if (banglishHits > 0) return 'banglish';
-
-  return 'english';
+  return words.some((w) => BANGLISH_WORDS.has(w)) ? 'banglish' : 'english';
 }
+
+const LANGUAGE_NAMES = {
+  bangla: 'Bangla, in Bangla script',
+  banglish: 'Banglish (Bangla written in English letters), not Bangla script and not English',
+  english: 'English'
+};
 
 // History sent with each reply. Replies are 1–2 lines, so the last dozen
 // messages are plenty, and a long forwarded message is cut short.
@@ -96,7 +105,7 @@ export function buildMessages({ assistant, owner, isBusiness = false, systemProm
       'and ask how you can help: which product or service they need, or whether they want to order. Never call yourself anyone’s assistant.'
     : `This is your first reply to them: start with the GREETING, then introduce yourself ("I'm ${assistant}, ${owner}'s assistant"), then answer.`;
   notes.push(isFirstReply ? introduction : 'You have already introduced yourself: do not do it again, answer directly.');
-  notes.push(`Their latest message is in ${languageHint}: reply in ${languageHint}.`);
+  notes.push(`Their latest message is in ${languageHint}: write the whole reply in ${LANGUAGE_NAMES[languageHint] || languageHint}. Translate any information you quote.`);
 
   messages.push({ role: 'system', content: notes.join('\n') });
   messages.push({ role: 'user', content: clip(incomingBody, 2000) });
@@ -156,6 +165,7 @@ export async function generateReply({
     isBusiness: voice.isBusiness,
     personalContext: [
       business ? businessContext(business) : '',
+      voice.isBusiness ? shopNotes({ takingOrders: Boolean(shop?.tools) }) : '',
       settings.askOwnerEnabled !== false ? ASK_OWNER_RULE : '',
       personaContext(knowledgeBase),
       knowledgeContext(selectKnowledge(knowledgeBase, incomingBody, settings.knowledge), business ? business.name : names.owner),
@@ -184,6 +194,7 @@ export async function generateReply({
   // Summed over every call, so a reply that used tools is charged in full.
   const usage = { promptTokens: 0, cachedTokens: 0, completionTokens: 0 };
   let orderResult = null;
+  let placedOrderId = null;
 
   try {
     let reply = '';
@@ -213,6 +224,12 @@ export async function generateReply({
           logger.warn({ err: err.message, contactId }, 'Order action failed');
           result = { status: 'error', reason: 'That did not work. Say the team will check.' };
         }
+        // Kept for the pipeline (the invoice); the model has no use for it.
+        if (result?.orderId) {
+          placedOrderId = result.orderId;
+          const { orderId: _, ...told } = result;
+          result = told;
+        }
         // A placed order matters more than anything done after it.
         if (orderResult?.status !== 'placed') orderResult = result;
         messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
@@ -235,7 +252,7 @@ export async function generateReply({
       throw new Error('Empty completion from OpenAI');
     }
 
-    return { reply: visible, askOwner, model, ...usage, fallback: false };
+    return { reply: visible, askOwner, model, ...usage, fallback: false, language: languageHint, placedOrderId };
   } catch (err) {
     logger.error({ err: err.message, contactId }, 'OpenAI request failed, using fallback message');
 
@@ -243,7 +260,9 @@ export async function generateReply({
       reply: orderFallback(orderResult, languageHint) || buildFallback(names, languageHint, currentActivity?.type === 'mode' ? currentActivity.title : ''),
       model,
       ...usage,
-      fallback: true
+      fallback: true,
+      language: languageHint,
+      placedOrderId
     };
   }
 }

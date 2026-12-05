@@ -209,5 +209,5 @@ export function catalogContext(products, { message, history = [] }) {
   if (matches.length) {
     return `PRODUCTS matching this chat (from the business's own list; ${products.length} products in total):\n${matches.map((m) => productLine(m.product)).join('\n')}`;
   }
-  return 'PRODUCTS: nothing in the business\'s list matches this message. If they asked about a product, price or stock, say you will check and the team will confirm.';
+  return 'PRODUCTS: nothing in the business\'s list matches this message. If they asked about a product, its price or stock, say you will check and the team will confirm. Delivery, payment and other shop questions are answered from the business information above.';
 }

@@ -99,6 +99,57 @@ await runCases('business voice', {
     assert.equal(db.getAllSettings().customInstructions, 'Tell friends I study at night');
     assert.equal(db.getKnowledgeBase().about, 'I am a student');
   },
+  'delivery settings reach every reply, even with no products and in a test chat': async () => {
+    const orders = await import('../orders.js');
+    orders.saveOrderSettings({ delivery: { area: 'Dhaka', inside: '60', outside: '১২০', time: '2-3 days' }, rules: 'Advance 200 taka outside Dhaka' });
+    await generateReply({ contactId: 'test-chat', incomingBody: 'delivery charge koto?', history: [], allowOrders: false });
+    assert.match(prompt(), /inside Dhaka ৳60, outside Dhaka ৳120/);
+    assert.match(prompt(), /Delivery time: 2-3 days/);
+    assert.match(prompt(), /Advance 200 taka/);
+    assert.match(prompt(), /write the whole reply in Banglish/);
+    assert.throws(() => orders.saveOrderSettings({ delivery: { inside: 'free' } }), /number/);
+  },
+  'each message is answered in its own language': async () => {
+    const { detectLanguageHint } = await import('../ai.js');
+    for (const text of ['delivery charge koto', 'dhaka te koto', 'price koto bhai', 'order korte chai']) assert.equal(detectLanguageHint(text), 'banglish', text);
+    for (const text of ['what is the delivery charge?', 'hello', 'I want to order', 'is it in stock']) assert.equal(detectLanguageHint(text), 'english', text);
+    assert.equal(detectLanguageHint('ডেলিভারি চার্জ কত?'), 'bangla');
+  },
+  'an order adds the right delivery charge and the invoice follows by itself': async () => {
+    const orders = await import('../orders.js');
+    const { saveProduct } = await import('../productStore.js');
+    const { autoInvoice } = await import('../invoices.js');
+    saveProduct({ name: 'Silk Saree', description: 'red', price: 1000, stock: 5 });
+    orders.saveOrderSettings({ enabled: true, collect: { name: true, phone: false, address: true } });
+    const chat = 'buyer@c.us';
+    db.upsertContact({ id: chat, name: 'Mina' });
+    const say = (body) => db.logMessage({ contactId: chat, direction: 'in', body, status: 'received' });
+    const run = (name, args) => orders.runOrderTool(name, args, { contactId: chat, contactName: 'Mina', turn: orders.latestIncomingId(chat) });
+    say('saree nibo');
+    const first = run('update_order', { items: [{ product: 'Silk Saree', quantity: 2 }], name: 'Mina', address: 'Sylhet' });
+    assert.equal(first.status, 'incomplete');
+    assert.match(first.missing.join(), /inside or outside Dhaka/);
+    const ready = run('update_order', { delivery_area: 'outside' });
+    assert.match(ready.summary, /Delivery charge: ৳120\nTotal: ৳2,120/);
+    say('yes');
+    const placed = run('confirm_order', {});
+    assert.equal(placed.total, '৳2,120');
+    const sent = [];
+    const invoice = await autoInvoice(placed.orderId, { contactId: chat, language: 'bangla', deliver: async (text) => sent.push(text) });
+    assert.equal(invoice.total, 2120);
+    assert.match(sent[0], /ডেলিভারি চার্জ: ৳120[\s\S]*সর্বমোট: ৳2,120/);
+    orders.saveOrderSettings({ autoInvoice: false });
+    assert.equal(await autoInvoice(placed.orderId, { contactId: chat, deliver: async () => sent.push('x') }), null);
+    assert.equal(sent.length, 1);
+  },
+  'a business that was already set up keeps its shared information once': () => {
+    db.getDb().prepare("DELETE FROM settings WHERE key = 'profileSplit' OR key LIKE 'biz.%'").run();
+    db.getDb().prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('knowledge', 'Delivery 60 taka'), ('customInstructions', 'private')").run();
+    assert.ok(db.adoptEarlierProfile({ accountType: 'business', since: null }) > 0);
+    assert.equal(db.getAllSettings().knowledge, 'Delivery 60 taka');
+    assert.equal(db.getAllSettings().customInstructions, '');
+    assert.equal(db.adoptEarlierProfile({ accountType: 'business', since: null }), 0);
+  },
   'asking what there is gets a summary of the whole product list': async () => {
     const { catalogContext } = await import('../productSearch.js');
     const list = [

@@ -2,7 +2,7 @@
 // sent to the customer in their own chat.
 import { getDb, getSetting, setSetting, getContact } from './db.js';
 import { accountProfile } from './account.js';
-import { getOrder } from './orders.js';
+import { getOrder, getOrderSettings } from './orders.js';
 import { money } from './productSearch.js';
 import { latinDigits, CatalogError } from './sheetParse.js';
 
@@ -86,23 +86,30 @@ export function draftFromOrder(orderId) {
   return {
     contactId: order.contactId,
     customer: { name: value('name') || order.contactName, phone: value('phone'), address: value('address') },
-    items: order.items.map((i) => ({ name: i.name, quantity: i.quantity, rate: i.unitPrice ?? '' }))
+    items: order.items.map((i) => ({ name: i.name, quantity: i.quantity, rate: i.unitPrice ?? '' })),
+    delivery: order.delivery ?? ''
   };
 }
 
-export function invoiceText(invoice, settings = getInvoiceSettings(), business = accountProfile().business) {
+const WORDS = {
+  english: { invoice: 'Invoice', subtotal: 'Subtotal', discount: 'Discount', delivery: 'Delivery', total: 'Total' },
+  bangla: { invoice: 'ইনভয়েস', subtotal: 'সাবটোটাল', discount: 'ছাড়', delivery: 'ডেলিভারি চার্জ', total: 'সর্বমোট' }
+};
+
+export function invoiceText(invoice, settings = getInvoiceSettings(), business = accountProfile().business, language = 'english') {
   const c = invoice.customer;
+  const w = WORDS[language] || WORDS.english;
   return [
-    `*${business?.name || 'Invoice'}*`,
-    `Invoice ${invoice.number} · ${invoice.createdAt.slice(0, 10)}`,
+    `*${business?.name || w.invoice}*`,
+    `${w.invoice} ${invoice.number} · ${invoice.createdAt.slice(0, 10)}`,
     [c.name, c.phone, c.address].filter(Boolean).join(', '),
     '',
     ...invoice.items.map((i) => `${i.name} × ${i.quantity} = ${money(i.rate * i.quantity)}`),
     '',
-    `Subtotal: ${money(invoice.subtotal)}`,
-    invoice.discount ? `Discount: -${money(invoice.discount)}` : null,
-    invoice.delivery ? `Delivery: ${money(invoice.delivery)}` : null,
-    `*Total: ${money(invoice.total)}*`,
+    `${w.subtotal}: ${money(invoice.subtotal)}`,
+    invoice.discount ? `${w.discount}: -${money(invoice.discount)}` : null,
+    invoice.delivery ? `${w.delivery}: ${money(invoice.delivery)}` : null,
+    `*${w.total}: ${money(invoice.total)}*`,
     invoice.note || null,
     settings.footer || null,
     settings.terms || null
@@ -120,4 +127,18 @@ export async function sendInvoice(id, contactId, send) {
   if (!result.ok) throw new CatalogError(result.error, result.status);
   getDb().prepare("UPDATE invoices SET contact_id = ?, sent_at = datetime('now') WHERE id = ?").run(to, id);
   return getInvoice(id);
+}
+
+const markSent = (id, contactId) => getDb().prepare("UPDATE invoices SET contact_id = ?, sent_at = datetime('now') WHERE id = ?").run(contactId, id);
+
+// Right after the assistant takes an order. Nothing is sent when a price is
+// still to be confirmed: a wrong total is worse than no invoice.
+export async function autoInvoice(orderId, { contactId, language, deliver }) {
+  const order = getOrder(orderId);
+  if (!order || order.total === null || !getOrderSettings().autoInvoice) return null;
+  const invoice = createInvoice({ ...draftFromOrder(orderId), contactId });
+  const text = invoiceText(invoice, getInvoiceSettings(), accountProfile().business, language);
+  await deliver(text, invoice);
+  markSent(invoice.id, contactId);
+  return invoice;
 }
