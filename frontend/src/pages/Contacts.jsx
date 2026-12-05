@@ -142,6 +142,14 @@ export default function Contacts() {
                           </button>
                         </div>
                       )}
+                      {c.is_group === 1 && (
+                        <div className="mt-1 flex items-center gap-2">
+                          <span className="rounded-full bg-line px-2 py-0.5 text-xs text-muted">WhatsApp group</span>
+                          <button type="button" aria-pressed={Boolean(c.group_enabled)} onClick={() => updateContact(c.id, { groupEnabled: !c.group_enabled })} className={`rounded-lg border px-2 py-0.5 text-xs font-semibold ${c.group_enabled ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700' : 'border-line text-muted hover:text-ink'}`}>
+                            {c.group_enabled ? tr('Group replies on') : tr('Enable this group')}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </td>
                   <td data-label="Messages" className="px-4 py-3 text-muted">{c.message_count}</td>

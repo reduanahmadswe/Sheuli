@@ -32,7 +32,7 @@ router.post('/:contactId/send', async (req, res) => {
   const { contactId } = req.params;
   const platform = platformOf(contactId);
   const individual =
-    platform === 'widget' ? Boolean(parseWidgetContactId(contactId)) : platform === 'telegram' ? isPrivateTelegramId(contactId) : platform === 'whatsapp' ? !classifyChatId(contactId) : Boolean(parseMetaContactId(contactId));
+    platform === 'widget' ? Boolean(parseWidgetContactId(contactId)) : platform === 'telegram' ? isPrivateTelegramId(contactId) : platform === 'whatsapp' ? (!classifyChatId(contactId) || (contactId.endsWith('@g.us') && Boolean(getContact(contactId)?.is_group))) : Boolean(parseMetaContactId(contactId));
   if (!getContact(contactId) || !individual) {
     return res.status(404).json({ error: 'Contact not found' });
   }

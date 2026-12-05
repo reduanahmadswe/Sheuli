@@ -311,6 +311,11 @@ async function replyToContact(job) {
     return;
   }
 
+  if (contact?.is_group && (!settings.whatsappGroupsEnabled || !contact.group_enabled)) {
+    recordSkip('skipped-group-disabled');
+    return;
+  }
+
   const refusal = contact && adapter.refuses?.(contact);
   if (refusal) {
     recordSkip(refusal);

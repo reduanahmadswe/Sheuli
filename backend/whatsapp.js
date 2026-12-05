@@ -390,7 +390,8 @@ async function handleIncomingMessage(message) {
   // intentionally an allowlist, not a blocklist, so nothing new can slip
   // through unnoticed. This check runs before any contact lookup or AI call.
   const skipReason = classifyChatId(chatId);
-  if (skipReason) {
+  const isGroupChat = chatId.endsWith('@g.us');
+  if (skipReason && !(isGroupChat && skipReason === 'skipped-group')) {
     logSkip(chatId, skipReason);
     return;
   }
@@ -403,7 +404,7 @@ async function handleIncomingMessage(message) {
   } catch (err) {
     logger.warn({ err: err?.message || err }, 'Could not fetch chat object');
   }
-  if (chat?.isGroup || chat?.isCommunity || chat?.isChannel || chat?.isReadOnly) {
+  if ((chat?.isGroup && !isGroupChat) || chat?.isCommunity || chat?.isChannel || chat?.isReadOnly || (isGroupChat && !chat?.isGroup)) {
     logSkip(chatId, 'skipped-group');
     return;
   }

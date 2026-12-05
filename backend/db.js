@@ -25,6 +25,7 @@ db.exec(`
     name TEXT,
     number TEXT,
     is_group INTEGER NOT NULL DEFAULT 0,
+    group_enabled INTEGER NOT NULL DEFAULT 0,
     blacklisted INTEGER NOT NULL DEFAULT 0,
     whitelisted INTEGER NOT NULL DEFAULT 0,
     message_count INTEGER NOT NULL DEFAULT 0,
@@ -284,6 +285,7 @@ function ensureColumn(table, column, definition) {
 }
 
 ensureColumn('contacts', 'intro_sent', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('contacts', 'group_enabled', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('contacts', 'memory_cleared_at', 'TEXT');
 ensureColumn('contacts', 'last_read_at', 'TEXT');
 ensureColumn('contacts', 'owner_replied_at', 'TEXT');
@@ -469,6 +471,7 @@ export function getAllSettings() {
     quietEndings: getSetting('quietEndings', d.quietEndings),
     memoryEnabled: getSetting('memoryEnabled', d.memoryEnabled),
     draftMode: getSetting('draftMode', d.draftMode),
+    whatsappGroupsEnabled: getSetting('whatsappGroupsEnabled', d.whatsappGroupsEnabled),
     remindersEnabled: getSetting('remindersEnabled', d.remindersEnabled),
     // Stored as text, but a value like "100" would be read back as a number.
     knowledge: String(getSetting('knowledge', d.knowledge)),
@@ -585,7 +588,7 @@ export function listContacts(search = '') {
 }
 
 export function setContactFlag(id, field, value) {
-  if (!['blacklisted', 'whitelisted'].includes(field)) {
+  if (!['blacklisted', 'whitelisted', 'group_enabled'].includes(field)) {
     throw new Error(`Invalid contact flag: ${field}`);
   }
   db.prepare(`UPDATE contacts SET ${field} = ? WHERE id = ?`).run(value ? 1 : 0, id);
@@ -703,6 +706,8 @@ export function getChats(search = '') {
          c.id AS contactId,
          c.name,
          c.number,
+         c.is_group AS isGroup,
+         c.group_enabled AS groupEnabled,
          c.blacklisted,
          c.whitelisted,
          c.needs_owner_at AS needsOwnerAt,
@@ -727,7 +732,7 @@ export function getChats(search = '') {
        LEFT JOIN messages latest ON latest.id = (
          SELECT id FROM messages WHERE contact_id = c.id ORDER BY id DESC LIMIT 1
        )
-       WHERE c.is_group = 0 AND (c.name LIKE ? OR c.number LIKE ?)
+       WHERE (c.name LIKE ? OR c.number LIKE ?)
        ORDER BY COALESCE(latest.created_at, c.created_at) DESC`
     )
     .all(pattern, pattern);

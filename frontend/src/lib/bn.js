@@ -1880,5 +1880,12 @@ export default {
   "Hide comments that contain links": "লিংক থাকা কমেন্ট লুকান",
   "Hide comments with these words (separate with commas)": "এই শব্দ থাকা কমেন্ট লুকান (কমা দিয়ে আলাদা করুন)",
   "Recent comments": "সাম্প্রতিক কমেন্ট",
-  "Someone": "কেউ একজন"
+  "Someone": "কেউ একজন",
+  "WhatsApp groups": "WhatsApp গ্রুপ",
+  "All groups stay off by default. Enable each group separately in Contacts after turning this on.": "সব গ্রুপ শুরুতে বন্ধ থাকবে। এটি চালু করার পর Contacts থেকে প্রতিটি গ্রুপ আলাদাভাবে চালু করুন।",
+  "Allow group replies": "গ্রুপে উত্তর চালু করুন",
+  "Group messages can appear in your inbox. Sheuli replies only to groups you enable individually.": "গ্রুপের মেসেজ ইনবক্সে দেখা যাবে। আলাদাভাবে চালু করা গ্রুপেই শুধু শিউলি উত্তর দেবে।",
+  "Allow WhatsApp group replies": "WhatsApp গ্রুপে উত্তর চালু করুন",
+  "Group replies on": "গ্রুপে উত্তর চালু",
+  "Enable this group": "এই গ্রুপ চালু করুন"
 };

@@ -219,6 +219,12 @@ export default function Settings() {
             </Row>
           </Card>
 
+          <Card title={tr('WhatsApp groups')} hint={tr('All groups stay off by default. Enable each group separately in Contacts after turning this on.')}>
+            <Row label={tr('Allow group replies')} hint={tr('Group messages can appear in your inbox. Sheuli replies only to groups you enable individually.')}>
+              <Toggle checked={Boolean(settings.whatsappGroupsEnabled)} onChange={() => save({ whatsappGroupsEnabled: !settings.whatsappGroupsEnabled })} label={tr('Allow WhatsApp group replies')} />
+            </Row>
+          </Card>
+
           <Card title={tr('Phone app & notifications')}>
             <div className="pt-3">
               <PhoneApp />

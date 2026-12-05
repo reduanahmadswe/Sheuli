@@ -28,7 +28,7 @@ router.post('/sync', async (req, res) => {
 
 router.patch('/:id', (req, res) => {
   const { id } = req.params;
-  const { blacklisted, whitelisted, relationship, note } = req.body || {};
+  const { blacklisted, whitelisted, groupEnabled, relationship, note } = req.body || {};
 
   if (!getContact(id)) {
     return res.status(404).json({ error: 'Contact not found' });
@@ -46,6 +46,10 @@ router.patch('/:id', (req, res) => {
   }
   if (typeof whitelisted === 'boolean') {
     contact = setContactFlag(id, 'whitelisted', whitelisted);
+  }
+  if (typeof groupEnabled === 'boolean') {
+    if (!getContact(id).is_group) return res.status(400).json({ error: 'This setting is only for WhatsApp groups.' });
+    contact = setContactFlag(id, 'group_enabled', groupEnabled);
   }
 
   if (relationship !== undefined || note !== undefined) {
