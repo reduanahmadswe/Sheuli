@@ -82,6 +82,7 @@ import { createGoogleAuth, createGoogleAccountRoutes } from './googleAuth.js';
 import { validateBusiness } from './business.js';
 import { mountFrontend } from './frontend.js';
 import { mountWidget } from './widgetGateway.js';
+import { startMysqlSync } from './mysqlSync.js';
 import { mountMeta, connectEnvPage } from './meta/gatewayRoutes.js';
 import { isSuperAdmin, canHaveBot, isProtectedAccount, roleChangeError } from './roles.js';
 import {
@@ -214,6 +215,7 @@ function childEnv(userId) {
     SUPER_ADMIN_EMAIL,
     SUPER_ADMIN_PASSWORD,
     DASHBOARD_PASSWORD,
+    MYSQL_PASSWORD,
     ...rest
   } = process.env;
   return {
@@ -1190,6 +1192,8 @@ app.use((err, req, res, next) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   log.info({ port: PORT, maxBots: MAX_BOTS, freeCredit: FREE_CREDIT }, 'Sheuli gateway listening');
+  // Off unless MYSQL_HOST is set.
+  startMysqlSync({ env, tenantsDir: TENANTS_DIR, log });
 });
 
 async function shutdown(signal) {
