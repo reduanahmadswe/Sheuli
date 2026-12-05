@@ -470,6 +470,16 @@ export default function LiveMessages() {
                       {selectedChat.whitelisted ? tr('Allowed') : tr('Allow')}
                     </button>
                   )}
+                  {selectedChat.contactId.endsWith('@g.us') && (
+                    <button
+                      type="button"
+                      onClick={() => toggleFlag('group_enabled')}
+                      aria-pressed={Boolean(selectedChat.groupEnabled)}
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${selectedChat.groupEnabled ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700' : 'border-line text-muted hover:text-ink'}`}
+                    >
+                      {selectedChat.groupEnabled ? tr('Group replies on') : tr('Enable this group')}
+                    </button>
+                  )}
                   <button
                     onClick={() => toggleFlag('blacklisted')}
                     className={`rounded-lg border px-2.5 py-1 text-xs transition-colors ${
