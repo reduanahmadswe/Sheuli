@@ -110,13 +110,22 @@ async function replace(connection, name, rows, where = '', values = []) {
   }
 }
 
-async function connectMysql(config) {
+export async function connectMysql(config) {
   const mysql = await import('mysql2/promise');
   return (mysql.default || mysql).createConnection(config);
 }
 
 // One connection per run (shared hosts allow few), and only what changed since
 // the last run is written again.
+// What usually goes wrong with MySQL on shared hosting, in plain words.
+export function mysqlHint(err) {
+  if (err.code === 'ER_HOST_NOT_PRIVILEGED' || /is not allowed to connect/i.test(err.message)) return 'Add this computer\'s IP address in cPanel > Remote MySQL.';
+  if (err.code === 'ER_ACCESS_DENIED_ERROR') return 'Check the user name and password, that the user is added to the database in cPanel, and that this IP is in Remote MySQL.';
+  if (err.code === 'ER_DBACCESS_DENIED_ERROR' || err.code === 'ER_BAD_DB_ERROR') return 'Check the database name (capital letters matter) and that the user is added to it with all privileges.';
+  if (err.code === 'ETIMEDOUT' || err.code === 'ECONNREFUSED') return 'The server did not answer on port 3306. Ask your host whether remote MySQL is open.';
+  return '';
+}
+
 export function createMysqlSync({ config, tenantsDir, log, master = getMasterDb, connect = connectMysql }) {
   const written = new Map();
   let running = null;
