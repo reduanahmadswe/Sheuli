@@ -264,6 +264,24 @@ await runCases('business voice', {
     after.close();
     assert.ok(!fs.existsSync(path.join(dir, 'data', 'product-images')));
   },
+  'the Setup Assistant only ever adds to the Knowledge Base': async () => {
+    const { readSetupAnswer, addToKnowledge, setupChat } = await import('../setupAssistant.js');
+    const answer = readSetupAnswer('{"reply":"ok","updates":[{"section":"faq","add":"Open 10-6"},{"section":"hack","add":"x"},{"section":"about","add":" "}]}');
+    assert.deepEqual(answer.updates, [{ section: 'faq', add: 'Open 10-6' }]);
+    assert.deepEqual(readSetupAnswer('plain words'), { reply: 'plain words', updates: [] });
+
+    db.saveKnowledgeSection('faq', 'Q: old');
+    assert.equal(addToKnowledge('faq', 'Open 10-6').faq, 'Q: old\n\nOpen 10-6');
+    assert.equal(addToKnowledge('faq', 'Open 10-6').faq, 'Q: old\n\nOpen 10-6');
+    assert.throws(() => addToKnowledge('faq', 'x'.repeat(6000)), /full/);
+    assert.equal(db.getKnowledgeBase().faq, 'Q: old\n\nOpen 10-6');
+
+    await assert.rejects(() => setupChat([]), /Write a message first/);
+    await setupChat([{ from: 'you', text: 'we sell sarees' }]);
+    assert.match(prompt(), /Q: old/);
+    assert.equal(asked.at(-1).response_format.type, 'json_object');
+    db.saveKnowledgeSection('faq', '');
+  },
   'photo matching can be strict or off': async () => {
     const { imagePrompt } = await import('../ai.js');
     assert.match(imagePrompt('WhatsApp', '', ['Silk Saree'], 'strict'), /only when type, colour and pattern all match/);

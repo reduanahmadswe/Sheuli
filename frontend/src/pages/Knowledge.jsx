@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { LuCheck, LuLoader, LuSparkles } from 'react-icons/lu';
 import api from '../lib/api.js';
 import KycFields from '../components/KycFields.jsx';
+import SetupAssistant from '../components/SetupAssistant.jsx';
 import { useAccount } from '../lib/account.js';
 import { tr } from '../lib/i18n.js';
 
@@ -52,6 +53,15 @@ export default function Knowledge() {
     }
   };
 
+  // Text added by the Setup Assistant; unsaved typing in that section stays.
+  const added = (kb, section, text) => {
+    setDrafts((prev) => ({
+      ...prev,
+      [section]: (prev[section] || '') === (data[section] || '') ? kb[section] : `${prev[section]}\n\n${text}`
+    }));
+    setData(kb);
+  };
+
   const save = async (section) => {
     setSaving(section);
     try {
@@ -84,6 +94,14 @@ export default function Knowledge() {
       )}
 
       <nav aria-label={tr('Knowledge sections')} className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={() => setActive('setup')}
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${active === 'setup' ? 'bg-accent text-white' : 'bg-soft text-muted hover:bg-line hover:text-ink'}`}
+        >
+          <LuSparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          {tr('Setup Assistant')}
+        </button>
         {SECTIONS.map((s) => (
           <button
             key={s.id}
@@ -110,7 +128,11 @@ export default function Knowledge() {
         )}
       </nav>
 
-      {active === 'kyc' && business ? <KycFields /> : (
+      <div hidden={active !== 'setup'}>
+        <SetupAssistant sections={SECTIONS} onAdded={added} />
+      </div>
+
+      {active === 'setup' ? null : active === 'kyc' && business ? <KycFields /> : (
       <section className="card p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="section-title">{sec.label}</h2>

@@ -1802,5 +1802,14 @@ export default {
   "Strict: name a product only when sure": "কড়া: নিশ্চিত হলেই প্রোডাক্টের নাম বলবে",
   "Balanced: name the most likely product": "মাঝারি: সবচেয়ে সম্ভাব্য প্রোডাক্টের নাম বলবে",
   "Off: only describe the photo": "বন্ধ: শুধু ছবির বর্ণনা",
-  "Choose how strict photo matching should be.": "ছবি মেলানো কতটা কড়া হবে বাছুন।"
+  "Choose how strict photo matching should be.": "ছবি মেলানো কতটা কড়া হবে বাছুন।",
+  "Setup Assistant": "সেটআপ অ্যাসিস্ট্যান্ট",
+  "Tell it about your business in your own words. It suggests text for your Knowledge Base; nothing is saved until you press Add.": "নিজের ভাষায় আপনার ব্যবসার কথা বলুন। সে Knowledge Base-এর জন্য লেখা প্রস্তাব করবে; Add না চাপা পর্যন্ত কিছু সেভ হবে না।",
+  "Start with what you sell, how you deliver and how people can reach you.": "আপনি কী বিক্রি করেন, কীভাবে ডেলিভারি দেন আর কীভাবে যোগাযোগ করা যায়, তা দিয়ে শুরু করুন।",
+  "Add to": "যোগ হবে:",
+  "Message to the Setup Assistant": "সেটআপ অ্যাসিস্ট্যান্টকে মেসেজ",
+  "Each message uses a little credit.": "প্রতিটি মেসেজে অল্প ক্রেডিট খরচ হয়।",
+  "Write a message first.": "আগে একটা মেসেজ লিখুন।",
+  "There is nothing to add.": "যোগ করার মতো কিছু নেই।",
+  "That section is full. Shorten it first.": "ওই অংশটা ভরে গেছে। আগে ছোট করুন।"
 };
