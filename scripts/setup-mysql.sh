@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Asks for the MySQL details, saves them in .env and tries them:
 #   bash scripts/setup-mysql.sh
-# On your own computer it only tests the connection (nothing is written to
-# MySQL). On the server it redeploys and copies every account across.
+# It tests the connection, creates the tables (and adds any new columns) and
+# copies the accounts across. On the server it redeploys first. A copy from
+# your own computer is replaced by the server's the next time the server copies.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -45,4 +46,6 @@ if command -v docker >/dev/null 2>&1 && sudo docker ps -a --format '{{.Names}}' 
 else
   echo "==> Testing the connection from this computer"
   node backend/scripts/seed-mysql.js --check
+  echo "==> Creating the tables and copying this computer's data"
+  node backend/scripts/seed-mysql.js
 fi

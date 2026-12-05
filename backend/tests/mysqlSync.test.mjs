@@ -12,7 +12,7 @@ Object.assign(process.env, { STORAGE_DIR: tmp, OPENAI_API_KEY: 'test', LOG_LEVEL
 
 const master = await import('../master.js');
 const { ensureBillingSchema } = await import('../billing.js');
-const { mysqlConfig, createMysqlSync } = await import('../mysqlSync.js');
+const { mysqlConfig, createMysqlSync, migrate, TABLES } = await import('../mysqlSync.js');
 master.openMasterDb(path.join(tmp, 'master.db'));
 ensureBillingSchema();
 const user = master.createUser({ email: 'shop@example.com', name: 'Rina', password: 'secret123', credit: 5, accountType: 'business' });
@@ -30,7 +30,10 @@ const connect = async () => {
   connects += 1;
   if (broken) throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' });
   return {
-    query: async (sql, values) => queries.push({ sql, values }),
+    query: async (sql, values) => {
+      queries.push({ sql, values });
+      return [[]];
+    },
     beginTransaction: async () => {},
     commit: async () => {},
     rollback: async () => {},
@@ -62,6 +65,18 @@ await runCases('mysql copy', {
     await sync();
     assert.equal(inserted('sheuli_users').length, 0);
     assert.equal(inserted('sheuli_orders').length, 2);
+  },
+  'tables are created, and a column from a newer version is added': async () => {
+    const run = [];
+    const have = Object.keys(TABLES.sheuli_orders.columns).filter((c) => c !== 'delivery');
+    await migrate({
+      query: async (sql) => {
+        run.push(sql);
+        return [sql === 'SHOW COLUMNS FROM sheuli_orders' ? have.map((Field) => ({ Field })) : []];
+      }
+    });
+    assert.equal(run.filter((s) => s.startsWith('CREATE TABLE IF NOT EXISTS')).length, 3);
+    assert.deepEqual(run.filter((s) => s.startsWith('ALTER')), ['ALTER TABLE sheuli_orders ADD COLUMN `delivery` DOUBLE']);
   },
   'a failed run is tried again next time': async () => {
     orders.exec("UPDATE orders SET status = 'delivered' WHERE id = 2");

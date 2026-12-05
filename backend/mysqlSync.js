@@ -94,6 +94,19 @@ export function readOrders(tenantsDir, userIds, log) {
 const createSql = (name, { columns, key }) =>
   `CREATE TABLE IF NOT EXISTS ${name} (${Object.entries(columns).map(([c, type]) => `\`${c}\` ${type}`).join(', ')}, PRIMARY KEY (${key})) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`;
 
+// Creates the tables, and adds columns that a newer version brought.
+export async function migrate(connection) {
+  for (const [name, table] of Object.entries(TABLES)) {
+    await connection.query(createSql(name, table));
+    const [existing] = await connection.query(`SHOW COLUMNS FROM ${name}`);
+    if (!existing?.length) continue;
+    const have = new Set(existing.map((c) => String(c.Field).toLowerCase()));
+    for (const [column, type] of Object.entries(table.columns)) {
+      if (!have.has(column)) await connection.query(`ALTER TABLE ${name} ADD COLUMN \`${column}\` ${type.replace(' NOT NULL', '')}`);
+    }
+  }
+}
+
 async function replace(connection, name, rows, where = '', values = []) {
   const columns = Object.keys(TABLES[name].columns);
   await connection.beginTransaction();
@@ -147,7 +160,7 @@ export function createMysqlSync({ config, tenantsDir, log, master = getMasterDb,
 
     const connection = await connect(config);
     try {
-      for (const [name, table] of Object.entries(TABLES)) await connection.query(createSql(name, table));
+      await migrate(connection);
       for (const job of changed) {
         await replace(connection, job.name, job.rows, job.where, job.values);
         written.set(job.id, job.hash);
