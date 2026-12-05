@@ -723,15 +723,17 @@ account.get('/team', (req, res) => {
   if (req.user.account_type !== 'business') return res.status(403).json({ error: 'Business accounts only.' });
   res.json({ members: listBusinessMembers(req.user.id) });
 });
-account.post('/team', (req, res) => {
+account.post('/team', async (req, res) => {
   if (req.user.account_type !== 'business') return res.status(403).json({ error: 'Business accounts only.' });
   const result = addBusinessMember(req.user.id, String(req.body?.email || '').trim().toLowerCase(), String(req.body?.role || 'agent'));
   if (result.error) return res.status(400).json({ error: result.error });
+  await stopBot(result.member.id);
   res.status(201).json(result);
 });
 account.delete('/team/:memberId', (req, res) => {
   if (req.user.account_type !== 'business') return res.status(403).json({ error: 'Business accounts only.' });
   if (!removeBusinessMember(req.user.id, Number(req.params.memberId))) return res.status(404).json({ error: 'Team member not found.' });
+  startBot(Number(req.params.memberId));
   res.json({ ok: true });
 });
 
@@ -1240,7 +1242,7 @@ server.on('upgrade', (req, socket, head) => {
     const user = value ? userFromSession(value) : null;
     const member = user && getBusinessMembership(user.id);
     const workspaceId = member?.ownerUserId || user?.id;
-    const bot = canHaveBot(user) && member?.role !== 'viewer' ? bots.get(workspaceId) : null;
+    const bot = canHaveBot(user) ? bots.get(workspaceId) : null;
     if (!bot?.proc || !bot.ready) return socket.destroy();
     proxy.ws(req, socket, head, { target: `http://127.0.0.1:${bot.port}`, headers: { 'x-internal-auth': INTERNAL_SECRET, 'x-team-user-id': String(user.id), 'x-team-role': member?.role || 'owner' } });
   } catch {
