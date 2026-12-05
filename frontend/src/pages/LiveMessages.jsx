@@ -270,6 +270,11 @@ export default function LiveMessages() {
     const { data } = await api.patch(`/contacts/${selectedId}`, { [field]: !selectedChat[field] });
     setChats((prev) => prev.map((c) => (c.contactId === selectedId ? { ...c, ...data } : c)));
   };
+  const toggleGroupMentionOnly = async () => {
+    if (!selectedChat) return;
+    const { data } = await api.patch(`/contacts/${selectedId}`, { groupMentionOnly: !selectedChat.groupMentionOnly });
+    setChats((prev) => prev.map((c) => c.contactId === selectedId ? { ...c, groupMentionOnly: data.group_mention_only } : c));
+  };
 
   // Take the chat over (the assistant stays quiet there) or hand it back.
   const toggleTakeover = async () => {
@@ -471,14 +476,14 @@ export default function LiveMessages() {
                     </button>
                   )}
                   {selectedChat.contactId.endsWith('@g.us') && (
-                    <button
-                      type="button"
-                      onClick={() => toggleFlag('group_enabled')}
-                      aria-pressed={Boolean(selectedChat.groupEnabled)}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${selectedChat.groupEnabled ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700' : 'border-line text-muted hover:text-ink'}`}
-                    >
-                      {selectedChat.groupEnabled ? tr('Group replies on') : tr('Enable this group')}
-                    </button>
+                    <>
+                      <button type="button" onClick={() => toggleFlag('group_enabled')} aria-pressed={Boolean(selectedChat.groupEnabled)} className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${selectedChat.groupEnabled ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700' : 'border-line text-muted hover:text-ink'}`}>
+                        {selectedChat.groupEnabled ? tr('Group replies on') : tr('Enable this group')}
+                      </button>
+                      <button type="button" onClick={toggleGroupMentionOnly} aria-pressed={Boolean(selectedChat.groupMentionOnly)} className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${selectedChat.groupMentionOnly ? 'border-accent/40 bg-saffron/10 text-accent-strong' : 'border-line text-muted hover:text-ink'}`}>
+                        {selectedChat.groupMentionOnly ? tr('Mention-only on') : tr('Mention-only off')}
+                      </button>
+                    </>
                   )}
                   <button
                     onClick={() => toggleFlag('blacklisted')}

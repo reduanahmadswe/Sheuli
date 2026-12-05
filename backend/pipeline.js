@@ -315,6 +315,10 @@ async function replyToContact(job) {
     recordSkip('skipped-group-disabled');
     return;
   }
+  if (contact?.is_group && contact.group_mention_only && !job.mentionedSelf) {
+    recordSkip('skipped-group-not-mentioned');
+    return;
+  }
 
   const refusal = contact && adapter.refuses?.(contact);
   if (refusal) {

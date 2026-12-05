@@ -1896,5 +1896,7 @@ export default {
   "Viewer": "দর্শক",
   "Add member": "সদস্য যোগ করুন",
   "Remove": "সরান",
-  "Could not add team member.": "টিম সদস্য যোগ করা যায়নি।"
+  "Could not add team member.": "টিম সদস্য যোগ করা যায়নি।",
+  "Mention-only on": "শুধু মেনশন করলে উত্তর",
+  "Mention-only off": "মেনশন ছাড়াও উত্তর"
 };

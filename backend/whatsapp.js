@@ -364,6 +364,9 @@ async function handleIncomingMessage(message) {
   }
 
   const chatId = message.from;
+  const ownId = getSelfChatId();
+  const ownPart = ownId?.split('@')[0];
+  const mentionedSelf = Boolean(ownId && (message.mentionedIds || []).some((id) => id === ownId || (ownPart && String(id).split('@')[0] === ownPart)));
 
   // ── SAFETY: Ignore old/historical offline messages ───────────────────────
   // WhatsApp Web syncs unread/offline messages when connecting. We only reply to
@@ -450,7 +453,7 @@ async function handleIncomingMessage(message) {
     caption: isImage ? (message.body || '').trim() : '',
     durationSec: message.duration,
     loadMedia: () => downloadMediaWithRetry(message, 3, 1200),
-    extra: { message, candidateJids }
+    extra: { message, candidateJids, mentionedSelf }
   });
 }
 

@@ -26,6 +26,7 @@ db.exec(`
     number TEXT,
     is_group INTEGER NOT NULL DEFAULT 0,
     group_enabled INTEGER NOT NULL DEFAULT 0,
+    group_mention_only INTEGER NOT NULL DEFAULT 1,
     blacklisted INTEGER NOT NULL DEFAULT 0,
     whitelisted INTEGER NOT NULL DEFAULT 0,
     message_count INTEGER NOT NULL DEFAULT 0,
@@ -286,6 +287,7 @@ function ensureColumn(table, column, definition) {
 
 ensureColumn('contacts', 'intro_sent', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('contacts', 'group_enabled', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('contacts', 'group_mention_only', 'INTEGER NOT NULL DEFAULT 1');
 ensureColumn('contacts', 'memory_cleared_at', 'TEXT');
 ensureColumn('contacts', 'last_read_at', 'TEXT');
 ensureColumn('contacts', 'owner_replied_at', 'TEXT');
@@ -588,7 +590,7 @@ export function listContacts(search = '') {
 }
 
 export function setContactFlag(id, field, value) {
-  if (!['blacklisted', 'whitelisted', 'group_enabled'].includes(field)) {
+  if (!['blacklisted', 'whitelisted', 'group_enabled', 'group_mention_only'].includes(field)) {
     throw new Error(`Invalid contact flag: ${field}`);
   }
   db.prepare(`UPDATE contacts SET ${field} = ? WHERE id = ?`).run(value ? 1 : 0, id);
@@ -708,6 +710,7 @@ export function getChats(search = '') {
          c.number,
          c.is_group AS isGroup,
          c.group_enabled AS groupEnabled,
+         c.group_mention_only AS groupMentionOnly,
          c.blacklisted,
          c.whitelisted,
          c.needs_owner_at AS needsOwnerAt,
