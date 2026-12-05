@@ -13,6 +13,7 @@ const STOP = new Set(
     'what which how much many price cost rate stock available availability order buy want need please plz hello hi ' +
     'can could would will with any some give send show tell about product products item items ' +
     'apnader tomader ache pawa paoa pabo service services collection list apnara ' +
+    'photo photos pic picture image chobi dekhan dekhao dekhte ছবি ফটো দেখান দেখাও দেখতে ' +
     'আপনাদের তোমাদের পাওয়া পাবো সার্ভিস লিস্ট তালিকা পণ্য প্রোডাক্ট কালেকশন ' +
     'ami apni tumi amar apnar ki ache achhe ase nai nei dam daam koto kot taka tk lagbe chai nibo nite dibo din diben ' +
     'ta ti te er ekta akta ekti vai bhai apu ji hae ha na kono ar o eta ota seta kinbo korbo korte bolen bolun ' +
@@ -158,8 +159,9 @@ function stockLabel(p) {
   return p.stockText ? `availability: ${p.stockText}` : 'availability not listed';
 }
 
-export function productLine(p) {
+export function productLine(p, { photos = false } = {}) {
   const parts = [p.name, priceLabel(p), stockLabel(p)];
+  if (photos && p.images?.length) parts.push('has photo');
   if (p.sku) parts.push(`code ${p.sku}`);
   if (p.brand) parts.push(`brand ${p.brand}`);
   if (p.regularPrice > p.price) parts.push(`regular price ${money(p.regularPrice)}, offer price now`);
@@ -197,7 +199,7 @@ export function catalogOverview(products) {
 }
 
 // The product part of the prompt for this one message.
-export function catalogContext(products, { message, history = [] }) {
+export function catalogContext(products, { message, history = [], photos = false }) {
   if (!products.length) return '';
   // Asking what there is, with no particular product named.
   if (asksForCatalog(message) && !searchProducts(products, [{ text: message }]).length) return catalogOverview(products);
@@ -207,7 +209,7 @@ export function catalogContext(products, { message, history = [] }) {
     .map((m, i) => ({ text: m.body, weight: 0.4 / (i + 1) }));
   const matches = searchProducts(products, [{ text: message, weight: 1 }, ...earlier]);
   if (matches.length) {
-    return `PRODUCTS matching this chat (from the business's own list; ${products.length} products in total):\n${matches.map((m) => productLine(m.product)).join('\n')}`;
+    return `PRODUCTS matching this chat (from the business's own list; ${products.length} products in total):\n${matches.map((m) => productLine(m.product, { photos })).join('\n')}`;
   }
   return 'PRODUCTS: nothing in the business\'s list matches this message. If they asked about a product, its price or stock, say you will check and the team will confirm. Delivery, payment and other shop questions are answered from the business information above.';
 }

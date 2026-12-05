@@ -55,9 +55,21 @@
     var waitingUntil = 0;
     var timer = null;
 
-    function add(text, mine) {
-      list.appendChild(el('div', 'max-width:82%;padding:8px 12px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;' +
-        (mine ? 'align-self:flex-end;background:#e5e7eb;color:#111' : 'align-self:flex-start;color:#fff;background:' + color), text));
+    function add(text, mine, media) {
+      var box = el('div', 'max-width:82%;padding:8px 12px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;' +
+        (mine ? 'align-self:flex-end;background:#e5e7eb;color:#111' : 'align-self:flex-start;color:#fff;background:' + color), media ? '' : text);
+      if (media) {
+        var photo = /\.(jpg|png|webp)$/.test(media);
+        var node = el(photo ? 'img' : 'audio', photo ? 'display:block;width:220px;max-width:100%;border-radius:8px' : 'display:block;width:220px;max-width:100%');
+        node.src = base + '/widget/media/' + widgetId + '/' + visitorId + '/' + media;
+        if (photo) {
+          node.alt = text || 'ছবি';
+          node.onload = function () { list.scrollTop = list.scrollHeight; };
+        } else node.controls = true;
+        box.appendChild(node);
+        if (photo && text) box.appendChild(el('div', 'margin-top:4px', text));
+      }
+      list.appendChild(box);
     }
 
     function render(messages) {
@@ -66,7 +78,7 @@
       shown = key;
       list.textContent = '';
       if (cfg.greeting) add(cfg.greeting, false);
-      messages.forEach(function (m) { add(m.body, m.direction === 'in'); });
+      messages.forEach(function (m) { add(m.body, m.direction === 'in', m.media); });
       list.scrollTop = list.scrollHeight;
       var last = messages[messages.length - 1];
       if (last && last.direction === 'out') waitingUntil = 0;

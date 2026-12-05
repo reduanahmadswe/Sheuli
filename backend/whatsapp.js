@@ -477,6 +477,12 @@ registerPlatform({
     await assistantSends.track({ voice: true }, () => client.sendMessage(chatId, media, { sendAudioAsVoice: true }));
   },
   sendAsOwner: deliverText,
+  async sendMedia({ chatId }, media) {
+    const file = new MessageMedia(media.mimetype, media.base64, media.filename);
+    const voice = media.kind === 'audio' && media.mimetype === 'audio/ogg';
+    const options = { caption: media.caption || undefined, sendAudioAsVoice: voice, sendMediaAsDocument: media.kind === 'document' };
+    await assistantSends.track({ body: media.caption || '', voice: media.kind === 'audio' }, () => client.sendMessage(chatId, file, options));
+  },
   contactIds: contactIdsFor,
   notifyOwner: sendSelfMessage
 });

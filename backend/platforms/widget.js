@@ -18,6 +18,8 @@ registerPlatform({
     throw new Error('The widget sends text only');
   },
   sendAsOwner: async () => {},
+  // The file is named in the logged message; the widget fetches it from there.
+  sendMedia: async () => {},
   contactIds: async (contactId) => [contactId],
   notifyOwner: async () => {
     throw new Error('The widget cannot reach the owner');

@@ -5,7 +5,8 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import config from '../config.js';
 import { replyVoice } from '../account.js';
-import { getWidgetConfig, getAllSettings, getRecentConversation } from '../db.js';
+import { getWidgetConfig, getAllSettings, getRecentConversation, contactHasMedia } from '../db.js';
+import { mediaPath } from '../media.js';
 import { widgetContactId } from '../platforms/ids.js';
 import { receiveMessage } from '../pipeline.js';
 import { createLimiter } from '../security.js';
@@ -78,7 +79,27 @@ router.get('/history/:widgetId/:visitorId', widget, (req, res) => {
   if (!VISITOR_RE.test(req.params.visitorId)) return res.json({ messages: [] });
   const rows = getRecentConversation(widgetContactId(req.widget.widget_id, req.params.visitorId), 25);
   res.set('Cache-Control', 'no-store');
-  return res.json({ messages: rows.filter((r) => r.body).map((r) => ({ direction: r.direction, body: r.body })) });
+  return res.json({
+    messages: rows
+      .filter((r) => r.body)
+      .map((r) =>
+        r.media && r.direction === 'out'
+          ? { direction: r.direction, body: r.body.replace(/^\[(?:Photo|Voice message)(?:: )?/, '').replace(/\]$/, ''), media: r.media }
+          : { direction: r.direction, body: r.body }
+      )
+  });
+});
+
+// A picture or voice clip in this visitor's own chat. Pictures are loaded
+// without an Origin header, so the long visitor id is what guards them.
+router.get('/media/:widgetId/:visitorId/:file', (req, res) => {
+  const cfg = getWidgetConfig();
+  const { widgetId, visitorId, file } = req.params;
+  if (!cfg || cfg.widget_id !== widgetId || !cfg.enabled || !VISITOR_RE.test(visitorId)) return res.status(404).end();
+  const found = contactHasMedia(widgetContactId(widgetId, visitorId), file) && mediaPath(file);
+  if (!found) return res.status(404).end();
+  res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+  return res.sendFile(found, { dotfiles: 'allow' });
 });
 
 export default router;

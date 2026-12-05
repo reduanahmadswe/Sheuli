@@ -95,6 +95,17 @@ export function createTelegramApi(token, { fetchImpl = fetch, base = API_BASE } 
       form.set('voice', new Blob([Buffer.from(base64, 'base64')], { type: mimetype.split(';')[0] }), 'reply.ogg');
       return call('sendVoice', form, { timeoutMs: 60000 });
     },
+    sendMedia(chatId, { base64, mimetype, kind, filename, caption }) {
+      const voice = kind === 'audio' && mimetype === 'audio/ogg';
+      const [method, field] = voice
+        ? ['sendVoice', 'voice']
+        : { image: ['sendPhoto', 'photo'], audio: ['sendAudio', 'audio'] }[kind] || ['sendDocument', 'document'];
+      const form = new FormData();
+      form.set('chat_id', String(chatId));
+      if (caption) form.set('caption', caption.slice(0, 1000));
+      form.set(field, new Blob([Buffer.from(base64, 'base64')], { type: mimetype }), filename);
+      return call(method, form, { timeoutMs: 60000 });
+    },
     // Resolves to base64, or null when the file is larger than maxBytes.
     async downloadFile(fileId, maxBytes) {
       const file = await call('getFile', { file_id: fileId });

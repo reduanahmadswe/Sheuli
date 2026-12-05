@@ -11,7 +11,7 @@ import { replyVoice } from './account.js';
 import { businessContext, buildBusinessSystemPrompt } from './business.js';
 import { cachedTokensOf } from './models.js';
 import { platformLabel } from './platforms/ids.js';
-import { shopFor, orderFallback } from './shop.js';
+import { shopFor, orderFallback, takePhotos } from './shop.js';
 import { shopNotes } from './orders.js';
 
 // A reply that can quote products or run an order needs more room.
@@ -130,7 +130,8 @@ export async function generateReply({
   modeContext = null,
   scheduleContext = null,
   contactName = '',
-  allowOrders = true
+  allowOrders = true,
+  canPhoto = false
 }) {
   const settings = getAllSettings();
   // A bare phone number or quantity says nothing about the language: keep the
@@ -149,7 +150,7 @@ export async function generateReply({
   }
 
   const { business } = voice;
-  const shop = shopFor({ contactId, contactName, message: incomingBody, history, allowOrders });
+  const shop = shopFor({ contactId, contactName, message: incomingBody, history, allowOrders, canPhoto });
   const platform = platformLabel(contactId);
   const profile = {
     religion: settings.religion,
@@ -239,8 +240,10 @@ export async function generateReply({
     // The owner is asked; the customer never sees the marker.
     const extracted = extractAskOwner(reply);
     const { askOwner } = extracted;
+    const pictured = shop ? shop.photosIn(extracted.reply) : takePhotos(extracted.reply);
     const visible =
-      extracted.reply ||
+      pictured.reply ||
+      (pictured.photos.length ? (languageHint === 'english' ? 'Here it is.' : languageHint === 'banglish' ? 'Ei je dekhun.' : 'এই যে দেখুন।') : '') ||
       (askOwner
         ? languageHint === 'english'
           ? 'Let me check that and get back to you shortly.'
@@ -252,7 +255,7 @@ export async function generateReply({
       throw new Error('Empty completion from OpenAI');
     }
 
-    return { reply: visible, askOwner, model, ...usage, fallback: false, language: languageHint, placedOrderId };
+    return { reply: visible, photos: pictured.photos, askOwner, model, ...usage, fallback: false, language: languageHint, placedOrderId };
   } catch (err) {
     logger.error({ err: err.message, contactId }, 'OpenAI request failed, using fallback message');
 

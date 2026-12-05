@@ -150,6 +150,57 @@ await runCases('business voice', {
     assert.equal(db.getAllSettings().customInstructions, '');
     assert.equal(db.adoptEarlierProfile({ accountType: 'business', since: null }), 0);
   },
+  'photos go with a reply only where they can be sent, and video is refused': async () => {
+    const { saveProduct, saveImage } = await import('../productStore.js');
+    const { takePhotos } = await import('../shop.js');
+    const { listProducts } = await import('../catalog.js');
+    const media = await import('../media.js');
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
+    const image = saveImage(jpeg);
+    saveProduct({ name: 'Cotton Panjabi', description: 'white', price: 900, stock: 3, images: [image] });
+    await generateReply({ contactId: 'test-chat', incomingBody: 'panjabi er chobi dekhan', history: [], allowOrders: false, canPhoto: true });
+    assert.match(prompt(), /Cotton Panjabi \| ৳900[^\n]*has photo/);
+    assert.match(prompt(), /\[\[PHOTO: exact product name\]\]/);
+    await generateReply({ contactId: 'test-chat', incomingBody: 'panjabi er chobi dekhan', history: [], allowOrders: false });
+    assert.doesNotMatch(prompt(), /has photo|\[\[PHOTO/);
+    const shown = takePhotos('Ei je.\n[[PHOTO: cotton panjabi]]\n[Photo: Nothing — ৳1]', listProducts());
+    assert.equal(shown.reply, 'Ei je.');
+    assert.deepEqual(shown.photos, [{ file: image, caption: 'Cotton Panjabi — ৳900' }]);
+    assert.equal(media.loadAttachment(image).kind, 'image');
+    const video = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(8), Buffer.from('vide')]);
+    assert.throws(() => media.saveMedia(video), /photo/);
+    assert.equal(media.saveMedia(Buffer.concat([Buffer.from('OggS'), Buffer.alloc(32)])).kind, 'audio');
+  },
+  'the welcome photo or voice is sent to someone new': async () => {
+    const media = await import('../media.js');
+    const { registerPlatform } = await import('../platforms/registry.js');
+    const { receiveMessage, setPipelineTiming } = await import('../pipeline.js');
+    const sent = [];
+    registerPlatform({
+      platform: 'telegram',
+      isConnected: () => true,
+      isPaused: () => false,
+      refuses: () => null,
+      startTyping: async () => Object.assign(async () => {}, { resume: async () => {} }),
+      react: async () => {},
+      sendReply: async (_, text) => sent.push(text),
+      sendMedia: async (_, file) => sent.push(`${file.kind}:${file.mimetype}`),
+      contactIds: async (id) => [id],
+      notifyOwner: async () => {}
+    });
+    setPipelineTiming({ sleep: async () => {}, burstDelay: () => 0 });
+    const clip = media.saveMedia(Buffer.concat([Buffer.from('OggS'), Buffer.alloc(32)]));
+    db.setSetting('welcomeMessage', 'Welcome!');
+    db.setSetting('welcomeMedia', clip.file);
+    db.setSetting('mergeWindowSeconds', 0);
+    db.setSetting('autoReplyEnabled', true);
+    await receiveMessage({ chatId: 'tg:555', contactName: 'New', content: 'hello there, what do you sell?' });
+    for (let i = 0; i < 200 && sent.length < 3; i += 1) await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(sent.slice(0, 2), ['Welcome!', 'audio:audio/ogg']);
+    assert.ok(db.contactHasMedia('tg:555', clip.file));
+    db.setSetting('welcomeMedia', '');
+    db.setSetting('welcomeMessage', '');
+  },
   'asking what there is gets a summary of the whole product list': async () => {
     const { catalogContext } = await import('../productSearch.js');
     const list = [

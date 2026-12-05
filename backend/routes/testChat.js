@@ -43,13 +43,14 @@ router.post('/', async (req, res) => {
     isFirstReply: history.length === 0,
     // Trying the assistant never places an order.
     allowOrders: false,
+    canPhoto: true,
     activityContext: activity,
     scheduleContext: availabilityContext(shown, events)
   });
   if (result.fallback) return res.status(502).json({ error: 'The AI could not be reached. Try again.' });
 
   await recordApiCost(result.model, result.promptTokens, result.completionTokens, 'test', result.cachedTokens);
-  return res.json({ reply: result.reply });
+  return res.json({ reply: result.reply, photos: result.photos || [] });
 });
 
 export default router;

@@ -11,6 +11,8 @@
 //   react(job, emoji),
 //   sendReply(job, text),         throws if it could not be sent
 //   sendVoice(job, audio),        { base64, mimetype }; throws if it could not be sent
+//   sendMedia(job, attachment),   photo, voice or file (media.js); a
+//                                 channel that cannot says sendsMedia: false
 //   sendAsOwner(contactId, text), dashboard messages and approved drafts
 //   contactIds(contactId),        every id the same person is known by
 //   notifyOwner(text)             a note to the owner's own chat; throws if impossible
@@ -27,6 +29,8 @@ export function registerPlatform(adapter) {
 export const getPlatform = (platform) => adapters.get(platform) || null;
 
 export const adapterFor = (contactId) => getPlatform(platformOf(contactId));
+
+export const canSendMedia = (adapter) => Boolean(adapter?.sendMedia) && adapter.sendsMedia !== false;
 
 export const platformConnected = (platform) => Boolean(getPlatform(platform)?.isConnected());
 

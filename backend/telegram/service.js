@@ -572,6 +572,7 @@ const adapter = {
   sendReply: ({ chatId }, text) => send(chatId, text),
   sendVoice: ({ chatId }, audio) => liveApi().sendVoice(telegramChatId(chatId), audio),
   sendAsOwner: send,
+  sendMedia: ({ chatId }, media) => liveApi().sendMedia(telegramChatId(chatId), media),
   contactIds: async (contactId) => [contactId],
   async notifyOwner(text) {
     const owner = getTelegramAccount()?.owner_chat_id;

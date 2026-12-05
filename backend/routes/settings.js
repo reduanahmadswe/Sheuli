@@ -1,7 +1,8 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import config from '../config.js';
 import { isAllowedModel, MODEL_PRICES } from '../models.js';
-import { getAllSettings, setSetting, cleanName, setModeTimer, copyPersonalProfile } from '../db.js';
+import { getAllSettings, setSetting, cleanName, setModeTimer, copyPersonalProfile, mediaInUse } from '../db.js';
+import { MAX_MEDIA_BYTES, saveMedia, mediaPath, mediaKind, removeMedia } from '../media.js';
 import { cleanStyleSamples } from '../personal.js';
 import { cleanPriority, PRIVACY_LEVELS } from '../availability.js';
 import { MODES } from '../modes.js';
@@ -82,6 +83,45 @@ router.post('/copy-personal', (req, res) => {
   const settings = getAllSettings();
   req.app.get('io')?.emit('settings:updated', settings);
   res.json({ copied, settings });
+});
+
+// The photo or voice clip sent with the welcome message.
+const rawMedia = express.raw({ type: 'application/octet-stream', limit: MAX_MEDIA_BYTES });
+const readMedia = (req, res, next) =>
+  rawMedia(req, res, (err) => (err ? res.status(err.status || 400).json({ error: err.status === 413 ? 'The file must be 4 MB or smaller.' : 'Could not read the upload.' }) : next()));
+
+function setWelcomeMedia(req, res, name) {
+  const before = getAllSettings().welcomeMedia;
+  setSetting('welcomeMedia', name);
+  if (before && !mediaInUse(before)) removeMedia(before);
+  const settings = getAllSettings();
+  req.app.get('io')?.emit('settings:updated', settings);
+  res.json(settings);
+}
+
+router.post('/welcome-media', readMedia, (req, res) => {
+  let saved;
+  try {
+    saved = saveMedia(req.body);
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message });
+  }
+  if (saved.kind === 'document') {
+    removeMedia(saved.file);
+    return res.status(400).json({ error: 'Use a JPG, PNG or WebP photo, or an MP3, M4A or OGG voice file.' });
+  }
+  return setWelcomeMedia(req, res, saved.file);
+});
+
+router.delete('/welcome-media', (req, res) => setWelcomeMedia(req, res, ''));
+
+router.get('/welcome-media', (req, res) => {
+  const name = getAllSettings().welcomeMedia;
+  const file = name && mediaPath(name);
+  if (!file) return res.status(404).json({ error: 'No file.' });
+  res.set('Cache-Control', 'no-store');
+  res.type(mediaKind(name) === 'audio' && name.endsWith('.m4a') ? 'audio/mp4' : name.split('.').pop());
+  return res.sendFile(file, { dotfiles: 'allow' });
 });
 
 router.put('/', (req, res) => {

@@ -479,7 +479,7 @@ export default function Settings() {
         </div>
       )}
 
-      {tab === 'replies' && <ChatBehaviour settings={settings} onSave={save} />}
+      {tab === 'replies' && <ChatBehaviour settings={settings} onSave={save} onChange={setSettings} />}
     </div>
   );
 }

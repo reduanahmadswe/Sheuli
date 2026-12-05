@@ -155,6 +155,12 @@ function adapterFor(platform) {
       throw new Error(`${platform} voice replies are not supported`);
     },
     sendAsOwner: send,
+    sendsMedia: platform === 'messenger',
+    async sendMedia({ chatId }, media) {
+      const { page, recipient } = target(chatId);
+      await graph.sendAttachment(page.page_id, page.token, recipient, media);
+      if (media.caption) await send(chatId, media.caption);
+    },
     contactIds: async (contactId) => [contactId],
     notifyOwner: async () => {
       throw new Error(`${platform} has no owner chat`);

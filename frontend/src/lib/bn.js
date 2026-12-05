@@ -1758,5 +1758,14 @@ export default {
   "Save delivery": "ডেলিভারি সেভ করুন",
   "Send the invoice automatically after an order": "অর্ডারের পর ইনভয়েস অটো পাঠান",
   "The customer gets it in the same chat. Not sent while a price still has to be confirmed.": "কাস্টমার একই চ্যাটে পাবে। কোনো দাম কনফার্ম বাকি থাকলে পাঠানো হয় না।",
-  "Delivery charge must be a number.": "ডেলিভারি চার্জ সংখ্যা হতে হবে।"
+  "Delivery charge must be a number.": "ডেলিভারি চার্জ সংখ্যা হতে হবে।",
+  "Welcome photo or voice": "ওয়েলকাম ছবি বা ভয়েস",
+  "Uploading…": "আপলোড হচ্ছে…",
+  "Replace file": "ফাইল বদলান",
+  "Choose a file": "ফাইল বাছুন",
+  "A photo, or an MP3, M4A or OGG voice clip, up to 4 MB. Instagram gets the text only.": "একটা ছবি, বা MP3, M4A বা OGG ভয়েস ক্লিপ, সর্বোচ্চ ৪ MB। Instagram-এ শুধু টেক্সট যায়।",
+  "The file must be 4 MB or smaller.": "ফাইল ৪ MB বা ছোট হতে হবে।",
+  "Use a JPG, PNG or WebP photo, or an MP3, M4A or OGG voice file.": "JPG, PNG বা WebP ছবি, অথবা MP3, M4A বা OGG ভয়েস ফাইল দিন।",
+  "Too many saved files.": "অনেক বেশি ফাইল সেভ করা আছে।",
+  "No file.": "কোনো ফাইল নেই।"
 };

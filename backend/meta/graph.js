@@ -32,7 +32,7 @@ export const metaReady = (env = process.env) => {
 
 // `fetchImpl` is swappable for tests.
 export function createGraph({ fetchImpl = (...a) => fetch(...a), base = process.env.META_GRAPH_BASE || GRAPH_BASE } = {}) {
-  async function call(method, pathname, { token, query = {}, body } = {}) {
+  async function call(method, pathname, { token, query = {}, body, form } = {}) {
     const url = new URL(`${base}/${pathname.replace(/^\//, '')}`);
     for (const [k, v] of Object.entries({ ...query, ...(token ? { access_token: token } : {}) })) {
       if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
@@ -42,8 +42,8 @@ export function createGraph({ fetchImpl = (...a) => fetch(...a), base = process.
       res = await fetchImpl(url, {
         method,
         headers: body ? { 'content-type': 'application/json' } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        body: form || (body ? JSON.stringify(body) : undefined),
+        signal: AbortSignal.timeout(form ? 3 * REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS)
       });
     } catch {
       throw new MetaError('Could not reach Meta. Try again in a moment.');
@@ -103,6 +103,15 @@ export function createGraph({ fetchImpl = (...a) => fetch(...a), base = process.
           body: { recipient: { id: recipientId }, messaging_type: 'RESPONSE', message: { text: part } }
         });
       }
+    },
+
+    sendAttachment(pageId, pageToken, recipientId, { base64, mimetype, kind, filename }) {
+      const form = new FormData();
+      form.set('recipient', JSON.stringify({ id: recipientId }));
+      form.set('messaging_type', 'RESPONSE');
+      form.set('message', JSON.stringify({ attachment: { type: kind === 'document' ? 'file' : kind, payload: {} } }));
+      form.set('filedata', new Blob([Buffer.from(base64, 'base64')], { type: mimetype }), filename);
+      return call('POST', `${pageId}/messages`, { token: pageToken, form });
     },
 
     senderAction: (pageId, pageToken, recipientId, action) =>

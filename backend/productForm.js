@@ -97,6 +97,7 @@ export function sellable(product) {
     price: v.price ?? product.price,
     quantity: v.stock,
     inStock: v.stock > 0,
+    images: v.images?.length ? v.images : product.images,
     variations: []
   }));
 }

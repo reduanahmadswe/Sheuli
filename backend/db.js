@@ -265,6 +265,8 @@ ensureColumn('contacts', 'ai_paused', 'INTEGER NOT NULL DEFAULT 0');
 // Said STOP to broadcasts (broadcast.js).
 ensureColumn('contacts', 'opted_out_at', 'TEXT');
 ensureColumn('messages', 'voice_transcript', 'TEXT');
+// The file sent with a message (media.js), if any.
+ensureColumn('messages', 'media', "TEXT NOT NULL DEFAULT ''");
 // The order ID customers see (the business chooses its prefix and start).
 ensureColumn('orders', 'number', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('orders', 'seq', 'INTEGER');
@@ -355,7 +357,7 @@ const setSettingStmt = db.prepare(
 
 // What the owner writes about themselves is never reused for the business, and
 // the other way round: a business account keeps its own copy of these.
-export const PROFILE_SETTINGS = ['knowledge', 'customInstructions', 'customRules', 'styleSamples', 'welcomeMessage', 'holdingMessage', 'telegramWelcome'];
+export const PROFILE_SETTINGS = ['knowledge', 'customInstructions', 'customRules', 'styleSamples', 'welcomeMessage', 'welcomeMedia', 'holdingMessage', 'telegramWelcome'];
 const isBusiness = () => accountProfile().accountType === 'business';
 const scoped = (key) => (PROFILE_SETTINGS.includes(key) && isBusiness() ? `biz.${key}` : key);
 
@@ -438,6 +440,7 @@ export function getAllSettings() {
     knowledge: String(getSetting('knowledge', d.knowledge)),
     uiLanguage: getSetting('uiLanguage', 'en'),
     welcomeMessage: String(getSetting('welcomeMessage', '')),
+    welcomeMedia: getSetting('welcomeMedia', null) || null,
     holdingMessage: String(getSetting('holdingMessage', '')),
     mergeWindowSeconds: Number(getSetting('mergeWindowSeconds', 0)) || 0,
     modePriority: getSetting('modePriority', d.modePriority),
@@ -710,8 +713,8 @@ export function getContactMessages(contactId, { limit = 50, beforeId } = {}) {
 // ── Messages / logs ─────────────────────────────────────────────────────
 
 const insertMessageStmt = db.prepare(`
-  INSERT INTO messages (contact_id, contact_name, direction, body, status, prompt_tokens, completion_tokens)
-  VALUES (@contactId, @contactName, @direction, @body, @status, @promptTokens, @completionTokens)
+  INSERT INTO messages (contact_id, contact_name, direction, body, status, prompt_tokens, completion_tokens, media)
+  VALUES (@contactId, @contactName, @direction, @body, @status, @promptTokens, @completionTokens, @media)
 `);
 
 export function logMessage({
@@ -721,9 +724,11 @@ export function logMessage({
   body = '',
   status = 'received',
   promptTokens = 0,
-  completionTokens = 0
+  completionTokens = 0,
+  media = ''
 }) {
   const info = insertMessageStmt.run({
+    media,
     contactId,
     contactName,
     direction,
@@ -743,7 +748,7 @@ export function getRecentConversation(contactId, limit = 10) {
   const clearedAt = since > cleared ? since : cleared;
   const rows = db
     .prepare(
-      `SELECT direction, body, status, created_at FROM messages
+      `SELECT direction, body, status, created_at, media FROM messages
        WHERE contact_id = ? AND direction IN ('in', 'out') AND status IN ('received', 'replied', 'owner')
        AND created_at > ?
        ORDER BY id DESC LIMIT ?`
@@ -771,7 +776,7 @@ export function countRepliesInLastHour(contactId) {
   const row = db
     .prepare(
       `SELECT COUNT(*) AS count FROM messages
-       WHERE contact_id = ? AND direction = 'out' AND status IN ('replied', 'drafted')
+       WHERE contact_id = ? AND direction = 'out' AND status IN ('replied', 'drafted') AND media = ''
        AND created_at >= datetime('now', '-1 hours')`
     )
     .get(contactId);
@@ -1175,6 +1180,19 @@ export function saveKnowledgeSection(section, content) {
     `INSERT INTO knowledge_base (section, content) VALUES (?, ?)
      ON CONFLICT(section) DO UPDATE SET content = excluded.content, updated_at = datetime('now')`
   ).run(sectionKey(section), String(content || '').slice(0, section === 'persona' ? MAX_PERSONA : MAX_SECTION));
+}
+
+// A file the assistant or the owner sent in this chat: what the website widget
+// may show that visitor.
+export function contactHasMedia(contactId, file) {
+  return Boolean(db.prepare("SELECT 1 FROM messages WHERE contact_id = ? AND media = ? AND direction = 'out'").get(contactId, file));
+}
+
+export function mediaInUse(file) {
+  return Boolean(
+    db.prepare("SELECT 1 FROM settings WHERE key IN ('welcomeMedia', 'biz.welcomeMedia') AND value = ?").get(file) ||
+      db.prepare('SELECT 1 FROM messages WHERE media = ?').get(file)
+  );
 }
 
 export default db;

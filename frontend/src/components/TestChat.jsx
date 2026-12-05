@@ -37,7 +37,7 @@ export default function TestChat() {
     setBusy(true);
     try {
       const { data } = await api.post('/test-chat', { message, history, contactId });
-      setMessages((list) => [...list, { from: 'assistant', text: data.reply }]);
+      setMessages((list) => [...list, { from: 'assistant', text: data.reply, photos: data.photos }]);
     } catch (err) {
       setError(tr(err.response?.data?.error || 'Could not get a reply.'));
       setMessages(history);
@@ -88,6 +88,12 @@ export default function TestChat() {
               }`}
             >
               {m.text}
+              {m.photos?.map((p) => (
+                <span key={p.file} className="mt-2 block">
+                  <img src={`/api/catalog/images/${p.file}`} alt={p.caption} className="max-h-40 rounded-lg" />
+                  <span className="mt-1 block text-xs">{p.caption}</span>
+                </span>
+              ))}
             </p>
           </div>
         ))}

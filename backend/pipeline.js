@@ -7,6 +7,7 @@ import { autoInvoice } from './invoices.js';
 import { voiceSettings } from './account.js';
 import logger from './logger.js';
 import { generateReply, describeImage } from './ai.js';
+import { loadAttachment } from './media.js';
 import { isAssistantActive } from './schedule.js';
 import { isCostLimitReached, recordApiCost, recordExtraCost } from './costGuard.js';
 import { hasCredit } from './credits.js';
@@ -22,7 +23,7 @@ import { awaitingConfirmation, setOrdersIo } from './orders.js';
 import { imageShopHints } from './shop.js';
 import { availabilityContext } from './availability.js';
 import { platformOf, PLATFORM_LABELS } from './platforms/ids.js';
-import { adapterFor, notConnected, sendOwnerNote } from './platforms/registry.js';
+import { adapterFor, notConnected, sendOwnerNote, canSendMedia } from './platforms/registry.js';
 import { flagNeedsOwner, clearNeedsOwner, isTakenOver, ownerNote } from './handoff.js';
 import { handleBroadcastReply } from './broadcast.js';
 import {
@@ -386,7 +387,9 @@ async function replyToContact(job) {
       currentActivity,
       activityContext,
       modeContext: activityContext,
-      scheduleContext
+      scheduleContext,
+      // A draft is text only: photos go out with replies sent straight away.
+      canPhoto: !settings.draftMode && canSendMedia(adapter)
     });
     recordApiCost(result.model, result.promptTokens, result.completionTokens, 'chat', result.cachedTokens).catch((err) => {
       logger.warn({ err: err?.message || err }, 'Failed to record API cost');
@@ -420,15 +423,7 @@ async function replyToContact(job) {
   // Shown from the moment work starts until the reply has gone out.
   const startedAt = Date.now();
   // Once, to someone who has never written before.
-  if (!priorContact && settings.welcomeMessage) {
-    try {
-      await adapter.sendReply(job, settings.welcomeMessage);
-      logMessage({ contactId: chatId, contactName, direction: 'out', body: settings.welcomeMessage, status: 'replied' });
-      emitMessage({ contactId: chatId, contactName, direction: 'out', body: settings.welcomeMessage, status: 'replied' });
-    } catch (err) {
-      logger.warn({ err: err?.message || err, chatId }, 'Welcome message could not be sent');
-    }
-  }
+  if (!priorContact) await sendWelcome(adapter, job, settings);
   const stopTyping = await adapter.startTyping(chatId, shouldSendVoiceReply ? 'recording' : 'typing');
 
   try {
@@ -495,6 +490,7 @@ async function replyToContact(job) {
 
     logMessage({ contactId: chatId, contactName, direction: 'out', body: sentText, status: 'replied', promptTokens, completionTokens });
     emitMessage({ contactId: chatId, contactName, direction: 'out', body: sentText, status: 'replied' });
+    for (const photo of written.photos || []) await sendFile(adapter, job, photo.file, photo.caption);
     ioRef?.emit('stats:updated');
     if (written.placedOrderId) await sendOrderInvoice(adapter, job, written);
     if (askOwner) await askTheOwner({ chatId, contactName, contact, question: incomingBody, note: askOwner });
@@ -505,6 +501,38 @@ async function replyToContact(job) {
     recordSkip('error');
   } finally {
     await stopTyping();
+  }
+}
+
+async function sendWelcome(adapter, job, settings) {
+  const { chatId, contactName } = job;
+  const text = settings.welcomeMessage;
+  if (text) {
+    try {
+      await adapter.sendReply(job, text);
+      logMessage({ contactId: chatId, contactName, direction: 'out', body: text, status: 'replied' });
+      emitMessage({ contactId: chatId, contactName, direction: 'out', body: text, status: 'replied' });
+    } catch (err) {
+      logger.warn({ err: err?.message || err, chatId }, 'Welcome message could not be sent');
+    }
+  }
+  if (settings.welcomeMedia) await sendFile(adapter, job, settings.welcomeMedia);
+}
+
+// A photo or voice clip, on channels that can send one. A failure never undoes
+// the reply that went with it.
+async function sendFile(adapter, job, file, caption = '') {
+  const { chatId, contactName } = job;
+  if (!canSendMedia(adapter)) return;
+  try {
+    const attachment = loadAttachment(file, { caption });
+    if (!attachment) return;
+    await adapter.sendMedia(job, attachment);
+    const body = attachment.kind === 'image' ? (caption ? `[Photo: ${caption}]` : '[Photo]') : '[Voice message]';
+    logMessage({ contactId: chatId, contactName, direction: 'out', body, status: 'replied', media: file });
+    emitMessage({ contactId: chatId, contactName, direction: 'out', body, status: 'replied' });
+  } catch (err) {
+    logger.warn({ err: err?.message || err, chatId }, 'The file could not be sent');
   }
 }
 

@@ -1,9 +1,68 @@
 // Welcome message, the line sent while the owner is asked, and how long to
 // wait for more messages before answering.
 import { useEffect, useState } from 'react';
+import api from '../lib/api.js';
+import { shrinkPhoto } from '../lib/photo.js';
 import { tr } from '../lib/i18n.js';
 
-export default function ChatBehaviour({ settings, onSave }) {
+// One photo or voice clip that goes out right after the welcome message.
+function WelcomeMedia({ name, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const run = async (request) => {
+    setBusy(true);
+    setError('');
+    try {
+      const { data } = await request();
+      onChange(data);
+    } catch (err) {
+      setError(tr(err.response?.data?.error || 'Could not read the upload.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const upload = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    run(async () =>
+      api.post('/settings/welcome-media', file.type.startsWith('image/') ? await shrinkPhoto(file) : file, {
+        headers: { 'Content-Type': 'application/octet-stream' },
+        timeout: 60000
+      })
+    );
+  };
+
+  const src = `/api/settings/welcome-media?v=${name}`;
+  return (
+    <div>
+      <p className="label">{tr('Welcome photo or voice')}</p>
+      {name &&
+        (/\.(jpg|png|webp)$/.test(name) ? (
+          <img src={src} alt={tr('Welcome photo or voice')} className="mb-2 max-h-40 rounded-xl border border-line" />
+        ) : (
+          <audio src={src} controls className="mb-2 w-full max-w-sm" />
+        ))}
+      <div className="flex flex-wrap gap-2">
+        <label className="btn-secondary cursor-pointer px-4">
+          {busy ? tr('Uploading…') : name ? tr('Replace file') : tr('Choose a file')}
+          <input type="file" accept="image/jpeg,image/png,image/webp,audio/ogg,audio/mpeg,audio/mp4,.ogg,.mp3,.m4a" className="sr-only" disabled={busy} onChange={upload} />
+        </label>
+        {name && (
+          <button type="button" disabled={busy} onClick={() => run(() => api.delete('/settings/welcome-media'))} className="btn-secondary px-4">
+            {tr('Remove')}
+          </button>
+        )}
+      </div>
+      <p className="mt-1 text-xs text-muted">{tr('A photo, or an MP3, M4A or OGG voice clip, up to 4 MB. Instagram gets the text only.')}</p>
+      {error && <p className="mt-1 text-sm text-red-700 dark:text-red-300">{error}</p>}
+    </div>
+  );
+}
+
+export default function ChatBehaviour({ settings, onSave, onChange }) {
   const pick = () => ({
     welcomeMessage: settings.welcomeMessage || '',
     holdingMessage: settings.holdingMessage || '',
@@ -16,6 +75,9 @@ export default function ChatBehaviour({ settings, onSave }) {
   return (
     <section className="card p-4 sm:p-6">
       <h2 className="section-title">{tr('Messages and timing')}</h2>
+      <div className="mt-4">
+        <WelcomeMedia name={settings.welcomeMedia} onChange={onChange} />
+      </div>
       <form
         className="mt-4 space-y-4"
         onSubmit={(e) => {
