@@ -310,6 +310,9 @@ ensureColumn('orders', 'number', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('orders', 'seq', 'INTEGER');
 // The delivery charge included in the total, when the business has set one.
 ensureColumn('orders', 'delivery', 'REAL');
+// The courier and tracking number the owner adds when an order is shipped.
+ensureColumn('orders', 'courier', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('orders', 'tracking', "TEXT NOT NULL DEFAULT ''");
 // Products added by hand survive imports; the rest of their form is JSON.
 ensureColumn('products', 'manual', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('products', 'extra', "TEXT NOT NULL DEFAULT '{}'");

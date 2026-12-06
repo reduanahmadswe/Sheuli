@@ -13,15 +13,34 @@ import { tr, dateLocale } from '../lib/i18n.js';
 const STATUSES = [
   ['new', tr('New')],
   ['confirmed', tr('Confirmed')],
+  ['processing', tr('Processing')],
+  ['shipped', tr('Shipped')],
   ['delivered', tr('Delivered')],
+  ['return_requested', tr('Return requested')],
+  ['returned', tr('Returned')],
+  ['refunded', tr('Refunded')],
   ['cancelled', tr('Cancelled')]
 ];
+
+// Why the customer was not messaged, when the owner asked for it.
+const NOT_SENT = {
+  'not-connected': tr('Saved, but the customer was not messaged: that channel is not connected right now.'),
+  'window-closed': tr('Saved, but the customer was not messaged: Messenger and Instagram only allow a message within 24 hours of their last one.'),
+  'no-chat': tr('Saved, but the customer was not messaged: their chat was not found.'),
+  failed: tr('Saved, but the message to the customer could not be sent.')
+};
 const COLLECT = [
   ['name', tr('Name')],
   ['phone', tr('Phone number')],
   ['address', tr('Delivery address')]
 ];
 const PAGE = 100;
+
+function customerNotice(customer) {
+  if (customer?.state === 'sent') return { text: tr('Saved. The customer was messaged.') };
+  if (customer?.state === 'skipped' || customer?.state === 'failed') return { text: NOT_SENT[customer.reason] || NOT_SENT.failed, error: true };
+  return { text: tr('Saved') };
+}
 
 function Check({ label, hint, ...props }) {
   return (
@@ -82,6 +101,13 @@ function OrderSettings({ info, busy, onSave }) {
             {tr('Add your products first.')} <Link to="/products" className="font-semibold text-accent-strong underline">{tr('Products')}</Link>
           </p>
         )}
+        <Check
+          label={tr('Message the customer when I change an order’s status')}
+          hint={tr('Sent in the chat they ordered from (WhatsApp, Telegram, Messenger, Instagram or website), with the courier and tracking number when shipped. You can still turn it off for one change.')}
+          checked={settings.notifyCustomer}
+          disabled={busy}
+          onChange={(e) => onSave({ notifyCustomer: e.target.checked })}
+        />
         {settings.enabled && (
           <>
             <Check
@@ -163,7 +189,20 @@ function OrderSettings({ info, busy, onSave }) {
   );
 }
 
-function OrderCard({ order, busy, onStatus, onRetry }) {
+function OrderCard({ order, busy, notifyDefault, onUpdate, onRetry }) {
+  const [status, setStatus] = useState(order.status);
+  const [courier, setCourier] = useState(order.courier);
+  const [tracking, setTracking] = useState(order.tracking);
+  const [notify, setNotify] = useState(notifyDefault);
+  useEffect(() => {
+    setStatus(order.status);
+    setCourier(order.courier);
+    setTracking(order.tracking);
+  }, [order.status, order.courier, order.tracking]);
+  useEffect(() => setNotify(notifyDefault), [notifyDefault]);
+  const changed = status !== order.status || courier !== order.courier || tracking !== order.tracking;
+  // Whether this save has something to tell the customer ("new" never is).
+  const hasNews = status !== 'new' && (status !== order.status || (status === 'shipped' && Boolean(tracking.trim()) && (courier !== order.courier || tracking !== order.tracking)));
   const when = new Date(`${order.createdAt.replace(' ', 'T')}Z`).toLocaleString(dateLocale, { dateStyle: 'medium', timeStyle: 'short' });
   return (
     <article className="card p-4">
@@ -176,11 +215,7 @@ function OrderCard({ order, busy, onStatus, onRetry }) {
             {channelName(order.contactId)} · {when}
           </p>
         </div>
-        <select className="input w-40" aria-label={tr('Order status')} disabled={busy} value={order.status} onChange={(e) => onStatus(order.id, e.target.value)}>
-          {STATUSES.map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
-        </select>
+        <span className="rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink">{STATUSES.find(([value]) => value === order.status)?.[1] || order.status}</span>
       </div>
       <ul className="mt-3 space-y-1 text-sm text-ink">
         {order.items.map((i) => (
@@ -210,6 +245,48 @@ function OrderCard({ order, busy, onStatus, onRetry }) {
           </div>
         ))}
       </dl>
+      {(order.courier || order.tracking) && (
+        <p className="mt-2 text-sm text-muted">
+          {order.courier && <span>{tr('Courier')}: <span className="font-semibold text-ink">{order.courier}</span> </span>}
+          {order.tracking && <span>{tr('Tracking number')}: <span className="select-all break-all font-semibold text-ink">{order.tracking}</span></span>}
+        </p>
+      )}
+      <form
+        className="mt-3 space-y-3 border-t border-line pt-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onUpdate(order.id, { status, courier, tracking, notify });
+        }}
+      >
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label>
+            <span className="label">{tr('Order status')}</span>
+            <select className="input" disabled={busy} value={status} onChange={(e) => setStatus(e.target.value)}>
+              {STATUSES.map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </label>
+          {(status === 'shipped' || order.courier || order.tracking) && (
+            <>
+              <label>
+                <span className="label">{tr('Courier')}</span>
+                <input className="input" maxLength={40} placeholder="Steadfast, Pathao, RedX…" value={courier} onChange={(e) => setCourier(e.target.value)} />
+              </label>
+              <label>
+                <span className="label">{tr('Tracking number')}</span>
+                <input className="input" maxLength={80} value={tracking} onChange={(e) => setTracking(e.target.value)} />
+              </label>
+            </>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <button type="submit" disabled={busy || !changed} className="btn-primary px-5">{tr('Update order')}</button>
+          {changed && hasNews && (
+            <Check label={tr('Message the customer')} checked={notify} disabled={busy} onChange={(e) => setNotify(e.target.checked)} />
+          )}
+        </div>
+      </form>
       <Link to={`/invoices?order=${order.id}`} className="btn-secondary mt-3 px-4">{tr('Create invoice')}</Link>
       {order.sheetStatus === 'added' && <p className="mt-2 text-xs text-muted">{tr('Added to Google Sheet')}</p>}
       {order.sheetStatus === 'failed' && (
@@ -253,8 +330,8 @@ export default function Orders() {
     setBusy(true);
     setNotice(null);
     try {
-      await request();
-      setNotice({ text: done });
+      const result = await request();
+      setNotice(typeof done === 'function' ? done(result) : { text: done });
     } catch (err) {
       fail(err);
     } finally {
@@ -301,7 +378,8 @@ export default function Orders() {
           key={order.id}
           order={order}
           busy={busy}
-          onStatus={(id, next) => run(() => api.patch(`/orders/${id}`, { status: next }))}
+          notifyDefault={info.settings.notifyCustomer}
+          onUpdate={(id, changes) => run(async () => (await api.patch(`/orders/${id}`, changes)).data.customer, customerNotice)}
           onRetry={(id) => run(() => api.post(`/orders/${id}/sheet`), tr('Added to Google Sheet'))}
         />
       ))}

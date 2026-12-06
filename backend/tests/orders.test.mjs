@@ -95,7 +95,7 @@ openai.chat.completions.create = async (request) => {
 };
 
 // ── A stand-in WhatsApp ──
-const whatsapp = { sent: [], notes: [], reactions: [] };
+const whatsapp = { sent: [], notes: [], reactions: [], owner: [], failOwner: false };
 registry.registerPlatform({
   platform: 'whatsapp',
   isConnected: () => true,
@@ -104,7 +104,10 @@ registry.registerPlatform({
   react: async (job, emoji) => whatsapp.reactions.push(emoji),
   sendReply: async (job, text) => whatsapp.sent.push(text),
   sendVoice: async () => {},
-  sendAsOwner: async () => {},
+  sendAsOwner: async (id, text) => {
+    if (whatsapp.failOwner) throw new Error('offline');
+    whatsapp.owner.push([id, text]);
+  },
   contactIds: async (id) => [id],
   notifyOwner: async (text) => whatsapp.notes.push(text)
 });
@@ -358,6 +361,84 @@ await runCases('orders', {
     assert.equal(moved.data.order.status, 'delivered');
     assert.equal((await http(`/api/orders/${placed.orderNumber}`, { method: 'PATCH', body: { status: 'lost' } })).status, 400);
     assert.equal((await http('/api/orders?status=delivered')).data.orders.length, 1);
+  },
+  'the status can go through shipping, return and refund, with a tracking number': async () => {
+    const who = '8801711111111@c.us';
+    db.upsertContact({ id: who, name: 'Tania', number: '8801711111111' });
+    incoming(who, 'order korbo');
+    context(who).run('update_order', FULL);
+    incoming(who, 'yes');
+    const placed = context(who).run('confirm_order', {});
+    const id = orders.getOrder(placed.orderNumber).id;
+    const patch = (body) => http(`/api/orders/${id}`, { method: 'PATCH', body });
+    whatsapp.owner.length = 0;
+
+    // Off by default: the status changes and nobody is messaged.
+    assert.equal(orders.getOrderSettings().notifyCustomer, false);
+    let res = await patch({ status: 'processing' });
+    assert.equal(res.data.order.status, 'processing');
+    assert.equal(res.data.customer.state, 'off');
+    assert.equal(whatsapp.owner.length, 0);
+
+    // Every new status is accepted; an unknown one and a bad flag are not.
+    for (const status of ['confirmed', 'shipped', 'delivered', 'return_requested', 'returned', 'refunded', 'cancelled', 'new']) {
+      assert.equal((await patch({ status })).data.order.status, status);
+    }
+    assert.equal((await patch({ status: 'lost' })).status, 400);
+    assert.equal((await patch({ status: 'shipped', notify: 'yes' })).status, 400);
+    assert.equal((await patch({})).status, 400);
+    assert.equal((await http('/api/orders/99999', { method: 'PATCH', body: { status: 'shipped' } })).status, 404);
+    assert.equal(whatsapp.owner.length, 0);
+
+    // One change can tell the customer even while the setting is off, with courier and tracking.
+    res = await patch({ status: 'shipped', courier: 'Steadfast', tracking: ' SF123\n456 ', notify: true });
+    assert.equal(res.data.customer.state, 'sent');
+    assert.equal(res.data.order.courier, 'Steadfast');
+    assert.equal(res.data.order.tracking, 'SF123 456');
+    assert.equal(whatsapp.owner.length, 1);
+    assert.equal(whatsapp.owner[0][0], who);
+    assert.match(whatsapp.owner[0][1], /has been shipped/);
+    assert.match(whatsapp.owner[0][1], /Steadfast/);
+    assert.match(whatsapp.owner[0][1], /SF123 456/);
+    // It is part of the chat history.
+    assert.ok(db.getRecentConversation(who, 10).some((m) => m.direction === 'out' && /SF123 456/.test(m.body)));
+
+    // Saving the same thing again says nothing twice.
+    assert.equal((await patch({ status: 'shipped', tracking: 'SF123 456', notify: true })).data.customer.state, 'off');
+    assert.equal(whatsapp.owner.length, 1);
+    // A corrected tracking number on a shipped order is worth a message.
+    res = await patch({ tracking: 'SF999', notify: true });
+    assert.equal(res.data.customer.state, 'sent');
+    assert.match(whatsapp.owner[1][1], /SF999/);
+
+    // With the setting on, every change is sent, in the customer's language; notify: false mutes one.
+    orders.saveOrderSettings({ notifyCustomer: true });
+    res = await patch({ status: 'delivered' });
+    assert.equal(res.data.customer.state, 'sent');
+    assert.match(whatsapp.owner[2][1], /delivered/);
+    res = await patch({ status: 'returned', notify: false });
+    assert.equal(res.data.customer.state, 'off');
+    assert.equal(whatsapp.owner.length, 3);
+    // "new" is never announced.
+    assert.equal((await patch({ status: 'new' })).data.customer.state, 'off');
+    incoming(who, 'আমার অর্ডার কই?');
+    res = await patch({ status: 'refunded' });
+    assert.match(whatsapp.owner.at(-1)[1], /রিফান্ড/);
+
+    // If the chat cannot be reached the owner hears it, and the status still changed.
+    whatsapp.failOwner = true;
+    res = await patch({ status: 'cancelled' });
+    whatsapp.failOwner = false;
+    assert.equal(res.data.order.status, 'cancelled');
+    assert.equal(res.data.customer.state, 'failed');
+    orders.saveOrderSettings({ notifyCustomer: false });
+
+    // The assistant can read the tracking number back to the customer.
+    const found = context(who).run('check_order', { order_id: placed.orderNumber });
+    assert.equal(found.orders[0].trackingNumber, 'SF999');
+    assert.equal(found.orders[0].orderStatus, 'cancelled');
+    assert.equal((await http('/api/orders?status=refunded')).data.orders.length, 0);
+    assert.equal((await http('/api/orders')).data.counts.cancelled >= 1, true);
   },
   'disconnecting Sheets keeps a shared Calendar grant alive': async () => {
     master.saveCalendarConnection(1, { googleEmail: 'shop@example.com', accessToken: encryptSecret('c'), refreshToken: encryptSecret('cr'), expiresAt: 0, scope: '' });

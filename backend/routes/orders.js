@@ -1,6 +1,7 @@
 // The Orders page (business accounts) and what the assistant collects.
 import { Router } from 'express';
-import { listOrders, countOrders, setOrderStatus, addOrderToSheet, getOrderSettings, saveOrderSettings } from '../orders.js';
+import { listOrders, countOrders, changeOrder, addOrderToSheet, getOrderSettings, saveOrderSettings } from '../orders.js';
+import { notifyCustomer } from '../orderNotify.js';
 import { countProducts, getSource, sheetsService } from '../catalog.js';
 import { CatalogError } from '../sheetParse.js';
 import { businessOnly, handle } from './shared.js';
@@ -31,7 +32,20 @@ router.put('/settings', handle((req) => {
   return settingsView();
 }));
 
-router.patch('/:id', handle((req) => ({ order: setOrderStatus(orderId(req), String(req.body?.status || '')) })));
+// Status, courier and tracking number. The customer is told in their own chat
+// when the setting is on, or when `notify` says so for this one change.
+router.patch('/:id', handle(async (req) => {
+  const body = req.body || {};
+  if (body.notify !== undefined && typeof body.notify !== 'boolean') throw new CatalogError('Notify must be on or off.');
+  const { order, notifiable } = changeOrder(orderId(req), {
+    status: body.status === undefined ? undefined : String(body.status),
+    courier: body.courier,
+    tracking: body.tracking
+  });
+  const tell = body.notify === undefined ? getOrderSettings().notifyCustomer : body.notify;
+  const customer = tell && notifiable ? await notifyCustomer(order.id) : { state: 'off' };
+  return { order, customer };
+}));
 router.post('/:id/sheet', handle(async (req) => ({ order: await addOrderToSheet(orderId(req)) })));
 
 export default router;

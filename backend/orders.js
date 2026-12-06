@@ -14,7 +14,19 @@ import { sendOwnerNote } from './platforms/registry.js';
 import { notify } from './push.js';
 import config from './config.js';
 
-export const ORDER_STATUSES = ['new', 'confirmed', 'delivered', 'cancelled'];
+export const ORDER_STATUSES = ['new', 'confirmed', 'processing', 'shipped', 'delivered', 'return_requested', 'returned', 'refunded', 'cancelled'];
+// How the assistant words a status when a customer asks about their order.
+const STATUS_WORDS = {
+  new: 'received, waiting for the shop to confirm',
+  confirmed: 'confirmed',
+  processing: 'being prepared',
+  shipped: 'shipped, on its way',
+  delivered: 'delivered',
+  return_requested: 'a return has been requested',
+  returned: 'returned',
+  refunded: 'returned and refunded',
+  cancelled: 'cancelled'
+};
 export const BUILTIN_FIELDS = [
   ['name', 'Name'],
   ['phone', 'Phone number'],
@@ -38,6 +50,9 @@ const DEFAULTS = {
   enabled: false, collect: { name: true, phone: true, address: true }, extraFields: [], appendToSheet: false, idPrefix: '', idStart: 1, rules: '',
   // Sends the invoice into the chat as soon as an order is placed.
   autoInvoice: true,
+  // Tells the customer, in their chat, when the owner changes the status.
+  // Off until the owner turns it on: it messages real customers.
+  notifyCustomer: false,
   // Charges are null until the owner fills them in.
   delivery: { area: 'Dhaka', inside: null, outside: null, time: '' }
 };
@@ -49,7 +64,7 @@ export function getOrderSettings() {
 
 export function saveOrderSettings(input = {}) {
   const next = getOrderSettings();
-  for (const key of ['enabled', 'appendToSheet', 'autoInvoice']) {
+  for (const key of ['enabled', 'appendToSheet', 'autoInvoice', 'notifyCustomer']) {
     if (input[key] === undefined) continue;
     if (typeof input[key] !== 'boolean') throw new CatalogError('That setting must be on or off.');
     next[key] = input[key];
@@ -294,7 +309,7 @@ function checkOrder(args, { contactId }) {
   if (!found.length) return { status: 'not_found', next: 'Say no such order is found for this chat and the team can check.' };
   return {
     status: 'found',
-    orders: found.slice(0, 3).map((o) => ({ orderId: o.number, orderStatus: o.status, date: o.createdAt.slice(0, 10), items: o.items.map(itemLine), total: o.total === null ? 'to be confirmed' : money(o.total) }))
+    orders: found.slice(0, 3).map((o) => ({ orderId: o.number, orderStatus: STATUS_WORDS[o.status] || o.status, ...(o.courier ? { courier: o.courier } : {}), ...(o.tracking ? { trackingNumber: o.tracking } : {}), date: o.createdAt.slice(0, 10), items: o.items.map(itemLine), total: o.total === null ? 'to be confirmed' : money(o.total) }))
   };
 }
 
@@ -382,6 +397,8 @@ const toOrder = (r) =>
     items: JSON.parse(r.items),
     total: r.total,
     delivery: r.delivery ?? null,
+    courier: r.courier || '',
+    tracking: r.tracking || '',
     fields: JSON.parse(r.fields),
     status: r.status,
     sheetStatus: r.sheet_status,
@@ -404,12 +421,33 @@ export function countOrders() {
   return counts;
 }
 
-export function setOrderStatus(id, status) {
+const cleanText = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+
+// Changes an order's status and, when given, its courier and tracking number.
+// Fields left out stay as they are. `notifiable` says whether the customer has
+// something new to hear: a new status, or tracking added to a shipped order.
+export function changeOrder(id, input = {}) {
+  const before = getOrder(id);
+  if (!before) throw new CatalogError('Order not found.', 404);
+  const hasStatus = input.status !== undefined;
+  if (!hasStatus && input.courier === undefined && input.tracking === undefined) throw new CatalogError('Unknown order status.');
+  const status = hasStatus ? String(input.status) : before.status;
   if (!ORDER_STATUSES.includes(status)) throw new CatalogError('Unknown order status.');
-  const done = getDb().prepare("UPDATE orders SET status = ?, updated_at = datetime('now') WHERE id = ?").run(status, id);
-  if (!done.changes) throw new CatalogError('Order not found.', 404);
-  ioRef?.emit('orders:updated');
-  return getOrder(id);
+  const courier = input.courier === undefined ? before.courier : cleanText(input.courier, 40);
+  const tracking = input.tracking === undefined ? before.tracking : cleanText(input.tracking, 80);
+  const statusChanged = status !== before.status;
+  const trackingChanged = courier !== before.courier || tracking !== before.tracking;
+  if (statusChanged || trackingChanged) {
+    getDb().prepare("UPDATE orders SET status = ?, courier = ?, tracking = ?, updated_at = datetime('now') WHERE id = ?").run(status, courier, tracking, id);
+    ioRef?.emit('orders:updated');
+  }
+  const order = getOrder(id);
+  const notifiable = status !== 'new' && (statusChanged || (trackingChanged && status === 'shipped' && Boolean(tracking)));
+  return { order, statusChanged, trackingChanged, notifiable };
+}
+
+export function setOrderStatus(id, status) {
+  return changeOrder(id, { status }).order;
 }
 
 // ── Telling the owner, and the sheet ────────────────────────────────────
