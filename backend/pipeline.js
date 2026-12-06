@@ -291,6 +291,7 @@ function mergeJobs(chatId, jobs, priorContact) {
   return {
     ...jobs[jobs.length - 1],
     incomingBody: jobs.map((j) => j.incomingBody).join('\n'),
+    mentionedSelf: jobs.some((j) => j.mentionedSelf),
     isVoice: jobs.some((j) => j.isVoice),
     history,
     priorContact,

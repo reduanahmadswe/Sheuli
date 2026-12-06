@@ -329,6 +329,27 @@ function chatTypeLabel(chatId) {
   return 'unknown';
 }
 
+async function messageMentionsSelf(message) {
+  const selfId = getSelfChatId();
+  const ids = message.mentionedIds || [];
+  if (!selfId || !ids.length) return false;
+  const selfPart = selfId.split('@')[0];
+  const serialized = ids.map((id) => typeof id === 'string' ? id : id?._serialized).filter(Boolean);
+  if (serialized.some((id) => id === selfId || id.split('@')[0] === selfPart)) return true;
+  // WhatsApp may identify the logged-in account by its LID while a group
+  // mention resolves to the phone-number JID. Resolve Contacts and compare
+  // the account's phone number as a second identity.
+  try {
+    const [self, mentions] = await Promise.all([client.getContactById(selfId), message.getMentions()]);
+    if (mentions.some((person) => person?.isMe)) return true;
+    const ownNumber = String(self?.number || '').replace(/\D/g, '');
+    return Boolean(ownNumber && mentions.some((person) => String(person?.number || '').replace(/\D/g, '') === ownNumber));
+  } catch (err) {
+    logger.debug({ err: err?.message || err }, 'Could not resolve WhatsApp mention identities');
+    return false;
+  }
+}
+
 async function handleIncomingMessage(message) {
   if (switchingAccount) {
     logger.info('Message dropped: WhatsApp account is currently being logged out / switched');
@@ -364,9 +385,7 @@ async function handleIncomingMessage(message) {
   }
 
   const chatId = message.from;
-  const ownId = getSelfChatId();
-  const ownPart = ownId?.split('@')[0];
-  const mentionedSelf = Boolean(ownId && (message.mentionedIds || []).some((id) => id === ownId || (ownPart && String(id).split('@')[0] === ownPart)));
+  const isGroupChat = chatId.endsWith('@g.us');
 
   // ── SAFETY: Ignore old/historical offline messages ───────────────────────
   // WhatsApp Web syncs unread/offline messages when connecting. We only reply to
@@ -393,7 +412,6 @@ async function handleIncomingMessage(message) {
   // intentionally an allowlist, not a blocklist, so nothing new can slip
   // through unnoticed. This check runs before any contact lookup or AI call.
   const skipReason = classifyChatId(chatId);
-  const isGroupChat = chatId.endsWith('@g.us');
   if (skipReason && !(isGroupChat && skipReason === 'skipped-group')) {
     logSkip(chatId, skipReason);
     return;
@@ -411,6 +429,7 @@ async function handleIncomingMessage(message) {
     logSkip(chatId, 'skipped-group');
     return;
   }
+  const mentionedSelf = isGroupChat ? await messageMentionsSelf(message) : false;
 
   let contactName = null;
   let contactNumber = chatId.replace('@c.us', '').replace('@lid', '').replace('@g.us', '');
