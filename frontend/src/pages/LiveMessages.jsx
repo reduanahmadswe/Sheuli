@@ -31,6 +31,10 @@ function initials(name = '') {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
+function isGroupChat(chat) {
+  return Boolean(chat?.isGroup) || String(chat?.contactId || '').endsWith('@g.us');
+}
+
 function formatTime(iso) {
   if (!iso) return '';
   try {
@@ -179,6 +183,7 @@ export default function LiveMessages() {
   const [params] = useSearchParams();
   const [needsOnly, setNeedsOnly] = useState(() => params.get('filter') === 'needs-you');
   const [channel, setChannel] = useState('all');
+  const [chatType, setChatType] = useState('people');
   const bottomRef = useRef(null);
   const selectedIdRef = useRef(null);
 
@@ -218,6 +223,9 @@ export default function LiveMessages() {
           number: existing ? existing.number : msg.contactId.replace('@c.us', '').replace('@lid', ''),
           blacklisted: existing ? existing.blacklisted : 0,
           whitelisted: existing ? existing.whitelisted : 0,
+          isGroup: existing?.isGroup ?? (msg.contactId.endsWith('@g.us') ? 1 : 0),
+          groupEnabled: existing?.groupEnabled ?? 0,
+          groupMentionOnly: existing?.groupMentionOnly ?? 1,
           needsOwnerAt: existing?.needsOwnerAt ?? null,
           needsOwnerNote: existing?.needsOwnerNote ?? '',
           aiPaused: existing?.aiPaused ?? 0,
@@ -265,6 +273,16 @@ export default function LiveMessages() {
 
   const selectedChat = chats.find((c) => c.contactId === selectedId);
 
+  const switchChatType = (next) => {
+    setChatType(next);
+    setChannel('all');
+    setNeedsOnly(false);
+    if (selectedChat && isGroupChat(selectedChat) !== (next === 'groups')) {
+      setSelectedId(null);
+      setMessages([]);
+    }
+  };
+
   const toggleFlag = async (field) => {
     if (!selectedChat) return;
     const { data } = await api.patch(`/contacts/${selectedId}`, { [field]: !selectedChat[field] });
@@ -300,22 +318,33 @@ export default function LiveMessages() {
     }
   };
 
+  const scopedChats = useMemo(
+    () => chats.filter((chat) => isGroupChat(chat) === (chatType === 'groups')),
+    [chats, chatType]
+  );
+  const chatTypeCounts = useMemo(
+    () => ({
+      people: chats.filter((chat) => !isGroupChat(chat)).length,
+      groups: chats.filter(isGroupChat).length
+    }),
+    [chats]
+  );
   const filteredChats = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let list = needsOnly ? chats.filter((c) => c.needsOwnerAt || c.aiPaused) : chats;
+    let list = needsOnly ? scopedChats.filter((c) => c.needsOwnerAt || c.aiPaused) : scopedChats;
     if (channel !== 'all') list = list.filter((c) => channelName(c.contactId) === channel);
     if (!q) return list;
     return list.filter(
       (c) => (c.name || '').toLowerCase().includes(q) || (c.number || '').toLowerCase().includes(q)
     );
-  }, [chats, search, needsOnly, channel]);
+  }, [scopedChats, search, needsOnly, channel]);
   // Channels that have chats, with counts, for the filter chips.
   const channelCounts = useMemo(() => {
     const counts = {};
-    for (const c of chats) counts[channelName(c.contactId)] = (counts[channelName(c.contactId)] || 0) + 1;
+    for (const c of scopedChats) counts[channelName(c.contactId)] = (counts[channelName(c.contactId)] || 0) + 1;
     return CHANNEL_ORDER.filter((name) => counts[name]).map((name) => [name, counts[name]]);
-  }, [chats]);
-  const needsCount = chats.filter((c) => c.needsOwnerAt).length;
+  }, [scopedChats]);
+  const needsCount = scopedChats.filter((c) => c.needsOwnerAt).length;
 
   const groupedMessages = useMemo(() => {
     const groups = [];
@@ -370,9 +399,27 @@ export default function LiveMessages() {
               aria-label={tr('Search chats')}
               className="w-full rounded-xl border border-line bg-soft px-3 py-2 text-sm text-ink outline-none ring-accent/50 focus:ring-2"
             />
+            <div role="group" aria-label={tr('Chat type')} className="mt-2 grid grid-cols-2 rounded-xl bg-soft p-1">
+              {[
+                ['people', tr('People'), chatTypeCounts.people],
+                ['groups', tr('Groups'), chatTypeCounts.groups]
+              ].map(([type, label, count]) => (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={chatType === type}
+                  onClick={() => switchChatType(type)}
+                  className={`min-h-[34px] rounded-lg px-3 text-xs font-semibold transition ${
+                    chatType === type ? 'bg-card text-accent-strong shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {label} <span className="tabular-nums opacity-75">{count}</span>
+                </button>
+              ))}
+            </div>
             {channelCounts.length > 1 && (
               <div role="group" aria-label={tr('Show chats from')} className="mt-2 flex flex-wrap gap-1.5">
-                {[['all', chats.length], ...channelCounts].map(([name, count]) => (
+                {[['all', scopedChats.length], ...channelCounts].map(([name, count]) => (
                   <button
                     key={name}
                     type="button"
@@ -404,7 +451,11 @@ export default function LiveMessages() {
           <div className="flex-1 overflow-y-auto">
             {filteredChats.length === 0 && (
               <p className="p-6 text-center text-sm text-muted">
-                {search.trim() ? tr('No chat matches “{q}”.', { q: search.trim() }) : tr('No conversations yet. Chats appear here when someone messages you.')}
+                {search.trim()
+                  ? tr('No chat matches “{q}”.', { q: search.trim() })
+                  : chatType === 'groups'
+                    ? tr('No group conversations yet.')
+                    : tr('No personal conversations yet.')}
               </p>
             )}
             {filteredChats.map((chat) => (
