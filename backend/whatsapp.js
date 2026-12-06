@@ -9,7 +9,7 @@ import { classifyChatId, describeContent } from './chatFilter.js';
 import { readChatDirectory } from './chatDirectory.js';
 import { createSendTracker } from './conversation.js';
 import { notify } from './push.js';
-import { ownerTypedCommand, runOwnerCommand } from './ownerCommands.js';
+import { ownerTypedMessage, runOwnerMessage } from './ownerCommands.js';
 import { receiveMessage, recordOwnerReply, logSkip, dropPending, setPipelineIo } from './pipeline.js';
 import { registerPlatform } from './platforms/registry.js';
 import {
@@ -301,7 +301,7 @@ async function handleOwnMessage(message) {
     await handleOwnerMessage(message);
     return;
   }
-  const body = await ownerTypedCommand(message, assistantSends);
+  const body = await ownerTypedMessage(message, assistantSends);
   if (!body) return;
 
   const messageId = message.id?._serialized;
@@ -311,9 +311,9 @@ async function handleOwnMessage(message) {
     markMessageProcessed(messageId);
   }
 
-  logger.info({ command: body.split(/\s+/)[0] }, 'Self-chat command received');
+  logger.info({ command: body.startsWith('/') ? body.split(/\s+/)[0] : 'chat' }, 'Self-chat message received');
   const reply = (text) => assistantSends.track({ body: text }, () => message.reply(text));
-  await runOwnerCommand(body, { reply, io: ioRef, platform: 'whatsapp' });
+  await runOwnerMessage(body, { reply, io: ioRef, platform: 'whatsapp' });
 }
 
 // FIX 5: unconditional visibility into whether messages are arriving at all —

@@ -11,6 +11,7 @@ import { parseNaturalLanguageEvent, saveCalendarEvent, deleteLocalEvent } from '
 import { calendarService } from './services/calendar.js';
 import { isCalendarCommand, runCalendarCommand } from './calendarCommands.js';
 import { getAllSettings, setSetting, setModeTimer, addReminder, getDb } from './db.js';
+import { runOwnerAssistant } from './ownerAssistant.js';
 
 // Only these are ever treated as commands, so ordinary messages are dismissed
 // before any further lookup.
@@ -28,6 +29,25 @@ export async function ownerTypedCommand(message, sends) {
   const body = (message.body || '').trim();
   if (!isOwnerCommand(body) || (await sends.isOwnSend(message))) return null;
   return body;
+}
+
+// What the owner typed in their own chat: a command, or (unless they turned
+// it off) a plain-words message for the assistant. Null for anything else,
+// including everything the assistant itself sent.
+export async function ownerTypedMessage(message, sends) {
+  const command = await ownerTypedCommand(message, sends);
+  if (command) return command;
+  if (getAllSettings().ownerChatEnabled === false) return null;
+  const body = (message.body || '').trim();
+  if (!body || body.length > 600 || (message.type && message.type !== 'chat')) return null;
+  if (await sends.isOwnSend(message)) return null;
+  return body;
+}
+
+// A command runs as before; anything else is asked of the assistant.
+export async function runOwnerMessage(body, ctx) {
+  if (isOwnerCommand(body)) return runOwnerCommand(body, ctx);
+  return runOwnerAssistant(body, ctx);
 }
 
 // "/" lists the modes; "/<number or name> [time]" switches to one.
@@ -74,6 +94,14 @@ export async function runOwnerCommand(body, { reply, io = null, platform = 'what
         // Ignore — best-effort error notice only.
       }
     }
+    return true;
+  }
+
+  if (command === '/chat on' || command === '/chat off') {
+    const on = command === '/chat on';
+    setSetting('ownerChatEnabled', on);
+    io?.emit('settings:updated', getAllSettings());
+    await reply(on ? 'Chat is ON: write to me here in plain words.' : 'Chat is OFF: only commands like /on, /off and /summary work here.');
     return true;
   }
 

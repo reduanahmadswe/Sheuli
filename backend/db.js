@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { KB_SECTIONS, MAX_SECTION, MAX_PERSONA } from './knowledgeBase.js';
+import { KB_SECTIONS, MAX_SECTION, MAX_PERSONA, sectionsFor } from './knowledgeBase.js';
 import Database from 'better-sqlite3';
 import config from './config.js';
 import { accountProfile } from './account.js';
@@ -497,6 +497,7 @@ export function getAllSettings() {
     telegramWelcome: String(getSetting('telegramWelcome', d.telegramWelcome)),
     telegramWhitelistOnly: getSetting('telegramWhitelistOnly', d.telegramWhitelistOnly),
     askOwnerEnabled: getSetting('askOwnerEnabled', d.askOwnerEnabled),
+    ownerChatEnabled: getSetting('ownerChatEnabled', d.ownerChatEnabled),
     onboardingDone: getSetting('onboardingDone', hasChats())
   };
 }
@@ -1199,7 +1200,9 @@ const sectionKey = (section) => (isBusiness() ? section : `me.${section}`);
 
 export function getKnowledgeBase() {
   const rows = new Map(db.prepare('SELECT section, content FROM knowledge_base').all().map((r) => [r.section, r.content]));
-  return Object.fromEntries(KB_SECTIONS.map((s) => [s, rows.get(sectionKey(s)) || '']));
+  const usable = sectionsFor(isBusiness());
+  // A personal account's shop sections stay stored but read as empty.
+  return Object.fromEntries(KB_SECTIONS.map((s) => [s, usable.includes(s) ? rows.get(sectionKey(s)) || '' : '']));
 }
 
 // Only when the owner asks: brings what they wrote on their personal account
@@ -1221,7 +1224,7 @@ export function copyPersonalProfile() {
 }
 
 export function saveKnowledgeSection(section, content) {
-  if (!KB_SECTIONS.includes(section)) return;
+  if (!sectionsFor(isBusiness()).includes(section)) return;
   db.prepare(
     `INSERT INTO knowledge_base (section, content) VALUES (?, ?)
      ON CONFLICT(section) DO UPDATE SET content = excluded.content, updated_at = datetime('now')`

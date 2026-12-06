@@ -345,6 +345,16 @@ export default function Settings() {
                 label={tr('Ask me when it does not know')}
               />
             </Row>
+            <Row
+              label={tr('Chat with your assistant')}
+              hint={tr('Write to yourself on WhatsApp (Message yourself) or in your Telegram owner chat in plain words: “how many orders today?”, “today’s update”, “order 1001 shipped, tracking SF123”. It uses a little credit for each answer. Commands like /on and /summary always work.')}
+            >
+              <Toggle
+                checked={settings.ownerChatEnabled !== false}
+                onChange={() => save({ ownerChatEnabled: settings.ownerChatEnabled === false })}
+                label={tr('Chat with your assistant')}
+              />
+            </Row>
           </Card>
 
           <Card title={tr('Reply style')}>

@@ -415,6 +415,16 @@ export function listOrders({ status = '', limit = 100, offset = 0 } = {}) {
   return getDb().prepare(`SELECT * FROM orders ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset).map(toOrder);
 }
 
+// Orders placed in [from, to) (SQLite UTC strings; null for no limit), newest first.
+export function ordersBetween(from, to, { status = '', limit = 500 } = {}) {
+  const where = ['1=1'];
+  const args = [];
+  if (from) { where.push('created_at >= ?'); args.push(from); }
+  if (to) { where.push('created_at < ?'); args.push(to); }
+  if (ORDER_STATUSES.includes(status)) { where.push('status = ?'); args.push(status); }
+  return getDb().prepare(`SELECT * FROM orders WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`).all(...args, limit).map(toOrder);
+}
+
 export function countOrders() {
   const counts = Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0]));
   for (const row of getDb().prepare('SELECT status, COUNT(*) AS n FROM orders GROUP BY status').all()) counts[row.status] = row.n;

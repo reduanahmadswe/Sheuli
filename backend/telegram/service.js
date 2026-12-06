@@ -12,6 +12,7 @@ import { telegramContactId, telegramChatId } from '../platforms/ids.js';
 import { registerPlatform } from '../platforms/registry.js';
 import { receiveMessage, logSkip, emitMessage, dropPending, setPipelineIo } from '../pipeline.js';
 import { runOwnerCommand, isOwnerCommand } from '../ownerCommands.js';
+import { runOwnerAssistant } from '../ownerAssistant.js';
 import { createThrottle } from '../conversation.js';
 import { notify } from '../push.js';
 import {
@@ -137,7 +138,9 @@ function ownerHelp(settings) {
     '/calendar, /availability, /busy 1h, /free',
     '/schedule dentist tomorrow 5pm',
     '/remind kal 5 tay Rafi ke call',
-    '/summary — what happened since the last one'
+    '/summary — what happened since the last one',
+    '/chat off — stop answering plain words here (/chat on to start)',
+    'Or just write in plain words: “how many orders today?”'
   ].join('\n');
 }
 
@@ -288,7 +291,9 @@ async function handleOwnerChat(current, chatId, described, command) {
   }
   const text = command ? command.text : described.content;
   if (!described.kind && isOwnerCommand(text) && (await runOwnerCommand(text, { reply, io, platform: 'telegram' }))) return;
-  await reply('This is your owner chat, so nothing here is answered by AI. Send /help for the commands.');
+  // Plain words go to the assistant (the dashboard setting can turn that off).
+  if (!described.kind && text && (await runOwnerAssistant(text, { reply, io, platform: 'telegram' }))) return;
+  await reply('This is your owner chat. Send /help for the commands.');
 }
 
 // ── Polling ─────────────────────────────────────────────────────────────

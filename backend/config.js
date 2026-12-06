@@ -110,6 +110,7 @@ export const config = {
     telegramWelcomeEnabled: true, // answer /start with a welcome message
     telegramWelcome: '', // '' = the built-in greeting
     telegramWhitelistOnly: false, // answer only Telegram contacts the owner allowed
+    ownerChatEnabled: true, // plain-words chat with the assistant in the owner's own chat (ownerAssistant.js)
     askOwnerEnabled: true, // tell the owner when the AI cannot answer (handoff.js)
     broadcastDailyLimit: 150, // broadcast messages per day, to keep the number safe
     broadcastFooter: 'আর এমন মেসেজ না চাইলে STOP লিখুন।'

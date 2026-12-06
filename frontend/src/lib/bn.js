@@ -1107,6 +1107,8 @@ export default {
   'Returned': 'ফেরত এসেছে',
   'Refunded': 'রিফান্ড হয়েছে',
   'Courier': 'কুরিয়ার',
+  'Chat with your assistant': 'অ্যাসিস্ট্যান্টের সাথে চ্যাট',
+  'Write to yourself on WhatsApp (Message yourself) or in your Telegram owner chat in plain words: “how many orders today?”, “today’s update”, “order 1001 shipped, tracking SF123”. It uses a little credit for each answer. Commands like /on and /summary always work.': 'WhatsApp-এ নিজেকে মেসেজ (Message yourself) বা Telegram owner চ্যাটে সাধারণ ভাষায় লিখুন: “আজ কয়টা অর্ডার?”, “আজকের আপডেট”, “অর্ডার 1001 পাঠানো হয়েছে, ট্র্যাকিং SF123”। প্রতিটি উত্তরে সামান্য ক্রেডিট খরচ হয়। /on, /summary-র মতো কমান্ড সবসময় কাজ করে।',
   'Tracking number': 'ট্র্যাকিং নম্বর',
   'Update order': 'অর্ডার আপডেট করুন',
   'Message the customer': 'কাস্টমারকে মেসেজ দিন',
@@ -1919,5 +1921,6 @@ export default {
   "People": "ব্যক্তিগত",
   "Groups": "গ্রুপ",
   "No group conversations yet.": "এখনো কোনো গ্রুপ চ্যাট নেই।",
-  "No personal conversations yet.": "এখনো কোনো ব্যক্তিগত চ্যাট নেই।"
+  "No personal conversations yet.": "এখনো কোনো ব্যক্তিগত চ্যাট নেই।",
+  "Tell your AI how to speak and behave.": "আপনার AI কীভাবে কথা বলবে ও আচরণ করবে তা লিখে দিন।"
 };

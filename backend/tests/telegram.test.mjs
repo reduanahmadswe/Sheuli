@@ -305,12 +305,19 @@ await runCases('telegram', {
     fake.push({ ...person(700), text: '/lunch 30m' });
     await settle();
     assert.equal(db.getAllSettings().activeMode, 'lunch');
+    // With the plain-words chat off, only commands are understood here.
+    db.setSetting('ownerChatEnabled', false);
     fake.push({ ...person(700), text: '/free' });
     fake.push({ ...person(700), text: 'just talking' });
     await settle();
     assert.match(sentTo(700).at(-1), /owner chat/);
     assert.equal(asked.length, 0);
     assert.equal(db.getAllSettings().activeMode, 'normal');
+    // With it on (the default), plain words are answered by the assistant.
+    db.setSetting('ownerChatEnabled', true);
+    fake.push({ ...person(700), text: 'ajker update ki?' });
+    await settle();
+    assert.equal(asked.length, 1);
   },
   'a reminder set on Telegram arrives on Telegram': async () => {
     fake.reset();
