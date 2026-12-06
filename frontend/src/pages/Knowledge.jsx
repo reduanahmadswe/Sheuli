@@ -77,15 +77,17 @@ export default function Knowledge() {
 
   if (!data) return <p className="animate-pulse text-muted">{tr('Loading…')}</p>;
 
-  const sec = SECTIONS.find((s) => s.id === active) || SECTIONS[0];
-  const draft = drafts[active] || '';
-  const changed = draft !== (data[active] || '');
-  const max = active === 'persona' ? MAX_PERSONA : MAX_LENGTH;
+  // A personal account has one box: how the AI speaks and behaves.
+  const shown = business ? SECTIONS : SECTIONS.slice(0, 1);
+  const sec = shown.find((s) => s.id === active) || shown[0];
+  const draft = drafts[sec.id] || '';
+  const changed = draft !== (data[sec.id] || '');
+  const max = sec.id === 'persona' ? MAX_PERSONA : MAX_LENGTH;
 
   return (
     <div className="max-w-5xl space-y-4">
       <h1 className="page-title">{tr('Knowledge Base')}</h1>
-      <p className="text-sm text-muted">{tr('Add FAQs, policies, and business info to train your AI.')}</p>
+      <p className="text-sm text-muted">{business ? tr('Add FAQs, policies, and business info to train your AI.') : tr('Tell your AI how to speak and behave.')}</p>
 
       {notice && (
         <p role="status" className={`rounded-xl border px-3 py-2 text-sm ${notice.error ? 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300' : 'border-emerald-500/30 bg-emerald-500/10 text-ink'}`}>
@@ -93,6 +95,7 @@ export default function Knowledge() {
         </p>
       )}
 
+      {business && (
       <nav aria-label={tr('Knowledge sections')} className="flex flex-wrap gap-1.5">
         <button
           type="button"
@@ -127,16 +130,19 @@ export default function Knowledge() {
           </button>
         )}
       </nav>
+      )}
 
-      <div hidden={active !== 'setup'}>
-        <SetupAssistant sections={SECTIONS} onAdded={added} />
-      </div>
+      {business && (
+        <div hidden={active !== 'setup'}>
+          <SetupAssistant sections={SECTIONS} onAdded={added} />
+        </div>
+      )}
 
-      {active === 'setup' ? null : active === 'kyc' && business ? <KycFields /> : (
+      {business && active === 'setup' ? null : business && active === 'kyc' ? <KycFields /> : (
       <section className="card p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="section-title">{sec.label}</h2>
-          {active === 'persona' && (
+          {sec.id === 'persona' && (
             <button type="button" disabled={Boolean(saving)} onClick={generate} className="btn-secondary flex items-center gap-2 px-4">
               {saving === 'generate' ? <LuLoader className="h-4 w-4 animate-spin" aria-hidden="true" /> : <LuSparkles className="h-4 w-4" aria-hidden="true" />}
               {tr('Generate with AI')}
@@ -150,18 +156,18 @@ export default function Knowledge() {
           aria-label={sec.label}
           rows={10}
           placeholder={sec.placeholder}
-          onChange={(e) => setDrafts((prev) => ({ ...prev, [active]: e.target.value }))}
+          onChange={(e) => setDrafts((prev) => ({ ...prev, [sec.id]: e.target.value }))}
           className="input mt-4 resize-y"
         />
         <div className="mt-3 flex items-center justify-between gap-3">
           <span className="text-xs text-muted">{draft.length}/{max}</span>
           <button
             type="button"
-            disabled={!changed || saving === active}
-            onClick={() => save(active)}
+            disabled={!changed || saving === sec.id}
+            onClick={() => save(sec.id)}
             className="btn-primary flex items-center gap-2 px-6 disabled:opacity-50"
           >
-            {saving === active ? <LuLoader className="h-4 w-4 animate-spin" /> : <LuCheck className="h-4 w-4" />}
+            {saving === sec.id ? <LuLoader className="h-4 w-4 animate-spin" /> : <LuCheck className="h-4 w-4" />}
             {tr('Save')}
           </button>
         </div>

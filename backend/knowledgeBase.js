@@ -5,6 +5,10 @@
 import { tokenize } from './productSearch.js';
 
 export const KB_SECTIONS = ['persona', 'faq', 'delivery', 'return_refund', 'about', 'contact'];
+// A personal account only has the persona box; the shop sections belong to a
+// business (anything already stored for them is kept, just never used).
+export const PERSONAL_SECTIONS = ['persona'];
+export const sectionsFor = (business) => (business ? KB_SECTIONS : PERSONAL_SECTIONS);
 export const MAX_SECTION = 5000;
 export const MAX_PERSONA = 3000;
 export const KNOWLEDGE_BUDGET = 3000;

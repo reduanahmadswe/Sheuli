@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getKnowledgeBase, saveKnowledgeSection } from '../db.js';
-import { KB_SECTIONS } from '../knowledgeBase.js';
+import { sectionsFor } from '../knowledgeBase.js';
+import { accountProfile } from '../account.js';
 import { writePersona } from '../personaWriter.js';
 import { setupChat, addToKnowledge } from '../setupAssistant.js';
 import { createThrottle } from '../conversation.js';
@@ -27,7 +28,7 @@ router.post('/:section/add', handle((req) => addToKnowledge(req.params.section, 
 
 router.put('/:section', handle((req) => {
   const { section } = req.params;
-  if (!KB_SECTIONS.includes(section)) throw new CatalogError('Invalid section.');
+  if (!sectionsFor(accountProfile().accountType === 'business').includes(section)) throw new CatalogError('Invalid section.');
   saveKnowledgeSection(section, req.body?.content);
   return getKnowledgeBase();
 }));

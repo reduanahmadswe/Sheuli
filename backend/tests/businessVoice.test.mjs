@@ -70,7 +70,14 @@ await runCases('business voice', {
     db.setSetting('knowledge', 'My home is in Mirpur');
     db.setSetting('customInstructions', 'Tell friends I study at night');
     db.setSetting('styleSamples', ['dost ki obostha']);
-    db.saveKnowledgeSection('about', 'I am a student');
+    db.saveKnowledgeSection('persona', 'Speak softly');
+    db.saveKnowledgeSection('about', 'ignored on a personal account');
+    assert.equal(db.getKnowledgeBase().about, '');
+    const { addToKnowledge, readSetupAnswer } = await import('../setupAssistant.js');
+    assert.throws(() => addToKnowledge('about', 'x'), /Invalid section/);
+    assert.deepEqual(readSetupAnswer('{"reply":"ok","updates":[{"section":"faq","add":"a"},{"section":"persona","add":"b"}]}', ['persona']).updates, [{ section: 'persona', add: 'b' }]);
+    // Older shop text already stored for a personal account stays, but is never used.
+    db.getDb().prepare("INSERT INTO knowledge_base (section, content) VALUES ('me.about', 'I am a student')").run();
     db.upsertContact({ id: 'f@c.us', name: 'Rafi' });
     db.setContactProfile('f@c.us', { relationship: 'friend', note: 'my school friend' });
     db.addFacts('f@c.us', ['Rafi borrowed money']);
@@ -79,6 +86,8 @@ await runCases('business voice', {
     await ask();
     assert.match(prompt(), /Mirpur/);
     assert.match(prompt(), /school friend/);
+    assert.match(prompt(), /Speak softly/);
+    assert.doesNotMatch(prompt(), /I am a student/);
 
     master.setAccountType(1, 'business');
     assert.deepEqual(db.getRecentConversation('f@c.us'), []);
@@ -90,7 +99,9 @@ await runCases('business voice', {
 
     master.setAccountType(1, 'personal');
     assert.equal(db.getAllSettings().knowledge, 'My home is in Mirpur');
-    assert.equal(db.getKnowledgeBase().about, 'I am a student');
+    assert.equal(db.getKnowledgeBase().about, '');
+    assert.equal(db.getKnowledgeBase().persona, 'Speak softly');
+    assert.equal(db.getDb().prepare("SELECT content FROM knowledge_base WHERE section = 'me.about'").get().content, 'I am a student');
   },
   'the owner can bring personal settings into the business, without overwriting': () => {
     master.setAccountType(1, 'business');
