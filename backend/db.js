@@ -1231,10 +1231,9 @@ export function saveKnowledgeSection(section, content) {
   ).run(sectionKey(section), String(content || '').slice(0, section === 'persona' ? MAX_PERSONA : MAX_SECTION));
 }
 
-// A file the assistant or the owner sent in this chat: what the website widget
-// may show that visitor.
+// Only files attached to this conversation may be displayed in it.
 export function contactHasMedia(contactId, file) {
-  return Boolean(db.prepare("SELECT 1 FROM messages WHERE contact_id = ? AND media = ? AND direction = 'out'").get(contactId, file));
+  return Boolean(db.prepare("SELECT 1 FROM messages WHERE contact_id = ? AND media = ? AND direction IN ('in', 'out')").get(contactId, file));
 }
 
 export function mediaInUse(file) {

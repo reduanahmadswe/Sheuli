@@ -143,6 +143,7 @@ export async function receiveMessage({
   caption = '',
   durationSec = 0,
   loadMedia = async () => null,
+  mediaFile = '',
   extra = {}
 }) {
   // Snapshot the contact BEFORE touching last_message_at, so the 24h-inactivity
@@ -192,7 +193,8 @@ export async function receiveMessage({
         const seen = await describeImage(media, caption, PLATFORM_LABELS[platformOf(chatId)], { productNames: imageShopHints(), matching: getAllSettings().imageMatching });
         if (seen) {
           recordApiCost(seen.model, seen.promptTokens, seen.completionTokens, 'image', seen.cachedTokens).catch(() => {});
-          incomingBody = `[Image: ${seen.description}]${caption ? ` ${caption}` : ''}`;
+          const description = mediaFile ? seen.description.replaceAll(']', ')') : seen.description;
+          incomingBody = `[Image: ${description}]${caption ? ` ${caption}` : ''}`;
         }
       }
     } catch (imageErr) {
@@ -204,8 +206,8 @@ export async function receiveMessage({
   // so it isn't counted twice (once from history, once as the new prompt).
   const history = getRecentConversation(chatId, config.defaults.memoryLength);
 
-  logMessage({ contactId: chatId, contactName, direction: 'in', body: incomingBody, status: 'received' });
-  emitMessage({ contactId: chatId, contactName, direction: 'in', body: incomingBody, status: 'received', isVoice, voiceTranscript });
+  logMessage({ contactId: chatId, contactName, direction: 'in', body: incomingBody, status: 'received', media: mediaFile });
+  emitMessage({ contactId: chatId, contactName, direction: 'in', body: incomingBody, status: 'received', isVoice, voiceTranscript, media: mediaFile });
 
   const who = contactName || current?.name || (platformOf(chatId) === 'whatsapp' ? `+${contactNumber}` : contactNumber || chatId);
   // "STOP" after a broadcast unsubscribes; nothing else happens with it.
@@ -541,7 +543,7 @@ async function sendFile(adapter, job, file, caption = '') {
     await adapter.sendMedia(job, attachment);
     const body = attachment.kind === 'image' ? (caption ? `[Photo: ${caption}]` : '[Photo]') : '[Voice message]';
     logMessage({ contactId: chatId, contactName, direction: 'out', body, status: 'replied', media: file });
-    emitMessage({ contactId: chatId, contactName, direction: 'out', body, status: 'replied' });
+    emitMessage({ contactId: chatId, contactName, direction: 'out', body, status: 'replied', media: file });
   } catch (err) {
     logger.warn({ err: err?.message || err, chatId }, 'The file could not be sent');
   }

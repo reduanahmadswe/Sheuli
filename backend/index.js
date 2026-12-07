@@ -79,6 +79,8 @@ app.set('io', io);
 app.set('trust proxy', 1);
 
 app.use(cors({ origin: true, credentials: true }));
+app.use('/widget', express.static(path.join(config.rootDir, 'backend', 'public', 'widget')));
+app.use('/widget', widgetPublicRoutes);
 app.use(express.json());
 app.use(cookieParser(config.sessionSecret));
 
@@ -123,8 +125,6 @@ app.use('/api/handoff', requireAuth, handoffRoutes);
 app.use('/api/widget', requireAuth, widgetRoutes);
 app.use('/api/knowledge', requireAuth, knowledgeRoutes);
 app.use('/api/invoices', requireAuth, invoiceRoutes);
-app.use('/widget', express.static(path.join(config.rootDir, 'backend', 'public', 'widget')));
-app.use('/widget', widgetPublicRoutes);
 
 mountFrontend(app, config.rootDir);
 

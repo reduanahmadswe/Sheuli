@@ -113,7 +113,7 @@ function ChatListItem({ chat, active, onClick }) {
   );
 }
 
-function MessageBubble({ msg }) {
+function MessageBubble({ msg, contactId }) {
   const isOut = msg.direction === 'out';
 
   // Older logs hold empty rows for WhatsApp system events — nothing to show.
@@ -129,6 +129,9 @@ function MessageBubble({ msg }) {
   }
 
   const isVoiceMsg = msg.isVoice || (msg.body && msg.body.includes('[Voice Note'));
+  const photo = contactId?.startsWith('web:') && /^[a-f0-9]{32}\.(jpg|png|webp)$/.test(msg.media || '')
+    ? `/api/chats/${encodeURIComponent(contactId)}/photos/${msg.media}`
+    : '';
 
   return (
     <div className={`flex ${isOut ? 'justify-end' : 'justify-start'}`}>
@@ -146,6 +149,7 @@ function MessageBubble({ msg }) {
               <span>{tr('Voice Note')}</span>
             </div>
           )}
+          {photo && <img src={photo} alt={tr('Photo')} className="mb-1 block h-auto w-56 max-w-full rounded-xl" />}
           {msg.body}
         </div>
         <span className={`px-1 text-[11px] text-muted ${isOut ? 'text-right' : 'text-left'}`}>
@@ -586,7 +590,7 @@ export default function LiveMessages() {
                   item.type === 'separator' ? (
                     <DateSeparator key={item.key} label={item.label} />
                   ) : (
-                    <MessageBubble key={item.key} msg={item.msg} />
+                    <MessageBubble key={item.key} msg={item.msg} contactId={selectedId} />
                   )
                 )}
                 <div ref={bottomRef} />

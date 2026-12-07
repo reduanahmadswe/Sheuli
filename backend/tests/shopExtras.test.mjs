@@ -36,12 +36,16 @@ await import('../platforms/widget.js');
 const { default: widgetRoutes } = await import('../routes/widget.js');
 const { default: widgetPublic, originAllowed } = await import('../routes/widgetPublic.js');
 const { default: knowledgeRoutes } = await import('../routes/knowledge.js');
+const { default: chatsRoutes } = await import('../routes/chats.js');
 const { mountWidget } = await import('../widgetGateway.js');
 const { audience } = await import('../broadcast.js');
 
 const asked = [];
 openai.chat.completions.create = async (request) => {
   asked.push(request);
+  if (Array.isArray(request.messages[0].content)) {
+    return { choices: [{ message: { content: 'A tiny sample image' } }], usage: {} };
+  }
   return { choices: [{ message: { content: 'Ji, ache. [[ASK_OWNER: delivery date]]' } }], usage: { prompt_tokens: 100, completion_tokens: 10 } };
 };
 pipeline.setPipelineTiming({ burstDelay: () => 5, sleep: async () => {} });
@@ -50,10 +54,11 @@ const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1'
 
 // The bot, and a gateway in front of it as in production.
 const bot = express();
+bot.use('/widget', widgetPublic);
 bot.use(express.json());
 bot.use('/api/widget', widgetRoutes);
 bot.use('/api/knowledge', knowledgeRoutes);
-bot.use('/widget', widgetPublic);
+bot.use('/api/chats', chatsRoutes);
 const botServer = http.createServer(bot);
 const botUrl = await listen(botServer);
 
@@ -178,6 +183,36 @@ await runCases('shop extras', {
     await settle(() => db.getRecentConversation(contactId, 10).some((m) => m.body === 'Owner here'));
     assert.ok(!audience({ platform: 'all' }).some((c) => c.id.startsWith('web:')));
     assert.ok(!audience({ platform: 'whatsapp' }).some((c) => c.id.startsWith('web:')));
+  },
+  'a website visitor can send a photo with a caption and reload both sides of the chat': async () => {
+    const visitorId = 'b'.repeat(32);
+    const contactId = `web:${widgetId}:${visitorId}`;
+    const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=';
+    const { saveMedia } = await import('../media.js');
+    const { file: welcomePhoto } = saveMedia(Buffer.from(image, 'base64'));
+    db.setSetting('welcomeMedia', welcomePhoto);
+    const url = `${gatewayUrl}/widget/message/${widgetId}`;
+    assert.equal((await call(url, { method: 'POST', headers: SHOP, body: { visitorId, image: 'bm90IGEgcGhvdG8=' } })).status, 415);
+    const before = asked.length;
+    const sent = await call(url, { method: 'POST', headers: SHOP, body: { visitorId, image, message: 'Eta ache?' } });
+    assert.equal(sent.status, 200);
+    await settle(() => db.getRecentConversation(contactId).some((row) => row.media === welcomePhoto));
+    assert.match(asked[before].messages[0].content[1].image_url.url, /^data:image\/png;base64,/);
+    await settle(() => asked.length > before + 1);
+    assert.equal(asked[before + 1].messages.at(-1).content, '[Image: A tiny sample image] Eta ache?');
+    const history = await call(`${gatewayUrl}/widget/history/${widgetId}/${visitorId}`, { headers: SHOP });
+    const uploaded = history.data.messages.find((row) => row.direction === 'in');
+    assert.equal(uploaded.body, 'Eta ache?');
+    assert.match(uploaded.media, /\.png$/);
+    assert.equal(history.data.messages.find((row) => row.media === welcomePhoto).body, '');
+    for (const file of [uploaded.media, welcomePhoto]) {
+      const photo = await fetch(`${gatewayUrl}/widget/media/${widgetId}/${visitorId}/${file}`);
+      assert.equal(photo.status, 200);
+      assert.equal(photo.headers.get('content-type'), 'image/png');
+      assert.deepEqual(Buffer.from(await photo.arrayBuffer()), Buffer.from(image, 'base64'));
+      assert.equal((await fetch(`${gatewayUrl}/widget/media/${widgetId}/${VISITOR}/${file}`)).status, 404);
+    }
+    assert.equal((await fetch(`${botUrl}/api/chats/${encodeURIComponent(contactId)}/photos/${uploaded.media}`)).status, 200);
   }
 });
 

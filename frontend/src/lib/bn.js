@@ -296,6 +296,7 @@ export default {
   'draft written — waiting for you': 'খসড়া তৈরি — আপনার অপেক্ষায়',
   'No messages yet': 'এখনো কোনো মেসেজ নেই',
   'Voice Note': 'ভয়েস মেসেজ',
+  'Photo': 'ছবি',
   'You · ': 'আপনি · ',
   'You': 'আপনি',
   'Conversations of {assistant}, one contact at a time.': '{assistant}-এর কথোপকথন, একজন করে।',

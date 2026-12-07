@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { getChats, getContactMessages, getContact, markContactRead } from '../db.js';
+import { getChats, getContactMessages, getContact, markContactRead, contactHasMedia } from '../db.js';
+import { mediaKind, mediaPath } from '../media.js';
 import { sendFromDashboard } from '../pipeline.js';
 import { classifyChatId } from '../chatFilter.js';
 import { platformOf, isPrivateTelegramId, parseMetaContactId, parseWidgetContactId } from '../platforms/ids.js';
@@ -25,6 +26,14 @@ router.get('/:contactId/messages', (req, res) => {
     beforeId: before ? Number(before) : undefined
   });
   return res.json(messages);
+});
+
+router.get('/:contactId/photos/:file', (req, res) => {
+  const { contactId, file } = req.params;
+  const found = parseWidgetContactId(contactId) && mediaKind(file) === 'image' && contactHasMedia(contactId, file) && mediaPath(file);
+  if (!found) return res.status(404).end();
+  res.set('Cache-Control', 'private, no-store');
+  return res.sendFile(found, { dotfiles: 'allow' });
 });
 
 // The owner writing to a contact from the dashboard.
