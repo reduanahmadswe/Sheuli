@@ -10,6 +10,7 @@ import {
   parseFacts,
   matchCustomRule
 } from '../personal.js';
+import { buildSystemPrompt, buildFallback } from '../prompt.js';
 
 const emoji = (body) => quietReaction(body)?.emoji ?? null;
 
@@ -100,6 +101,20 @@ const cases = {
       assert.equal(matchCustomRule(body, rules), null, String(body));
     }
     assert.equal(matchCustomRule('price koto', null), null);
+  },
+
+  'personal replies prioritize the last 4–5 messages over a generic mode answer': () => {
+    const text = buildSystemPrompt({ assistant: 'Sheuli', owner: 'Nayeem', profile: { religion: 'islam' } });
+    assert.match(text, /previous 4–5 messages/);
+    assert.match(text, /Answer that pending request directly/);
+    assert.match(text, /Oke mail korte bole dibo/);
+    assert.match(text, /Do not replace a useful contextual answer with a generic availability message/);
+    assert.match(text, /Do not use robotic wording or canned empathy\/filler/);
+  },
+
+  'personal fallback is short, responsible and not signed like a bot': () => {
+    assert.equal(buildFallback({ assistant: 'Sheuli', owner: 'Nayeem' }, 'banglish'), 'Sorry, Nayeem ekhon available nai. Free hole uni nijei reply diben.');
+    assert.equal(buildFallback({ assistant: 'Sheuli', owner: 'Nayeem' }, 'english'), "Sorry, Nayeem isn't available right now. Nayeem will reply personally when free.");
   }
 };
 

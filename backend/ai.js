@@ -52,8 +52,10 @@ const LANGUAGE_NAMES = {
   english: 'English'
 };
 
-// History sent with each reply. Replies are 1–2 lines, so the last dozen
-// messages are plenty, and a long forwarded message is cut short.
+// A personal reply deliberately sees five recent message pairs: enough to
+// resolve short continuations without dragging an old topic back in. Shops can
+// use a little more history for multi-step orders.
+export const PERSONAL_HISTORY_MESSAGES = 10;
 export const HISTORY_MESSAGES = 12;
 export const HISTORY_MESSAGE_CHARS = 400;
 
@@ -73,7 +75,8 @@ export function buildMessages({ assistant, owner, isBusiness = false, systemProm
     if (content) messages.push({ role: 'system', content });
   }
 
-  for (const entry of history.slice(-HISTORY_MESSAGES)) {
+  const historyLimit = isBusiness ? HISTORY_MESSAGES : PERSONAL_HISTORY_MESSAGES;
+  for (const entry of history.slice(-historyLimit)) {
     const body = clip(entry.body, HISTORY_MESSAGE_CHARS);
     // The owner's own messages are context, not something the assistant said.
     if (entry.status === 'owner') {
@@ -88,7 +91,14 @@ export function buildMessages({ assistant, owner, isBusiness = false, systemProm
   if (shopContext) notes.push(shopContext);
   if (scheduleContext) notes.push(`AVAILABILITY:\n${scheduleContext}`);
   const liveContext = activityContext || modeContext;
-  if (liveContext) notes.push(`CURRENT STATUS (MUST FOLLOW FOR THIS REPLY):\n${liveContext}`);
+  if (liveContext) {
+    notes.push(
+      isBusiness
+        ? `CURRENT STATUS (MUST FOLLOW FOR THIS REPLY):\n${liveContext}`
+        : 'CURRENT STATUS (supporting detail only; conversation continuity has priority):\n' +
+            `${liveContext}\nUse this status only if it helps answer the current request. Do not give a generic status-only reply when the recent conversation contains a specific request.`
+    );
+  }
 
   if (incomingBody.includes('[Image:')) {
     notes.push('They sent an image, described in [Image: ...]. Reply naturally to it; never say you cannot see images.');

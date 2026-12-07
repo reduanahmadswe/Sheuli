@@ -1,16 +1,18 @@
-// When the AI does not know an answer it says it will check, and ends its
-// reply with a hidden marker: [[ASK_OWNER: what the customer needs]]. The
-// marker never reaches the customer. The owner gets a phone notification and
-// a note in their own chat, the chat is flagged on the dashboard, and the
-// owner can take the chat over (the AI then stays quiet there) or hand it back.
+// When the owner needs to see a request, the AI ends its reply with a hidden
+// marker: [[ASK_OWNER: what the sender needs]]. This covers both an unanswered
+// question and an explicit "tell/remind the owner" request. The marker never
+// reaches the contact. The owner gets a notification and a note in their own
+// chat, and the conversation is flagged on the dashboard.
 import { getDb, getContact } from './db.js';
 
 export const ASK_OWNER_RULE =
-  'WHEN YOU DO NOT KNOW: if answering needs something you were not told (a price, stock, a date, a decision, a fact about ' +
+  'WHEN THE OWNER NEEDS TO SEE IT: if the sender explicitly asks you to tell, remind or ask the owner to do something, acknowledge the exact request ' +
+  'naturally and then add the marker below so the request really reaches the owner. Also use it if answering needs something you were not told ' +
+  '(a price, stock, a date, a decision, a fact about ' +
   'the owner or the business that is not written here) or you are not sure, do NOT guess or invent. Briefly say you will check ' +
   'and get back soon, in the same language and tone, then put this marker at the very end of your reply, on its own line: ' +
-  '[[ASK_OWNER: <one short line saying what they need to know>]]. Use it only when you really cannot answer; never for greetings, ' +
-  'small talk or anything already answered above. The marker is removed before sending.';
+  '[[ASK_OWNER: <one short line saying what the sender asked>]]. Use it only for an explicit pass-along request or when you really cannot answer; ' +
+  'never for greetings, small talk or anything already answered above. The marker is removed before sending.';
 
 const MARKER = /\[\[\s*ASK[_ ]OWNER\s*:?\s*([\s\S]*?)(?:\]\]|$)/i;
 
@@ -61,5 +63,5 @@ export const countNeedsOwner = () => db().prepare('SELECT COUNT(*) AS n FROM con
 
 // The note sent to the owner's own chat.
 export function ownerNote({ who, question, note }) {
-  return `*শিউলি এই প্রশ্নের উত্তর জানে না*\n${who}: "${String(question || '').slice(0, 200)}"\nজানতে চাইছে: ${note}\n\nড্যাশবোর্ড থেকে উত্তর দিন, অথবা চ্যাটটা নিজে নিয়ে নিন (Take over).`;
+  return `*শিউলি আপনার দৃষ্টি চাইছে*\n${who}: "${String(question || '').slice(0, 200)}"\nঅনুরোধ/প্রশ্ন: ${note}\n\nড্যাশবোর্ড থেকে উত্তর দিন, অথবা চ্যাটটা নিজে নিয়ে নিন (Take over).`;
 }

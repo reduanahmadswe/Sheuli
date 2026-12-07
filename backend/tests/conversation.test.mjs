@@ -438,12 +438,19 @@ const cases = {
     const rowsBefore = getDb().prepare('SELECT COUNT(*) AS c FROM messages').get().c;
     const result = await call('POST', '/test-chat', {
       message: 'website koto?',
-      history: [{ from: 'you', text: 'hi' }, { from: 'assistant', text: 'hello' }]
+      history: Array.from({ length: 12 }, (_, i) => ({ from: i % 2 ? 'assistant' : 'you', text: `history-${i}` }))
     });
     assert.equal(result.status, 200);
     assert.match(result.body.reply, /^reply/);
     assert.match(promptText(), /starts at 8000 taka/);
     assert.match(promptText(), /do not guess prices/);
+    const promptContents = lastPrompt().map((m) => m.content);
+    assert.ok(!promptContents.includes('history-0'));
+    assert.ok(!promptContents.includes('history-1'));
+    assert.ok(promptContents.includes('history-2'));
+    assert.ok(promptContents.includes('history-11'));
+    assert.match(promptText(), /previous 4–5 messages/);
+    assert.match(promptText(), /conversation continuity has priority/);
     assert.equal(fake.sent.length, sentBefore);
     assert.equal(getDb().prepare('SELECT COUNT(*) AS c FROM messages').get().c, rowsBefore);
     assert.equal((await call('POST', '/test-chat', { message: 'again' })).status, 429, 'no throttle');

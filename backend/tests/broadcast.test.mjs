@@ -75,6 +75,14 @@ await runCases('broadcast and handoff', {
     assert.equal(handoff.extractAskOwner('ok [[ask owner: delivery to Sylhet?').askOwner, 'delivery to Sylhet?');
   },
 
+  'a pass-along request is treated as a real owner notification': () => {
+    assert.match(handoff.ASK_OWNER_RULE, /tell, remind or ask the owner/);
+    assert.match(handoff.ASK_OWNER_RULE, /explicit pass-along request/);
+    const note = handoff.ownerNote({ who: 'Sir', question: 'Nayeem ke mail korte bolo', note: 'Sir asked Nayeem to send the email' });
+    assert.match(note, /শিউলি আপনার দৃষ্টি চাইছে/);
+    assert.match(note, /Sir asked Nayeem to send the email/);
+  },
+
   'the AI not knowing tells the owner, the customer never sees the marker': async () => {
     contact('8801711000001@c.us', 'Rina', '8801711000001');
     aiAnswer = 'Let me check and get back to you.\n[[ASK_OWNER: does the shop deliver to Sylhet?]]';
